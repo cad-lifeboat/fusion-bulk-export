@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.3
 
 - A job's `<id>.status.json` now says `canceled` for `state` and `reason` (still protocol 1; the agent file lists the feature `canceled`). Readers should accept `cancelled` too, as written by 0.4.2 and earlier. `manifest.json` `runs[]` and `autorun-result.json` also carry `canceled`, with `cancelled` still written beside it.
 
