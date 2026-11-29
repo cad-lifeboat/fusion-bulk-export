@@ -91,3 +91,56 @@ class PrivacyScanTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class AssetScanTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.dir = Path(temp.name)
+
+    def write(self, name, text):
+        path = self.dir / name
+        path.write_text(text, encoding='utf-8')
+        return path
+
+    def run_assets(self, *paths):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            status = scan.main(['--assets'] + [str(path) for path in paths])
+        return status, out.getvalue()
+
+    def test_clean_release_files_pass(self):
+        status, out = self.run_assets(self.write('release.json', '{"version": "1.0.0"}\n'),
+                                      self.write('notes.md', '- Fixed a thing.\n'))
+        self.assertEqual(status, 0)
+        self.assertIn('2 release files', out)
+
+    def test_a_banned_word_in_a_generated_file_fails(self):
+        dirty = self.write('release.json', '{"min_%s": "1.0.0"}\n' % BANNED.lower())
+        status, out = self.run_assets(self.write('notes.md', 'ok\n'), dirty)
+        self.assertEqual(status, 1)
+        self.assertIn(str(dirty), out)
+        self.assertNotIn('notes.md\n', out)
+
+    def test_a_banned_word_inside_a_zip_member_fails(self):
+        import zipfile
+        archive = self.dir / 'addin.zip'
+        with zipfile.ZipFile(str(archive), 'w', zipfile.ZIP_DEFLATED) as bundle:
+            bundle.writestr('A/clean.txt', 'clean\n')
+            bundle.writestr('A/README.txt', 'made for %s\n' % SPACED)
+        status, out = self.run_assets(archive)
+        self.assertEqual(status, 1)
+        self.assertIn('addin.zip!A/README.txt', out)
+        self.assertNotIn('clean.txt', out)
+
+    def test_a_banned_zip_member_name_fails(self):
+        import zipfile
+        archive = self.dir / 'addin.zip'
+        with zipfile.ZipFile(str(archive), 'w') as bundle:
+            bundle.writestr('A/%s.txt' % BANNED, 'x\n')
+        self.assertEqual(self.run_assets(archive)[0], 1)
+
+    def test_a_missing_file_or_no_file_is_an_error(self):
+        self.assertEqual(self.run_assets(self.dir / 'missing.json')[0], 2)
+        self.assertEqual(self.run_assets()[0], 2)

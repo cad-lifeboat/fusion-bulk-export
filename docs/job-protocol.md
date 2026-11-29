@@ -429,12 +429,18 @@ minus reading `autorun.json`).
 
     `version` and `zip_url` name that release's zip, `sha256` is its SHA-256, `protocol` the
     highest job protocol it accepts. `min_fusion` (a Fusion version string), when present, is the
-    oldest Fusion it supports; absent means no known minimum.
-- A requester **pins** the version it installs: it downloads
-  `https://github.com/cad-lifeboat/fusion-bulk-export/releases/download/vX.Y.Z/FusionBulkExport-X.Y.Z.zip`
-  (and `.sha256`) for the version it was tested with. It uses
+    oldest Fusion it supports; absent means no known minimum. The file holds only these facts
+    about the release itself.
+- **Compatibility is said only through `protocol`.** A release that would break an existing
+  requester raises the protocol number; a release with the same number works with every
+  requester that speaks it.
+- A requester may install the **latest compatible** release: it reads
   `https://github.com/cad-lifeboat/fusion-bulk-export/releases/latest/download/FusionBulkExport-release.json`
-  only to tell the person "a newer exporter is available"; it never installs that one by itself.
+  (once a day at most; never poll), and uses that release only if it speaks its `protocol` (and
+  Fusion meets any `min_fusion`). Otherwise it falls back to the newest older release that
+  qualifies, or to a version it carries with its own known SHA-256, so it still works offline.
+  Which releases it trusts beyond that is the requester's own decision. It installs a newer
+  release only when the person agrees, and never while an export runs.
 - Check the SHA-256 of the zip against the `.sha256` file (or `release.json`'s `sha256`) before
   using it.
 - The zip holds `FusionBulkExport-X.Y.Z/FusionBulkExport/`: that folder is the add-in (with
