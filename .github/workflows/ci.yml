@@ -45,12 +45,3 @@ jobs:
       - name: Release zip builds
         run: python scripts/package.py dist
 
-  privacy:
-    name: Privacy scan
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0  # every commit message is checked, not just the newest
-      - name: No private names in tracked files or commit messages
-        run: python3 scripts/privacy_scan.py  # the image's own Python 3 is enough

@@ -4,6 +4,7 @@
 
 - `docs/job-protocol.md`: a requester may install the latest compatible release (same `protocol`, Fusion meeting any `min_fusion`, with a fallback to an older or built-in one), not only a pinned one. Compatibility is said only through `protocol`: a release that would break an existing requester raises it.
 - `scripts/privacy_scan.py --assets FILE...` checks release files (the zip's members too) before upload; `scripts/release.py prepare` runs it on everything it builds and prints it again before `gh release create`.
+- The privacy scan's word list is no longer in the repository, and the scan no longer runs in CI: it runs on the maintainer's computer before every push (`.githooks/pre-push`, or `python3 scripts/privacy_scan.py` by hand) with the list from `~/.secrets/privacy-scan-words`, and without the list it stops with status 2 instead of passing. Its tests use a made-up list.
 
 ## 0.4.3
 

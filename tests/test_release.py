@@ -1,10 +1,12 @@
 """scripts/release.py prepare: bump, changelog, tests, zip, printed (not run) publish commands.
 Runs against a temporary copy of the repository files it changes."""
 import importlib.util
+import os
 from pathlib import Path
 import shutil
 import tempfile
 import unittest
+from unittest import mock
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -34,6 +36,10 @@ CHANGELOG = '''# Changelog
 
 class ReleaseTests(unittest.TestCase):
     def setUp(self):
+        # The real word list is not in the repository; the release checks run with a test list.
+        patcher = mock.patch.dict(os.environ, {'PRIVACY_SCAN_WORDS': 'zorb' + 'quix'})
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name) / 'repo'
         shutil.copytree(str(ROOT / 'FusionBulkExport'), str(self.root / 'FusionBulkExport'),
@@ -111,7 +117,7 @@ class ReleaseTests(unittest.TestCase):
 
     def test_a_banned_word_in_the_release_notes_stops_the_release(self):
         # Built from pieces, so that this file passes the scan itself.
-        banned = 'Mini' + '256'
+        banned = 'Zorb' + 'quix'
         changelog = CHANGELOG.replace('- New thing.', '- New thing for %s.' % banned)
         self.changelog.write_text(changelog, encoding='utf-8')
         with self.assertRaises(release.ReleaseError) as caught:
