@@ -86,7 +86,7 @@ class PrivacyScanTests(unittest.TestCase):
         self.commit('b.txt', 'b\n', 'Plain follow-up')
         status, lines = self.run_scan()
         self.assertEqual(status, 1)
-        self.assertEqual(lines, [first, '::error::The commit listed above has a banned word in its message.'])
+        self.assertEqual(lines, [first, 'error: The commit listed above has a banned word in its message.'])
 
     def test_a_banned_word_in_the_body_of_a_message_counts(self):
         bad = self.commit('a.txt', 'a\n', 'Subject\n\nBody naming %s.' % BANNED)
@@ -153,6 +153,66 @@ class AssetScanTests(unittest.TestCase):
     def test_a_missing_file_or_no_file_is_an_error(self):
         self.assertEqual(self.run_assets(self.dir / 'missing.json')[0], 2)
         self.assertEqual(self.run_assets()[0], 2)
+
+
+@unittest.skipIf(shutil.which('git') is None, 'needs git')
+class PrePushTests(PrivacyScanTests):
+    """The pre-push hook checks what is being pushed: each pushed commit's files and messages."""
+
+    def pre_push(self, *revs):
+        lines = ['refs/heads/main %s refs/heads/main %s' % (rev, '0' * 40) for rev in revs]
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            status = scan.main_pre_push(lines, str(self.repo))
+        return status, out.getvalue().splitlines()
+
+    def test_a_clean_push_passes(self):
+        head = self.commit('a.txt', 'plain text', 'Add a')
+        self.assertEqual(self.pre_push(head)[0], 0)
+
+    def test_a_banned_word_in_a_pushed_file_refuses_the_push(self):
+        head = self.commit('a.txt', 'made by %s' % BANNED, 'Add a')
+        status, lines = self.pre_push(head)
+        self.assertEqual(status, 1)
+        self.assertIn('a.txt', lines)
+        self.assertEqual(lines[-1], 'error: Push refused by the privacy scan.')
+
+    def test_the_pushed_commit_is_checked_not_the_working_tree(self):
+        head = self.commit('a.txt', 'made by %s' % BANNED, 'Add a')
+        (self.repo / 'a.txt').write_text('clean now', encoding='utf-8')  # not committed
+        self.assertEqual(self.pre_push(head)[0], 1)
+
+    def test_an_earlier_commit_message_refuses_the_push(self):
+        self.commit('a.txt', 'one', 'For %s' % SPACED.lower())
+        head = self.commit('b.txt', 'two', 'Add b')
+        self.assertEqual(self.pre_push(head)[0], 1)
+
+    def test_deleting_a_remote_branch_checks_nothing(self):
+        self.commit('a.txt', 'made by %s' % BANNED, 'Add a')
+        line = '(delete) %s refs/heads/old %s' % ('0' * 40, '1' * 40)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(scan.main_pre_push([line], str(self.repo)), 0)
+
+    @unittest.skipIf(shutil.which('sh') is None or os.name == 'nt', 'needs sh')
+    def test_the_hook_refuses_a_push_to_a_remote(self):
+        hooks = self.repo / '.githooks'
+        hooks.mkdir()
+        shutil.copy(str(ROOT / '.githooks' / 'pre-push'), str(hooks / 'pre-push'))
+        (self.repo / 'scripts').mkdir()
+        shutil.copy(str(ROOT / 'scripts' / 'privacy_scan.py'), str(self.repo / 'scripts' / 'privacy_scan.py'))
+        remote = self.repo / 'remote.git'
+        subprocess.run(['git', 'init', '-q', '--bare', str(remote)], check=True)
+        self.git('config', 'core.hooksPath', '.githooks')
+        self.git('add', '.githooks', 'scripts')
+        self.commit('a.txt', 'clean', 'Add the hook')
+        ok = subprocess.run(['git', '-C', str(self.repo), 'push', '-q', str(remote), 'HEAD:refs/heads/main'],
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        self.assertEqual(ok.returncode, 0, ok.stdout)
+        self.commit('b.txt', 'made by %s' % BANNED, 'Add b')
+        bad = subprocess.run(['git', '-C', str(self.repo), 'push', '-q', str(remote), 'HEAD:refs/heads/main'],
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        self.assertNotEqual(bad.returncode, 0)
+        self.assertIn(b'Push refused by the privacy scan', bad.stdout)
 
 
 class MissingWordListTests(unittest.TestCase):
