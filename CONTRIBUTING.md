@@ -6,5 +6,6 @@ Windows and Linux. Build the release zip with `python3 scripts/package.py`, inst
 Fusion with `python3 scripts/install.py`.
 
 **Privacy:** never put real hub, project, design or user names in issues, pull requests, tests,
-screenshots or commit messages. Use made-up names, and replace your user name in paths with `X`. CI's
-privacy scan runs locally too: `python3 scripts/privacy_scan.py`.
+screenshots or commit messages. Use made-up names, and replace your user name in paths with `X`. CI
+also runs a privacy scan with a word list kept outside the repository; on a pull request from a fork it
+is skipped, and a maintainer runs it before merging.

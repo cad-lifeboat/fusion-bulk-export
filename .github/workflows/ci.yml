@@ -53,4 +53,13 @@ jobs:
         with:
           fetch-depth: 0  # every commit message is checked, not just the newest
       - name: No private names in tracked files or commit messages
-        run: python3 scripts/privacy_scan.py  # the image's own Python 3 is enough
+        env:
+          PRIVACY_SCAN_WORDS: ${{ secrets.PRIVACY_SCAN_WORDS }}
+          FROM_FORK: ${{ github.event.pull_request.head.repo.fork }}
+        run: |
+          # Pull requests from forks get no secrets: the maintainer runs the scan before merging.
+          if [ -z "$PRIVACY_SCAN_WORDS" ] && [ "$FROM_FORK" = "true" ]; then
+            echo "::notice::Privacy scan skipped for a pull request from a fork (no word list there)."
+            exit 0
+          fi
+          python3 scripts/privacy_scan.py  # the image's own Python 3 is enough; no word list = status 2

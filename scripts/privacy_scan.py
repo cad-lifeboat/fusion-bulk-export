@@ -5,8 +5,13 @@ Usage: privacy_scan.py [REPOSITORY]   (default: the current folder)
        privacy_scan.py --assets FILE...  (release files before upload: zip, .sha256, json, notes)
 
 Lists the tracked text files and the commits (by id) whose message has a banned word, and
-exits 1 when there is any; 0 when the repository is clean; 2 when git itself fails. It never
-prints the words: they are stored encoded so that this file does not contain them itself.
+exits 1 when there is any; 0 when the repository is clean; 2 when git itself fails or the word
+list is missing. It never prints the words.
+
+The words are not in this repository. They come from the PRIVACY_SCAN_WORDS environment variable
+(CI: a repository secret) or the file ~/.secrets/privacy-scan-words, as one case-insensitive
+regular expression ('word|other word'). Without either the scan refuses to run (status 2), so a
+missing list can never pass as a clean scan.
 Every commit reachable from HEAD is checked, with one `git log`; the CI job fetches the
 whole history for it (actions/checkout with fetch-depth: 0).
 
@@ -15,16 +20,34 @@ content), so that nothing generated for a release can carry a banned word either
 scripts/release.py runs it on what it builds, and its printed commands run it again on the
 release notes just before `gh release create`.
 """
-import base64
+import os
 from pathlib import Path
 import re
 import subprocess
 import sys
 import zipfile
 
-ENCODED = ('ZHV0Y2h8c29saWRjcmFmdHxjYWRtcGVnfGNhZCA/bGVhcHxjbGF1ZGV8Y29kZXh8YW50aHJvcGljfG9wZW5haXxyYXlr'
-           'aG9sb3xzcGFuaWVyfGNvaGVzaW9ufHJvdGFyeXxhZG9tfG5lbWExN3xtaW5pMjU2fHRhaWwyNjYz')
-PATTERN = base64.b64decode(ENCODED).decode('ascii')
+WORDS_ENV = 'PRIVACY_SCAN_WORDS'
+WORDS_FILE = Path.home() / '.secrets' / 'privacy-scan-words'
+
+
+class MissingWords(RuntimeError):
+    pass
+
+
+def load_pattern():
+    """The banned-word pattern from PRIVACY_SCAN_WORDS or ~/.secrets/privacy-scan-words.
+    Raises MissingWords when neither has one."""
+    text = os.environ.get(WORDS_ENV, '').strip()
+    if not text and WORDS_FILE.is_file():
+        text = WORDS_FILE.read_text(encoding='ascii').strip()
+    # The first line is the pattern; lines with a 'name:' prefix are for other tools sharing the list.
+    lines = [line.strip() for line in text.splitlines()
+             if line.strip() and not re.match(r'[a-z-]+: ', line.strip())]
+    if not lines:
+        raise MissingWords('The privacy scan has no word list: set %s or create %s.' % (WORDS_ENV, WORDS_FILE))
+    re.compile(lines[0])
+    return lines[0]
 
 
 class GitError(Exception):
@@ -40,15 +63,17 @@ def git(repository, *args, allowed=(0,)):
     return result
 
 
-def bad_files(repository, pattern=PATTERN):
+def bad_files(repository, pattern=None):
     """Tracked text files that contain the pattern (case-insensitive), as git names them."""
+    pattern = pattern or load_pattern()
     # git grep: 0 = matches, 1 = none, anything else = an error.
     result = git(repository, '-c', 'core.quotePath=false', 'grep', '-IilE', pattern, allowed=(0, 1))
     return result.stdout.decode('utf-8', 'replace').splitlines()
 
 
-def bad_commits(repository, pattern=PATTERN):
+def bad_commits(repository, pattern=None):
     """Ids of the commits reachable from HEAD whose message contains the pattern."""
+    pattern = pattern or load_pattern()
     if git(repository, 'rev-parse', '--verify', '-q', 'HEAD', allowed=(0, 1)).returncode:
         return []  # no commits yet
     log = git(repository, 'log', '--format=%H%x00%B%x00').stdout.decode('utf-8', 'replace')
@@ -57,9 +82,10 @@ def bad_commits(repository, pattern=PATTERN):
     return [commit.strip() for commit, message in zip(fields[0::2], fields[1::2]) if words.search(message)]
 
 
-def bad_assets(paths, pattern=PATTERN):
+def bad_assets(paths, pattern=None):
     """The files (and 'zip!member' for zip members) whose name or content has the pattern.
-    Raises OSError when a file cannot be read."""
+    Raises OSError when a file cannot be read, MissingWords without a word list."""
+    pattern = pattern or load_pattern()
     words = re.compile(pattern.encode('ascii'), re.IGNORECASE)
     found = []
     for path in paths:
@@ -100,6 +126,11 @@ def main_assets(paths):
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
+    try:
+        load_pattern()
+    except (MissingWords, OSError, re.error) as error:
+        print('::error::%s' % error)
+        return 2
     if argv[:1] == ['--assets']:
         return main_assets(argv[1:])
     repository = argv[0] if argv else '.'
