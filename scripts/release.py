@@ -11,9 +11,7 @@
    dist/FusionBulkExport-release.json ({version, zip_url, sha256, protocol}: the same name in
    every release, so other programs can read the newest one from
    releases/latest/download/FusionBulkExport-release.json; see docs/job-protocol.md).
-5. Checks every file it built with privacy_scan.py --assets (the zip's members too); a banned
-   word stops the release and restores both files.
-6. Prints the git and GitHub commands that commit, tag and publish it (all three assets). It
+5. Prints the git and GitHub commands that commit, tag and publish it (all three assets). It
    runs none of them: nothing here touches the network.
 """
 import argparse
@@ -26,7 +24,6 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import package  # noqa: E402
-import privacy_scan  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = re.compile(r'^\d+\.\d+\.\d+$')
@@ -116,7 +113,6 @@ def commands(new, zip_path, notes_path, root, assets=()):
         'git commit -m "%s"' % new,
         'git tag -a v%s -m "%s"' % (new, new),
         'git push origin HEAD v%s' % new,
-        'python3 scripts/privacy_scan.py --assets %s "%s"' % (files, relative(notes_path)),
         'gh release create v%s %s --title "%s" --notes-file "%s"' % (new, files, new, relative(notes_path)),
     ]
 
@@ -145,10 +141,6 @@ def prepare(new, root=ROOT, out_dir=None, tests=run_tests, echo=print):
         assets = release_assets(new, zip_path, root)
         notes_path = out_dir / ('release-notes-%s.md' % new)
         notes_path.write_text(notes + '\n', encoding='utf-8')
-        leaks = privacy_scan.bad_assets([zip_path] + list(assets) + [notes_path])
-        if leaks:
-            raise ReleaseError('A banned word is in the built release files: %s. Remove it and run '
-                               'prepare again.' % ', '.join(Path(name).name for name in leaks))
     except BaseException:
         manifest_path.write_text(manifest_before, encoding='utf-8')
         changelog_path.write_text(changelog_before, encoding='utf-8')

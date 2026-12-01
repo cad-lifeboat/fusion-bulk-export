@@ -6,7 +6,4 @@ Windows and Linux. Build the release zip with `python3 scripts/package.py`, inst
 Fusion with `python3 scripts/install.py`.
 
 **Privacy:** never put real hub, project, design or user names in issues, pull requests, tests,
-screenshots or commit messages. Use made-up names, and replace your user name in paths with `X`. The
-maintainer also runs a privacy scan before every push (`.githooks/pre-push`, on with
-`git config core.hooksPath .githooks`; by hand: `python3 scripts/privacy_scan.py`), with a word list
-kept on their own computer, never in the repository.
+screenshots or commit messages. Use made-up names, and replace your user name in paths with `X`.

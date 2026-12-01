@@ -1,12 +1,10 @@
 """scripts/release.py prepare: bump, changelog, tests, zip, printed (not run) publish commands.
 Runs against a temporary copy of the repository files it changes."""
 import importlib.util
-import os
 from pathlib import Path
 import shutil
 import tempfile
 import unittest
-from unittest import mock
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,10 +34,6 @@ CHANGELOG = '''# Changelog
 
 class ReleaseTests(unittest.TestCase):
     def setUp(self):
-        # The real word list is not in the repository; the release checks run with a test list.
-        patcher = mock.patch.dict(os.environ, {'PRIVACY_SCAN_WORDS': 'zorb' + 'quix'})
-        patcher.start()
-        self.addCleanup(patcher.stop)
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name) / 'repo'
         shutil.copytree(str(ROOT / 'FusionBulkExport'), str(self.root / 'FusionBulkExport'),
@@ -106,25 +100,6 @@ class ReleaseTests(unittest.TestCase):
                       '"dist/FusionBulkExport-0.3.0.zip.sha256" "dist/FusionBulkExport-release.json"', printed)
         self.assertIn('--notes-file "dist/release-notes-0.3.0.md"', printed)
         self.assertFalse((self.root / '.git').exists())
-
-    def test_printed_commands_scan_the_release_files_before_upload(self):
-        self.prepare('0.3.0')
-        printed = '\n'.join(self.lines)
-        self.assertIn('python3 scripts/privacy_scan.py --assets "dist/FusionBulkExport-0.3.0.zip" '
-                      '"dist/FusionBulkExport-0.3.0.zip.sha256" "dist/FusionBulkExport-release.json" '
-                      '"dist/release-notes-0.3.0.md"', printed)
-        self.assertLess(printed.index('privacy_scan.py --assets'), printed.index('gh release create'))
-
-    def test_a_banned_word_in_the_release_notes_stops_the_release(self):
-        # Built from pieces, so that this file passes the scan itself.
-        banned = 'Zorb' + 'quix'
-        changelog = CHANGELOG.replace('- New thing.', '- New thing for %s.' % banned)
-        self.changelog.write_text(changelog, encoding='utf-8')
-        with self.assertRaises(release.ReleaseError) as caught:
-            self.prepare('0.3.0')
-        self.assertIn('release-notes-0.3.0.md', str(caught.exception))
-        self.assertEqual(self.manifest.read_text(encoding='utf-8'), MANIFEST)
-        self.assertEqual(self.changelog.read_text(encoding='utf-8'), changelog)
 
     def test_failed_tests_restore_both_files_and_build_nothing(self):
         with self.assertRaises(release.ReleaseError):
