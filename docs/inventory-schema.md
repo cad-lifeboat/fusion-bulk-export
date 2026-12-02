@@ -67,8 +67,8 @@ Rules (as for `manifest.json`):
 |---|---|---|---|
 | `schema_id` | string | yes | `"cad-export-inventory/1"` (may be absent in older files). |
 | `hubs` | object | yes | Hub id → [hub](#hubs). |
-| `unreadable` | array | yes | Places that could not be listed: `{"path": [names...], "error": text}`. `path` is `[hub name]` for a hub whose projects could not be listed, `[hub name, project name, folder names...]` for a project or folder. Those places are missing from `hubs` (a hub that could not be listed is present with no projects). |
-| `stopped` | boolean | yes | `true`: the listing was canceled (the job's `.cancel` file, or `STOP` in the folder) before every project was listed. It stops between projects: the projects listed are complete, the rest are absent. |
+| `unreadable` | array | yes | Places that could not be listed: see [unreadable](#unreadable). Successfully read portions remain in `hubs`. |
+| `stopped` | boolean | yes | `true`: the listing was canceled (the job's `.cancel` file, or `STOP` in the folder) before listing finished. Cancellation is checked between projects, folders and files: the last project can be partial, and later projects and hubs can be absent. A present hub can have no projects. |
 | `counts` | object | yes | See [counts](#counts). |
 
 ## hubs
@@ -103,29 +103,47 @@ One object per file in the account (its current version only; older versions are
 | `id` | string | yes | The file's cloud id (`DataFile.id`). For a design this is its **lineage URN** (`urn:adsk.wipprod:dm.lineage:...`): the same for all its versions, the same as `manifest.json` `entries[].id`, and what a job's `designs` list takes. |
 | `name` | string | yes | The file's name as Fusion lists it (a design's without `.f3d`). |
 | `path` | array of strings | yes | Folder names from the project root down to the file's folder (`[]` for the root). Names in Fusion, not names on disk. |
-| `folder_ids` | array | yes | The id of each folder in `path`, in the same order (so the same length); `null` where Fusion gives a folder no id. The last one is the file's own folder: use it as `folder` in a job's `folders` (`{"project": project id, "folder": folder id}`) or with `--folder ID:id=FOLDER_ID` on the command line. `[]` for the root. |
+| `folder_ids` | array of strings or null | yes | The id of each folder in `path`, in the same order (so the same length); `null` where Fusion gives a folder no id. The last one is the file's own folder: use it as `folder` in a job's `folders` (`{"project": project id, "folder": folder id}`) or with `--folder ID:id=FOLDER_ID` on the command line. `[]` for the root. |
 | `extension` | string | yes | The file's extension as Fusion gives it, without the dot: `f3d` for a design, `f2d` for a drawing, `pdf`, ... Compare without regard to case. |
 | `version` | integer | yes | The file's current version number in the account (`3` for v3). An export of that design records the same number in `manifest.json` `entries[].version` once it has exported this version. |
 | `has_references` | boolean or null | yes | Designs only (`extension` `f3d`; absent for other files). `true`: Fusion says the design links to other designs (an assembly with inserted designs). `null`: Fusion does not say, or could not read it. |
 | `references_out_of_date` | boolean or null | yes | Designs only. `true`: some of its links point at older versions of the linked designs (it is exported as it is, with a note). `null`: unknown. |
-| `references_unreadable` | boolean | yes | Present (always `true`) only when Fusion raised on reading the two values above; both are then `null`. |
-| `references_error` | string | yes (text free) | With `references_unreadable`: Fusion's error text. |
+| `references_unreadable` | boolean | yes | Present (always `true`) only when Fusion raised on reading either of the two values above; each property that raised is `null` (the other can still be known). |
+| `references_error` | string | yes (text free) | With `references_unreadable`: the first error text from reading those properties. |
+
+File kinds are represented by `extension`, not a separate `kind` field. Designs
+(`f3d`) have reference facts; drawings (`f2d`), electronics and uploads are listed
+without them. Listing a file does not imply it can be exported by the add-in.
 
 The links themselves (which designs a design links to) are not listed: that needs each design
 read one by one. An export records them in `manifest.json` `entries[].references`, and a job
 with a design list and `include_references` follows them by itself.
 
+## unreadable
+
+Each entry records a listing error, not an export failure. A hub that cannot list its
+projects is present with an empty `projects` object. A project or folder can be partially
+listed (for example, its files may be unreadable while its subfolders are readable).
+
+| Field | Type | Stable | Meaning |
+|---|---|---|---|
+| `path` | array of strings | yes | Names identifying the failed listing: `[hub name]` for projects of a hub, or `[hub name, project name, folder names...]` for a project root or folder. These are account names, not disk paths. |
+| `error` | string | yes (text free) | Error text from the failed listing; may contain private names. |
+
 ## counts
 
-| Field | Meaning |
-|---|---|
-| `hubs` | Hubs in `hubs`. |
-| `projects` | Projects listed, over all hubs. |
-| `files` | Files listed, over all projects. |
-| `designs` | Of those, files with extension `f3d` (any case). |
-| `links_out_of_date` | Designs with `references_out_of_date: true`. |
-| `links_unreadable` | Designs with `references_unreadable: true`. |
-| `unreadable` | Items in `unreadable`. |
+Counts describe the listing so far, including a partial project when stopped. All are
+nonnegative integers.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `hubs` | integer | Hubs in `hubs`. |
+| `projects` | integer | Projects listed, over all hubs. |
+| `files` | integer | Files listed, over all projects. |
+| `designs` | integer | Of those, files with extension `f3d` (any case). |
+| `links_out_of_date` | integer | Designs with `references_out_of_date: true`. |
+| `links_unreadable` | integer | Designs with `references_unreadable: true`. |
+| `unreadable` | integer | Items in `unreadable`. |
 
 The same counts are in `autorun-result.json` `counts` and (as one line) in the job's status
 `message`. All are stable.

@@ -18,6 +18,85 @@ class InventoryTests(unittest.TestCase):
         self.log = NS(write=lambda line: self.lines.append(line))
         self.lines = []
 
+    def test_documented_fields_match_representative_inventory(self):
+        assembly = fake.File(identity='assembly', references=True)
+        assembly.hasOutofDateChildReferences = True
+        broken = fake.folder('Unavailable')
+        broken.dataFiles = None
+        data = fake.data(
+            [assembly, fake.UnreadableLinks(identity='unknown')],
+            [fake.folder('Outer', identity='outer', folders=[
+                fake.folder('Inner', files=[
+                    fake.File(identity='drawing', extension='f2d'),
+                    fake.File(identity='upload', extension='pdf')])]), broken])
+        data.dataHubs.items.extend([
+            NS(id='empty', name='Empty', dataProjects=fake.Collection()),
+            NS(id='lost', name='Unavailable', dataProjects=None)])
+        # Stop inside the final project's files, after the other hubs were visited.
+        last = fake.data([fake.File(identity='last-%d' % n) for n in range(20)])
+        last_hub = last.dataHubs.item(0)
+        last_hub.id = 'last'
+        data.dataHubs.items.append(last_hub)
+        events = []
+
+        def cancel():
+            if any('inventory hub 1/' in line for line in self.lines):
+                events.append(True)
+            return len(events) >= 4
+
+        result = inventory(data, self.log, stop=cancel)
+        # Validate the JSON representation, not helper list subclasses.
+        result = json.loads(json.dumps(result))
+        self.assertTrue(result['stopped'])
+        self.assertEqual(result['counts']['hubs'], 4)
+        self.assertEqual(result['counts']['unreadable'], 2)
+        files = [f for h in result['hubs'].values()
+                 for p in h['projects'].values() for f in p['files']]
+        self.assertEqual({f['extension'] for f in files}, {'f3d', 'f2d', 'pdf'})
+        nested = next(f for f in files if f['id'] == 'upload')
+        self.assertEqual(nested['path'], ['Outer', 'Inner'])
+        self.assertEqual(nested['folder_ids'], ['outer', None])
+        self.assertLess(len(result['hubs']['last']['projects']['project-1']['files']), 20)
+
+        document = (Path(__file__).resolve().parents[1] /
+                    'docs' / 'inventory-schema.md').read_text(encoding='utf-8')
+        tables = {}
+        section = None
+        for line in document.splitlines():
+            if line.startswith('## '):
+                section = line[3:]
+            if line.startswith('| `'):
+                cells = [cell.strip() for cell in line.split('|')[1:-1]]
+                tables.setdefault(section, {})[cells[0].strip('`')] = cells[1]
+
+        groups = {
+            'Top level': [result],
+            'hubs': list(result['hubs'].values()),
+            'projects': [p for h in result['hubs'].values() for p in h['projects'].values()],
+            'files': files,
+            'unreadable': result['unreadable'],
+            'counts': [result['counts']],
+        }
+        types = {'string': lambda v: isinstance(v, str),
+                 'object': lambda v: isinstance(v, dict),
+                 'array': lambda v: isinstance(v, list),
+                 'boolean': lambda v: type(v) is bool,
+                 'integer': lambda v: type(v) is int,
+                 'boolean or null': lambda v: v is None or type(v) is bool,
+                 'array of strings': lambda v: isinstance(v, list) and
+                     all(isinstance(x, str) for x in v),
+                 'array of strings or null': lambda v: isinstance(v, list) and
+                     all(x is None or isinstance(x, str) for x in v)}
+        for section, objects in groups.items():
+            with self.subTest(section=section):
+                self.assertIn(section, tables)
+                fields = tables[section]
+                self.assertEqual(set(fields), {key for obj in objects for key in obj})
+                for obj in objects:
+                    for key, value in obj.items():
+                        self.assertIn(fields[key], types, (section, key))
+                        self.assertTrue(types[fields[key]](value), (section, key))
+
     def test_deep_folders_keep_paths_and_ids(self):
         folder = fake.folder(files=[fake.File()])
         depth = sys.getrecursionlimit() + 20
