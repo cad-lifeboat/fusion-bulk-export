@@ -19,6 +19,7 @@ from pathlib import Path
 import shutil
 import sys
 import tempfile
+import time
 import uuid
 
 from .names import is_unc, long_path
@@ -26,6 +27,18 @@ from .names import is_unc, long_path
 NAME = '.staging'
 MAX_FOLDER = 200    # characters in the staging folder's path; a staged file adds about 20
 FUSION_LIMIT = 259  # Fusion is never given a longer path (nor a "\\?\" one)
+
+
+def replace_file(source, target):
+    """Allow a sync client a bounded moment to release a file handle."""
+    for attempt in range(6):
+        try:
+            os.replace(long_path(source), long_path(target))
+            return
+        except PermissionError:
+            if attempt == 5:
+                raise
+            time.sleep(0.05 * (attempt + 1))
 
 
 class Staging:
@@ -55,7 +68,7 @@ class Staging:
     def place(self, staged, final):
         """Move a staged file to its final path (replacing a file there)."""
         try:
-            os.replace(long_path(staged), long_path(final))
+            replace_file(staged, final)
         except OSError as error:
             if error.errno != errno.EXDEV and getattr(error, 'winerror', None) != 17:
                 raise
@@ -64,7 +77,7 @@ class Staging:
             partial = str(final) + '.partial'
             try:
                 shutil.copyfile(long_path(staged), long_path(partial))
-                os.replace(long_path(partial), long_path(final))
+                replace_file(partial, final)
             except BaseException:
                 try:
                     os.unlink(long_path(partial))

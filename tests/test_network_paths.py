@@ -11,7 +11,7 @@ from types import SimpleNamespace as NS
 from unittest.mock import patch
 
 from tests import fake_adsk as fake
-from fusion_bulk_export import core, names, report, staging
+from fusion_bulk_export import core, names, report, staging, lock
 
 fake.install()
 from fusion_bulk_export.core import Exporter  # noqa: E402
@@ -122,6 +122,83 @@ class StagedMoveTests(unittest.TestCase):
             with self.assertRaises(OSError):
                 place.place(staged, final)
         self.assertEqual(sorted(p.name for p in self.root.iterdir() if p.is_file()), [])
+
+
+class NetworkFailureTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+
+    def test_prefixed_unc_uses_local_staging(self):
+        place = staging.Staging(r'\\?\UNC\server\share\out', temporary=self.root, windows=True)
+        self.assertEqual(place.folder.parent, self.root)
+
+    def test_mixed_separators_and_trailing_share_separator(self):
+        self.assertEqual(names.long_path('//server/share/out/../out/', windows=True),
+                         '\\\\?\\UNC\\server\\share\\out')
+        self.assertEqual(names.long_path('X:/out/../out/', windows=True), '\\\\?\\X:\\out')
+
+    def test_staged_replace_retries_a_sharing_violation(self):
+        source, target = self.root / 'source', self.root / 'target'
+        source.write_bytes(b'complete')
+        replace = os.replace
+        attempts = []
+        def busy_once(src, dst):
+            attempts.append(1)
+            if len(attempts) == 1:
+                raise PermissionError(errno.EACCES, 'busy')
+            replace(src, dst)
+        with patch.object(staging.os, 'replace', busy_once), patch.object(staging.time, 'sleep'):
+            staging.Staging(self.root).place(source, target)
+        self.assertEqual(target.read_bytes(), b'complete')
+        self.assertEqual(len(attempts), 2)
+
+    def test_replacement_during_hash_is_reported(self):
+        path = self.root / 'file'
+        path.write_bytes(b'original')
+        def replaced(path):
+            replacement = self.root / 'replacement'
+            replacement.write_bytes(b'changed!')
+            os.replace(replacement, path)
+            return 'old hash'
+        with patch.object(core.checks, 'file_sha256', replaced):
+            with self.assertRaisesRegex(OSError, 'changed'):
+                core.file_info(path, self.root)
+
+    def test_placeholder_is_not_valid_even_with_matching_metadata(self):
+        exporter = Exporter(self.root, FusionAdapter(NS(documents=fake.Documents())))
+        path = self.root / 'file'
+        path.write_bytes(b'content')
+        info = core.file_info(path, self.root)
+        facts = NS(**{key: getattr(path.stat(), key) for key in
+                      ('st_size', 'st_mtime_ns', 'st_ctime_ns', 'st_ino', 'st_dev', 'st_mode')},
+                   st_file_attributes=0x1000)
+        with patch.object(core.os, 'stat', return_value=facts):
+            self.assertFalse(exporter.valid(dict(status='done', kind='file', files=[info])))
+
+    def test_remote_lock_never_uses_local_process_liveness(self):
+        import json
+        (self.root / lock.NAME).write_text(json.dumps(dict(host='remote', pid=123, started=100)))
+        with patch.object(lock, 'process_alive', side_effect=AssertionError('local probe')):
+            self.assertFalse(lock.FolderLock(self.root, clock=lambda: 101).stale())
+            self.assertTrue(lock.FolderLock(self.root, clock=lambda: 101 + lock.STALE_SECONDS).stale())
+
+    def test_network_error_stops_even_if_root_probe_would_recover(self):
+        exporter = Exporter(self.root, FusionAdapter(NS(documents=fake.Documents())))
+        trouble = exporter.trouble(OSError(errno.EIO, 'connection lost'))
+        self.assertEqual(trouble.code, 'output_unwritable')
+
+    def test_network_drop_preserves_staged_file_without_final(self):
+        source, target = self.root / 'source', self.root / 'target'
+        source.write_bytes(b'complete')
+        with patch.object(staging.os, 'replace', side_effect=OSError(errno.EXDEV, 'cross-device')), \
+                patch.object(staging.shutil, 'copyfile', side_effect=OSError(errno.EIO, 'disconnected')):
+            with self.assertRaises(OSError):
+                staging.Staging(self.root).place(source, target)
+        self.assertTrue(source.exists())
+        self.assertFalse(target.exists())
+        self.assertFalse(Path(str(target) + '.partial').exists())
 
 
 class LinkedRootTests(unittest.TestCase):
