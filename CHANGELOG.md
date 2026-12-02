@@ -5,6 +5,7 @@
 - Job protocol 1 rejects job file ids ending in a newline, preserves queue order for epoch timestamps, and refreshes the heartbeat at the 10-second boundary; the protocol docs clarify status creation without hard links and request metadata handling.
 
 - AGENTS.md: the Windows limit on OUT is stated one way (200 UTF-16 units) instead of two that contradicted each other, `check` says what it skips and when it exits 1, an `account_changed` stop says not to rerun, and the quoted `status` link messages match the real output; a test now checks each quoted message against the code.
+- Up-axis detection no longer reports "unknown" for a design whose view vectors are very large or very small numbers.
 - Protect CSV report cells beginning with formula characters with an apostrophe, including names, paths and error text.
 - `.f3z` bundles: an assembly whose nested links cannot be read is reported "not built" instead of getting a partial bundle; a bundle is rebuilt when a linked design's file went missing or changed size, or the links between its designs changed; link loops and a design linked to another version of itself keep every link; members over 4 GB are written as Zip64 correctly.
 - The memory guard no longer stops an export early after the computer's clock jumps backwards (it starts counting again), and `--restart-fusion` never restarts Fusion more than 20 times, even when asked for more. AGENTS.md now states the guard's 2 GB minimum and names the force option correctly (`--restart-fusion=force`).

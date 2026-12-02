@@ -45,6 +45,29 @@ class UpAxisTests(unittest.TestCase):
         self.assertEqual(upaxis.up_axis(views(((0.2, 0.1, 55), (0, 0, 3)), (0.1, -0.2, 3))), ('z', None))
         self.assertEqual(upaxis.up_axis(views(((0, 4, 0.3), (0, -1, 0)), (0.3, 1, 0))), ('y', None))
 
+    def test_finite_vectors_keep_their_axis_at_extreme_scales(self):
+        for scale in (1e200, 1e-200):
+            for axis, eye in (('z', (0, 0, scale)), ('y', (0, scale, 0))):
+                with self.subTest(scale=scale, axis=axis):
+                    front = tuple(value / 2 for value in eye)
+                    self.assertEqual(upaxis.up_axis(views((eye, (0, 0, 0)), front)),
+                                     (axis, None))
+
+    def test_renamed_views_use_standard_handles_not_names(self):
+        item = design('y')
+        item.namedViews.topNamedView.name = 'Custom overhead'
+        item.namedViews.frontNamedView.name = 'Custom elevation'
+        self.assertEqual(upaxis.up_axis(item), ('y', None))
+        item.namedViews.topNamedView = None
+        self.assertEqual(upaxis.up_axis(item), (None, 'the design has no Top view'))
+        self.assertEqual(fake.CALLS, [])
+
+    def test_no_root_component_is_needed_to_read_views(self):
+        item = design('z')
+        item.rootComponent = None
+        self.assertEqual(upaxis.up_axis(item), ('z', None))
+        self.assertEqual(fake.CALLS, [])
+
     def test_views_that_disagree_or_say_neither_are_unknown(self):
         self.assertEqual(upaxis.up_axis(design('disagree')), (None, 'the Top view says Z up, the Front view Y up'))
         self.assertEqual(upaxis.up_axis(design('tilted')), (None, 'the Top view does not look down Y or Z'))
