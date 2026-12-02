@@ -4,7 +4,8 @@ The busy flag in the add-in covers one Fusion; two Fusion processes (or a second
 same folder) would otherwise clean each other's staged files mid-export and overwrite each
 other's manifest. The lock file holds the process id, the computer's name and the start time.
 It counts as stale (and is taken over) when its process is gone on this computer, when it is
-older than STALE_SECONDS, or when it cannot be read.
+older than STALE_SECONDS, or when it cannot be read (another computer's lock: only by age, so a
+crash there does not lock the folder forever). Takeover is serialized across processes.
 """
 import json
 import os
@@ -12,6 +13,11 @@ import socket
 import sys
 import time
 import uuid
+import subprocess
+import tempfile
+import hashlib
+import threading
+from contextlib import contextmanager
 
 from .names import long_path
 
@@ -33,6 +39,7 @@ def process_alive(pid):
         try:
             import ctypes
             kernel32 = ctypes.windll.kernel32
+            kernel32.OpenProcess.restype = ctypes.c_void_p
             handle = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
             if not handle:
                 return kernel32.GetLastError() == 5  # access denied: it exists
@@ -54,6 +61,66 @@ def process_alive(pid):
     except OSError:
         return False
     return True
+
+
+def process_identity(pid):
+    """Process creation time, when the operating system permits reading it."""
+    try:
+        if sys.platform == 'win32':
+            import ctypes
+            from ctypes import wintypes
+            kernel = ctypes.windll.kernel32
+            kernel.OpenProcess.restype = ctypes.c_void_p
+            kernel.CloseHandle.argtypes = [ctypes.c_void_p]
+            kernel.GetProcessTimes.argtypes = [ctypes.c_void_p] + [ctypes.POINTER(wintypes.FILETIME)] * 4
+            handle = kernel.OpenProcess(0x1000, False, pid)
+            if not handle:
+                return None
+            try:
+                times = [wintypes.FILETIME() for _ in range(4)]
+                if kernel.GetProcessTimes(handle, *(ctypes.byref(t) for t in times)):
+                    return str((times[0].dwHighDateTime << 32) | times[0].dwLowDateTime)
+            finally:
+                kernel.CloseHandle(handle)
+        else:
+            # UTC and the C locale: a time-zone or daylight-saving change must not make a live
+            # process look like a new one.
+            env = dict(os.environ, TZ='UTC', LC_ALL='C')
+            return subprocess.check_output(['ps', '-o', 'lstart=', '-p', str(pid)],
+                                           stderr=subprocess.DEVNULL, env=env).decode().strip() or None
+    except Exception:
+        pass
+    return None
+
+
+_MUTEX = threading.Lock()
+_GUARD_ROOT = tempfile.gettempdir()
+
+
+@contextmanager
+def takeover_guard(path):
+    # Keep the inode: unlinking a guard lets waiters lock different files.
+    key = hashlib.sha256(os.path.abspath(path).encode()).hexdigest()
+    guard = os.path.join(_GUARD_ROOT, 'fusion-export-' + key + '.guard')
+    with _MUTEX, open(guard, 'a+b') as stream:
+        stream.seek(0)
+        stream.write(b'0')
+        stream.flush()
+        stream.seek(0)
+        if sys.platform == 'win32':
+            import msvcrt
+            msvcrt.locking(stream.fileno(), msvcrt.LK_LOCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(stream.fileno(), fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            stream.seek(0)
+            if sys.platform == 'win32':
+                msvcrt.locking(stream.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                fcntl.flock(stream.fileno(), fcntl.LOCK_UN)
 
 
 class FolderLock:
@@ -87,11 +154,19 @@ class FolderLock:
             return False  # another computer's export (a shared folder): only the age tells
         if facts.get('pid') == os.getpid():
             return self.path not in _HELD  # this process holds no such lock: left from before
+        identity = process_identity(facts.get('pid'))
+        if facts.get('identity') and identity and facts['identity'] != identity:
+            return True
         return not process_alive(facts.get('pid'))
 
     def acquire(self):
+        with takeover_guard(self.path):
+            self._acquire()
+
+    def _acquire(self):
         """Take the lock, or raise FolderBusy."""
-        data = json.dumps(dict(pid=os.getpid(), host=socket.gethostname(), started=self.clock())).encode('utf-8')
+        data = json.dumps(dict(pid=os.getpid(), host=socket.gethostname(), started=self.clock(),
+                               identity=process_identity(os.getpid()))).encode('utf-8')
         for _ in range(2):
             try:
                 self.create(data)

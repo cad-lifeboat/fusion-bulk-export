@@ -15,7 +15,7 @@ files (never changing them). It only reads from the account. Work on the person'
 - **Only the signed-in person's own account.** Do not run it for an account that is not
   theirs, and do not sign in for them.
 - **Never upload, change or delete anything in the account.** The export only reads.
-- **Names are private.** `manifest.json`, `manifest.journal`, `index.html`, `index.csv`,
+- **Names are private.** `manifest.json` (and its `.recovery` and `.damaged-…` copies), `manifest.journal`, `index.html`, `index.csv`,
   `inventory.json`, `export.log`, `autorun.log` and `autorun-result.json` contain hub,
   project and design names, and so does the output folder's own layout. Error text in
   those files can carry names too (the add-in's own `errors.log` leaves paths and names out,

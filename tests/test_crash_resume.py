@@ -63,3 +63,108 @@ class ResumeIntegrityTests(Base):
         self.assertEqual(counts['up_to_date'], 1)
         info = self.manifest['entries'][0]['files'][0]
         self.assertIn('inode', info)
+
+class ManifestRecoveryTests(Base):
+    def test_damaged_manifest_replays_journal_and_preserves_original(self):
+        import json
+        for damaged in (b'', b'{', b'not json', b'[]', b'{"schema":2,"entries":{},"runs":[]}'):
+            with self.subTest(damaged=damaged):
+                self.run_export(fake.data([fake.File('Part', 'part')]))
+                entry = self.manifest['entries'][0]
+                Journal(self.root / 'manifest.journal').append(entry)
+                (self.root / 'manifest.json').write_bytes(damaged)
+                _, counts = self.run_export(fake.data([fake.File('Part', 'part')]))
+                self.assertEqual(counts['up_to_date'], 1)
+                self.assertTrue(any(p.read_bytes() == damaged for p in self.root.glob('manifest.json.damaged-*')))
+
+    def test_replace_retries_sharing_violation(self):
+        from unittest import mock
+        from fusion_bulk_export.core import atomic_write
+        path = self.root / 'manifest.json'
+        path.write_text('{"old":true}')
+        replace = os.replace
+        calls = []
+        def sharing(source, target):
+            calls.append(1)
+            if len(calls) < 3:
+                self.assertEqual(path.read_text(), '{"old":true}')
+                raise PermissionError('open')
+            replace(source, target)
+        with mock.patch('fusion_bulk_export.core.os.replace', side_effect=sharing):
+            atomic_write(path, {'new': True})
+        self.assertEqual(len(calls), 3)
+
+
+class LockRecoveryTests(unittest.TestCase):
+    def test_remote_lock_is_kept_while_recent_and_taken_when_old(self):
+        import json
+        import time
+        from fusion_bulk_export.lock import FolderLock, FolderBusy
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'export.lock'
+            path.write_text(json.dumps(dict(pid=123, host='remote', started=time.time())))
+            with self.assertRaises(FolderBusy):
+                FolderLock(folder).acquire()
+            path.write_text(json.dumps(dict(pid=123, host='remote', started=0)))
+            lock = FolderLock(folder)
+            lock.acquire()
+            lock.release()
+
+    def test_reused_pid_is_stale(self):
+        import json
+        import socket
+        import time
+        from unittest import mock
+        from fusion_bulk_export.lock import FolderLock
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'export.lock'
+            path.write_text(json.dumps(dict(pid=os.getpid() + 1, host=socket.gethostname(),
+                                            started=time.time(), identity='previous')))
+            with mock.patch('fusion_bulk_export.lock.process_alive', return_value=True), mock.patch(
+                    'fusion_bulk_export.lock.process_identity', return_value='current', create=True):
+                lock = FolderLock(folder)
+                lock.acquire()
+                lock.release()
+
+class AdditionalRecoveryTests(Base):
+    def test_no_journal_recovers_saved_manifest_copy(self):
+        self.run_export(fake.data([fake.File('Part', 'part')]))
+        (self.root / 'manifest.json').write_bytes(b'')
+        _, counts = self.run_export(fake.data([fake.File('Part', 'part')]))
+        self.assertEqual(counts['up_to_date'], 1)
+
+    def test_simultaneous_stale_takeover_has_one_winner(self):
+        import json
+        import socket
+        import time
+        import threading
+        from unittest import mock
+        from fusion_bulk_export.lock import FolderLock, FolderBusy
+        (self.root / 'export.lock').write_text(json.dumps(dict(
+            pid=1, host=socket.gethostname(), started=0)))
+        gate = threading.Barrier(2)
+        winners = []
+        locks = [FolderLock(self.root), FolderLock(self.root)]
+        original = FolderLock.stale
+        def slow_stale(lock):
+            result = original(lock)
+            time.sleep(0.05 if lock is locks[0] else 0.15)
+            return result
+        def run(lock):
+            gate.wait()
+            try:
+                lock.acquire()
+                winners.append(lock)
+            except FolderBusy:
+                pass
+        with mock.patch.object(FolderLock, 'stale', slow_stale):
+            threads = [threading.Thread(target=run, args=(lock,)) for lock in locks]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join()
+        try:
+            self.assertEqual(len(winners), 1)
+        finally:
+            for lock in winners:
+                lock.release()

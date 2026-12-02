@@ -11,6 +11,7 @@ from stat import S_ISREG
 import sys
 import time
 import traceback
+import uuid
 from datetime import datetime, timezone
 
 from . import checks, memory
@@ -791,13 +792,24 @@ def forget_frames(error):
 
 
 def atomic_write(path, value):
-    temporary = path.with_suffix('.json.tmp')
+    temporary = Path(str(path) + '.tmp')
     with open(long_path(temporary), 'w', encoding='utf-8') as stream:
         # One write: json.dump would call write() for every small piece of a large manifest.
         stream.write(json.dumps(value, ensure_ascii=False, indent=2) + '\n')
         stream.flush()
         os.fsync(stream.fileno())
-    os.replace(long_path(temporary), long_path(path))
+    replace_manifest(temporary, path)
+
+
+def replace_manifest(temporary, path):
+    for attempt in range(6):
+        try:
+            os.replace(long_path(temporary), long_path(path))
+            break
+        except PermissionError:
+            if attempt == 5:
+                raise
+            time.sleep(0.05 * (attempt + 1))
 
 
 class Exporter:
@@ -828,11 +840,39 @@ class Exporter:
         self.manifest = {'schema': SCHEMA, 'runs': [], 'entries': []}
         self.upgraded = False  # this run opened a folder written by version 0.2 (schema 1)
         if os.path.exists(long_path(self.manifest_path)):
-            with open(long_path(self.manifest_path), encoding='utf-8') as stream:
-                self.manifest = json.loads(stream.read())
-            if self.manifest.get('schema') not in (1, SCHEMA):
+            try:
+                with open(long_path(self.manifest_path), encoding='utf-8') as stream:
+                    loaded = json.loads(stream.read())
+                if (not isinstance(loaded, dict) or
+                        not isinstance(loaded.get('entries'), list) or
+                        not isinstance(loaded.get('runs'), list) or
+                        any(not isinstance(e, dict) or not isinstance(e.get('key'), str)
+                            for e in loaded['entries']) or
+                        any(not isinstance(r, dict) for r in loaded['runs'])):
+                    raise ValueError('Invalid manifest shape')
+            except (ValueError, UnicodeError):
+                # Preserve the exact damaged bytes before a later save replaces the file.
+                backup = str(self.manifest_path) + '.damaged-' + uuid.uuid4().hex
+                shutil.copyfile(long_path(self.manifest_path), long_path(backup))
+                loaded = self.manifest
+                recovered_ok = False
+                try:
+                    with open(long_path(str(self.manifest_path) + '.recovery'), encoding='utf-8') as stream:
+                        recovered = json.load(stream)
+                    if (isinstance(recovered, dict) and isinstance(recovered.get('entries'), list)
+                            and isinstance(recovered.get('runs'), list)
+                            and all(isinstance(e, dict) and isinstance(e.get('key'), str)
+                                    for e in recovered['entries'])):
+                        loaded = recovered
+                        recovered_ok = True
+                except (OSError, ValueError):
+                    pass
+                if not recovered_ok and not Journal(self.root / 'manifest.journal').read():
+                    raise
+            if loaded.get('schema') not in (1, SCHEMA):
                 raise ValueError('Unsupported manifest schema')
-            checks.check_schema(self.manifest)
+            checks.check_schema(loaded)
+            self.manifest = loaded
             # Schema 1 entries keep their (shortened, hashed) files; new exports use real names,
             # so such a folder holds both layouts (the report says so: older_layout).
             if self.manifest.get('schema') == 1:
@@ -888,6 +928,12 @@ class Exporter:
         """Rewrite manifest.json in full (with schema_id and exporter: checks.stamped), then empty
         the journal it now contains."""
         atomic_write(self.manifest_path, checks.stamped(self.manifest))
+        recovery = str(self.manifest_path) + '.recovery'
+        temporary = recovery + '.tmp'
+        shutil.copyfile(long_path(self.manifest_path), long_path(temporary))
+        with open(long_path(temporary), 'rb') as stream:
+            os.fsync(stream.fileno())
+        replace_manifest(temporary, recovery)
         self.journal.clear()
         self.saves += 1
         self.unsaved = 0
