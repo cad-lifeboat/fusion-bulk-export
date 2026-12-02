@@ -68,7 +68,8 @@ Below, `python3` means `py` on Windows and `OUT` is the output folder.
    once the first has finished. Do not work around that; tell the person if the
    line says an installed add-in is kept and they expected this checkout's.
 7. **Check it:** `python3 scripts/autorun.py check OUT`. Expect exit 0: every file is there
-   unchanged, every archive opens, every STEP has a valid header and ending. NOTE lines
+   unchanged, every archive opens, every STEP has a valid header and ending (including a UTF-8 BOM
+   and trailing whitespace). Check diagnostics omit private paths unless `--names` is given. NOTE lines
    (a STEP missing bodies) are not failures.
 8. **The rest.**
    - **Hundreds of designs or more: one project at a time.** Tell the person, then run

@@ -51,6 +51,75 @@ class VerifyTests(unittest.TestCase):
         self.assertNotIn('Secret Name', text)
         self.assertIn('"solids_match": 1', text)
 
+    def test_step_bom_and_long_trailing_whitespace(self):
+        self.build(step='\ufeff' + STEP.replace('\n', '\r\n') + ' \r\n' * 1000)
+        self.assertEqual(self.run_check()[0], 0)
+
+    def test_problem_paths_are_private_unless_names(self):
+        self.build()
+        manifest = json.loads((self.root / 'manifest.json').read_text())
+        manifest['entries'][0]['files'][0]['path'] = 'Private Design.f3d'
+        (self.root / 'manifest.json').write_text(json.dumps(manifest))
+        status, text = self.run_check()
+        self.assertEqual(status, 1)
+        self.assertNotIn('Private Design', text)
+        self.assertIn('Private Design', self.run_check('--names')[1])
+
+    def test_empty_manifest_matches_autorun_success(self):
+        (self.root / 'manifest.json').write_text('{"entries":[]}')
+        self.assertEqual(self.run_check()[0], 0)
+
+    def test_step_garbage_and_mid_file_truncation_fail(self):
+        for data in (STEP + 'garbage', STEP[:100]):
+            with self.subTest(data_length=len(data)):
+                self.build(step=data)
+                self.assertEqual(self.run_check()[0], 1)
+
+    def test_invalid_and_truncated_archives_fail(self):
+        self.build(archive='.f3d')
+        with zipfile.ZipFile(self.root / 'a.f3d', 'w') as archive:
+            archive.writestr('unrelated.txt', 'x')
+        self.assertEqual(self.run_check()[0], 1)
+        (self.root / 'a.f3d').write_bytes(b'PK')
+        self.assertEqual(self.run_check()[0], 1)
+
+    def test_zip64_members_are_streamed(self):
+        self.build(archive='.f3d')
+        with zipfile.ZipFile(self.root / 'a.f3d', 'w') as archive:
+            for name in ('Manifest.dat', 'FusionAssetName[Active]/x'):
+                with archive.open(name, 'w', force_zip64=True) as member:
+                    member.write(b'x')
+        self.assertEqual(self.run_check()[0], 0)
+
+    def test_moved_versions_extras_and_hashed_layout(self):
+        self.build()
+        manifest = json.loads((self.root / 'manifest.json').read_text())
+        folder = self.root / 'Hub~123'
+        folder.mkdir()
+        for info in manifest['entries'][0]['files']:
+            source = self.root / info['path']
+            source.rename(folder / source.name)
+            info['path'] = 'Hub~123/' + source.name
+        manifest['entries'].append(dict(status='moved', files=[dict(path='old.f3d')]))
+        (self.root / 'extra.step').write_text('not an exported STEP')
+        (self.root / 'manifest.json').write_text(json.dumps(manifest))
+        self.assertEqual(self.run_check()[0], 0)
+
+    def test_autorun_problem_paths_are_private(self):
+        spec = importlib.util.spec_from_file_location(
+            'autorun_verify_test', Path(__file__).parent.parent / 'scripts' / 'autorun.py')
+        autorun = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(autorun)
+        self.build()
+        manifest = json.loads((self.root / 'manifest.json').read_text())
+        manifest['entries'][0]['files'][0]['path'] = 'Private Design.f3d'
+        (self.root / 'manifest.json').write_text(json.dumps(manifest))
+        stream = io.StringIO()
+        with redirect_stdout(stream):
+            status = autorun.check(self.root)
+        self.assertEqual(status, 1)
+        self.assertNotIn('Private Design', stream.getvalue())
+
     def test_names_flag_shows_names(self):
         self.build()
         self.assertIn('Secret Name', self.run_check('--names')[1])

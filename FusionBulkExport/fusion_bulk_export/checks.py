@@ -44,6 +44,7 @@ def step_facts(path):
     head = b''
     tail = b''
     carry = b''
+    ending = b''
     with open(long_path(path), 'rb') as stream:
         while True:
             chunk = stream.read(CHUNK)
@@ -54,13 +55,15 @@ def step_facts(path):
             cut = len(buffer) if final else max(len(buffer) - OVERLAP, 0)
             solids += sum(1 for match in SOLID.finditer(buffer) if match.start() < cut)
             carry = buffer[cut:]
+            if chunk.rstrip():
+                ending = (tail + chunk).rstrip()[-OVERLAP:]
             tail = (tail + chunk)[-OVERLAP:]
             if final:
                 break
     size = os.stat(long_path(path)).st_size
-    if not head.lstrip().startswith(b'ISO-10303-21;'):
+    if not head.lstrip().removeprefix(b'\xef\xbb\xbf').lstrip().startswith(b'ISO-10303-21;'):
         problems.append('STEP header missing')
-    if not tail.rstrip().endswith(b'END-ISO-10303-21;'):
+    if not ending.endswith(b'END-ISO-10303-21;'):
         problems.append('STEP truncated (no END-ISO-10303-21)')
     if b'FILE_SCHEMA' not in head:
         notes.append('STEP FILE_SCHEMA missing')
@@ -99,6 +102,18 @@ def archive_facts(path, full=True):
     elif 'Manifest.dat' not in names or not any('FusionAssetName' in n for n in names):
         problems.append('.f3d lacks Manifest.dat or FusionAssetName members')
     return problems, len(designs), unchecked
+
+
+def public_diagnostic(message):
+    """Keep diagnostic types, omitting private paths, member names and exception text."""
+    for prefix in ('file missing:', 'file changed since export:', 'file changed since it was built:',
+                   'corrupt archive member', 'archive is not a zip:', '.f3z not built:'):
+        if message.startswith(prefix):
+            return prefix.rstrip(':')
+    for prefix in ('copy with linked parts: ', '.f3z: '):
+        if message.startswith(prefix):
+            return prefix + public_diagnostic(message[len(prefix):])
+    return message
 
 
 def solid_warning(solids, expected, distinct=None, where='Fusion showed'):
