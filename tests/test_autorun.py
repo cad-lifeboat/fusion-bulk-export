@@ -505,3 +505,34 @@ class AutorunTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class TerminalResultTests(unittest.TestCase):
+    def setUp(self):
+        from tests.test_launcher import launcher
+        self.launcher = launcher
+        self.temp = tempfile.TemporaryDirectory(prefix='fusion-')
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+
+    def test_wait_retries_incomplete_and_unreadable_results(self):
+        import contextlib
+        import io
+        for initial in (b'{', b'[]', b'\xff'):
+            with self.subTest(initial=initial):
+                result = self.root / 'autorun-result.json'
+                result.write_bytes(initial)
+                def complete(_):
+                    result.write_text(json.dumps(dict(mode='export', counts={})), encoding='utf-8')
+                with contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(self.launcher.wait(self.root, self.root, 60, sleep=complete), 0)
+
+    def test_non_memory_stops_return_failure(self):
+        import contextlib
+        import io
+        for code in ('failing', 'disk_full', 'output_missing', 'output_unwritable'):
+            with self.subTest(code=code):
+                (self.root / 'autorun-result.json').write_text(json.dumps(
+                    dict(mode='export', counts={}, stopped_code=code)))
+                with contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(self.launcher.wait(self.root, self.root, 60), 1)

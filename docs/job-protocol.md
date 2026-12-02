@@ -358,6 +358,9 @@ process is gone (or its own: the add-in was switched off and on again in the sam
 over (its `agent_pid` updated) and runs in turn. A status of another Fusion that is still running
 is left alone.
 
+Recovery also checks status files whose request files were removed: queued jobs become
+`canceled`, and running jobs from a departed Fusion become `failed` with exit code 77.
+
 ## Mapping onto the existing `autorun.json` job
 
 Protocol jobs are translated into the configuration `autorun.json` already takes and validated by

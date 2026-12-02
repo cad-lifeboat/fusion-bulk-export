@@ -549,6 +549,17 @@ class RestartTests(JobTestCase):
         status = self.service.new_status(stem, state, agent_pid=pid)
         (self.service.jobs / (stem + '.status.json')).write_bytes(json.dumps(status).encode('utf-8'))
 
+    def test_recovery_finishes_jobs_whose_request_was_removed(self):
+        gone = dead_pid()
+        self.write_status('removed-queued', 'queued', gone)
+        self.write_status('removed-running', 'running', gone)
+        self.service.recover(self.busy)
+        self.handle()
+        self.assertEqual(self.status('removed-queued')['state'], 'canceled')
+        status = self.status('removed-running')
+        self.assertEqual((status['state'], status['reason'], status['exit_code']),
+                         ('failed', 'interrupted', 77))
+
     def test_running_job_of_a_gone_fusion_is_interrupted_and_queued_one_taken_over(self):
         gone = dead_pid()
         self.submit('was-running', designs=['a'])
