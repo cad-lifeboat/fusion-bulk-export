@@ -9,6 +9,7 @@
 - AGENTS.md: the Windows limit on OUT is stated one way (200 UTF-16 units) instead of two that contradicted each other, `check` says what it skips and when it exits 1, an `account_changed` stop says not to rerun, and the quoted `status` link messages match the real output; a test now checks each quoted message against the code.
 - Up-axis detection no longer reports "unknown" for a design whose view vectors are very large or very small numbers.
 - The project picker keeps readable hubs visible when another hub fails, and never substitutes a same-named folder for a missing folder ID.
+- STEP export still tries hidden-body option setters when their getters raise; STEP-only hidden-body warnings no longer claim a `.f3d` was saved.
 
 - Protect CSV report cells beginning with formula characters with an apostrophe, including names, paths and error text.
 - `.f3z` bundles: an assembly whose nested links cannot be read is reported "not built" instead of getting a partial bundle; a bundle is rebuilt when a linked design's file went missing or changed size, or the links between its designs changed; link loops and a design linked to another version of itself keep every link; members over 4 GB are written as Zip64 correctly.

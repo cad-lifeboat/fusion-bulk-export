@@ -96,15 +96,49 @@ class HiddenBodiesExportTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name).resolve()
 
-    def run_export(self, files):
+    def run_export(self, files, **kwargs):
         exporter = Exporter(self.root, FusionAdapter(NS(documents=fake.Documents())))
-        self.counts = exporter.run(fake.data(files))
+        self.counts = exporter.run(fake.data(files), **kwargs)
         self.run_info = exporter.run_info
         self.manifest = json.loads((self.root / 'manifest.json').read_text(encoding='utf-8'))
         return {entry['id']: entry for entry in self.manifest['entries']}
 
     def summary(self):
         return report.summary(self.counts, self.run_info, self.manifest, self.root)
+
+    def test_hidden_step_only_warning_does_not_claim_an_archive_exists(self):
+        file = fake.File('Hidden', 'hidden')
+        file.step_hidden_options = 'none'
+        file.root = fake.component('root', [fake.body(shown=False)])
+        file.step_solids = 0
+        entry = self.run_export([file], archive=False)['hidden']
+        self.assertEqual(entry['warnings'], [
+            'Its one body is hidden, so its STEP is empty; no .f3d was requested.'])
+        self.assertEqual(checks.entry_step(entry)['warnings'], entry['warnings'])
+        self.assertEqual(list(self.root.rglob('*.f3d')), [])
+
+    def test_hidden_options_with_raising_getters_still_try_the_setters(self):
+        class Options:
+            def __init__(self):
+                self.assigned = set()
+
+            def read(self):
+                raise RuntimeError('synthetic getter refusal')
+
+            def bodies(self, value):
+                self.assigned.add('bodies')
+
+            def components(self, value):
+                self.assigned.add('components')
+
+            isIncludingInvisibleBodies = property(read, bodies)
+            isIncludingInvisibleComponents = property(read, components)
+
+        adapter = FusionAdapter(NS(documents=fake.Documents()))
+        options = Options()
+        adapter.include_hidden(options)
+        self.assertEqual(options.assigned, {'bodies', 'components'})
+        self.assertIs(adapter.details['step_includes_hidden'], True)
 
     def test_hidden_bodies_are_asked_for_and_the_design_is_left_alone(self):
         hidden = fake.body(shown=False)
