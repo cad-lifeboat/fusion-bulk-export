@@ -565,10 +565,21 @@ def slow_count(manifest):
     return sum(1 for entry in manifest.get('entries', []) if entry.get('slow_seconds'))
 
 
+def csv_cell(value):
+    """Keep untrusted cells as text when a spreadsheet opens the CSV."""
+    if isinstance(value, str) and value.startswith(('=', '+', '-', '@', '\t', '\r')):
+        return "'" + value
+    return value
+
+
 def render_csv(manifest, run_info):
     stream = io.StringIO()
     writer = csv.writer(stream, lineterminator='\r\n')
-    writer.writerow(['status', 'hub', 'project', 'folder', 'design', 'version', 'archive', 'step',
+
+    def write_row(values):
+        writer.writerow([csv_cell(value) for value in values])
+
+    write_row(['status', 'hub', 'project', 'folder', 'design', 'version', 'archive', 'step',
                      'reason', 'next_step', 'warnings', 'thumbnail', 'kind', 'file', 'has_links', 'links',
                      'links_out_of_date', 'fusion_error', 'links_unreadable', 'slow_seconds', 'note',
                      'location', 'tools', 'inserted_designs', 'f3z', 'up_axis'])
@@ -579,7 +590,7 @@ def render_csv(manifest, run_info):
             by_role.setdefault(role, path)
         archive = (ARCHIVE_NOT_REQUESTED if row.get('archive_off') else by_role.get('archive', '')) if design else ''
         step = (STEP_NOT_REQUESTED if row.get('step_off') else by_role.get('step', '')) if design else ''
-        writer.writerow([row['status'], row['hub'], row['project'], row['folder'], row['name'],
+        write_row([row['status'], row['hub'], row['project'], row['folder'], row['name'],
                          '' if row['version'] is None else row['version'], archive, step, row['reason'],
                          row['next_step'], '; '.join(row['warnings']), row['thumbnail'], row['kind'],
                          '' if design else (row['files'][0] if row['files'] else ''),
@@ -593,7 +604,7 @@ def render_csv(manifest, run_info):
         # One row per moved or deleted older version: its status, and its files in note.
         for entry in older_versions(manifest, status):
             paths = older_files(entry, status)
-            writer.writerow([status, entry.get('hub') or '', entry.get('project') or '',
+            write_row([status, entry.get('hub') or '', entry.get('project') or '',
                              '/'.join(entry.get('path') or []), entry.get('name') or '',
                              '' if entry.get('version') is None else entry['version'], '', '',
                              reason % str(entry.get(OLDER_WORDS[status]['field']) or '')[:10],
@@ -603,7 +614,7 @@ def render_csv(manifest, run_info):
         # One row per tool library (kind tool_library): its location and tool count in the last
         # two columns, its name in "design", its .json in "file".
         tools = entry.get('tools')
-        writer.writerow([entry.get('status') or '', '', '', '/'.join(entry.get('folder') or []), entry.get('name') or '',
+        write_row([entry.get('status') or '', '', '', '/'.join(entry.get('folder') or []), entry.get('name') or '',
                          '', '', '', (entry.get('error') or '') if entry.get('status') == 'failed' else '', '', '', '',
                          toollibs.KIND, entry.get('path') or '', '', '', '', '', '', '',
                          '; '.join(toollibs.entry_notes(entry, run_info)), entry.get('location') or '',

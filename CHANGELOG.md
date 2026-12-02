@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Protect CSV report cells beginning with formula characters with an apostrophe, including names, paths and error text.
+
 ## 0.4.4
 
 - `scripts/autorun.py` and `scripts/install.py`: an add-in update cut short (Ctrl-C, crash, files Fusion holds open on Windows) keeps or restores the working add-in and is repaired on the next run; a second terminal running `export` at the same time is told to wait instead of racing the first.
