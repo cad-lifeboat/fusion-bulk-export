@@ -234,7 +234,7 @@ def links_of(entry):
             key, version = reference, None
         else:
             continue
-        if not key or identity(key) == identity(entry.get('id')):
+        if not key:
             continue
         version = version if isinstance(version, int) and not isinstance(version, bool) else None
         if (identity(key), version) in seen:
@@ -323,7 +323,10 @@ def plan(archives, entry):
     queue = [top]
     while queue:
         parent = queue.pop(0)
-        for key, version in links_of(parent['entry']) or []:
+        links = links_of(parent['entry'])
+        if links is None:
+            raise NotBuilt(NO_LINKS)
+        for key, version in links:
             item = link_target(archives, parent['entry'], key, version)
             child = members.get((identity(key), item['version']))
             if child is None:
@@ -331,7 +334,7 @@ def plan(archives, entry):
                 members[(identity(key), item['version'])] = child
                 order.append(child)
                 queue.append(child)
-            if child is not top and child not in parent['links']:
+            if not any(child is linked for linked in parent['links']):
                 parent['links'].append(child)
     return order
 
@@ -396,6 +399,14 @@ class Builder:
         except NotBuilt:
             return False
         if not members_current(self.archives, entry, record):
+            return False
+        # Cheap on purpose (no hashing on every run): each source must still be there at its recorded
+        # size; the export's own check rehashes a file whose size or time changed.
+        try:
+            for member in plan(self.archives, entry):
+                if os.stat(long_path(self.root / member['path'])).st_size != member['bytes']:
+                    return False
+        except (NotBuilt, OSError):
             return False
         path = self.root / record['path']
         try:
@@ -466,7 +477,8 @@ class Builder:
         entry['f3z'] = dict(role=ROLE, path=target_relative, sha256=checks.file_sha256(target), bytes=stat.st_size,
                             mtime_ns=stat.st_mtime_ns, built=now(), format=FORMAT, roles=roles is not None,
                             members=[dict(name=member['name'], id=member['id'], version=member['version'],
-                                          sha256=member['sha256'], pinned=member['pinned']) for member in members])
+                                          sha256=member['sha256'], pinned=member['pinned'],
+                                          links=[child['name'] for child in member['links']]) for member in members])
 
     @staticmethod
     def usual_mode(path):
@@ -508,7 +520,9 @@ class Builder:
                     stream = open(long_path(source), 'rb')
                 except FileNotFoundError:
                     raise NotBuilt(NO_ARCHIVE if member is members[0] else CHILD_MISSING)
-                with stream, archive.open(info(member['name']), 'w',
+                member_info = info(member['name'])
+                member_info.file_size = member['bytes'] or 0
+                with stream, archive.open(member_info, 'w',
                                           force_zip64=(member['bytes'] or 0) > (1 << 30)) as sink:
                     for chunk in iter(lambda: stream.read(CHUNK), b''):
                         digest.update(chunk)
@@ -559,15 +573,13 @@ def members_current(archives, entry, record):
     members = record.get('members') or []
     if not members:
         return False
-    top = members[0]
-    found = archive_of(entry) if entry.get('status') == 'done' else None
-    if found is None or top.get('sha256') != found[1].get('sha256') or str(top.get('id')) != str(entry.get('id')):
+    try:
+        expected = plan(archives, entry)
+    except NotBuilt:
         return False
-    for member in members[1:]:
-        now_there = archives.find(member.get('id'), member.get('version') if member.get('pinned') else None)
-        if now_there is None or now_there['sha256'] != member.get('sha256'):
-            return False
-    return True
+    return [(item.get('name'), item.get('sha256'), item.get('pinned'), item.get('links')) for item in members] == [
+        (item['name'], item['sha256'], item['pinned'], [child['name'] for child in item['links']])
+        for item in expected]
 
 
 def zip_time(value):

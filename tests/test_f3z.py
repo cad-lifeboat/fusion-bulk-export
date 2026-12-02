@@ -548,3 +548,95 @@ class ModeTests(Base):
         self.build()
         path = self.root / asm['f3z']['path']
         self.assertEqual(os.stat(str(path)).st_mode & 0o777, 0o644)
+
+
+class RegressionTests(Base):
+    def test_cycle_retains_back_reference(self):
+        a = self.folder.design('a', 'A', references=[ref('b', 'B')])
+        self.folder.design('b', 'B', references=[ref('a', 'A')])
+        members = f3z.plan(f3z.Archives(self.folder.manifest), a)
+        self.assertIs(members[1]['links'][0], members[0])
+
+    def test_nested_unknown_links_refuse_partial_bundle(self):
+        b = self.folder.design('b', 'B')
+        b.pop('references')
+        a = self.folder.design('a', 'A', references=[ref('b', 'B')])
+        builder = f3z.Builder(self.root, self.folder.manifest)
+        self.assertEqual(builder.one(a), 'not_built')
+        self.assertEqual(a['f3z_not_built'], f3z.NO_LINKS)
+
+    def test_current_checks_missing_and_changed_sources(self):
+        for change in ('missing', 'changed'):
+            with self.subTest(change=change):
+                self.bracket()
+                self.build()
+                path = self.root / self.pin['files'][0]['path']
+                if change == 'missing':
+                    path.rename(path.with_suffix('.saved'))
+                else:
+                    path.write_bytes(b'changed')
+                self.assertEqual(self.build()['not_built'], 1)
+
+    def test_current_checks_changed_link_graph(self):
+        self.bracket()
+        self.build()
+        self.asm['references'].append(ref('gone', 'Gone'))
+        self.assertEqual(self.build()['not_built'], 1)
+
+    def test_self_link_at_another_version(self):
+        self.folder.design('a', 'A', version=1)
+        a = self.folder.design('a', 'A', version=2, references=[ref('a', 'A', 1)])
+        self.assertEqual(len(f3z.plan(f3z.Archives(self.folder.manifest), a)), 2)
+
+    def test_diamond_and_deep_nesting(self):
+        self.folder.design('d', 'D')
+        self.folder.design('b', 'B', references=[ref('d', 'D')])
+        self.folder.design('c', 'C', references=[ref('d', 'D')])
+        top = self.folder.design('a', 'A', references=[ref('b', 'B'), ref('c', 'C')])
+        members = f3z.plan(f3z.Archives(self.folder.manifest), top)
+        self.assertEqual(len(members), 4)
+        self.assertIs(members[1]['links'][0], members[2]['links'][0])
+        for i in range(1100):
+            top = self.folder.design('n%d' % i, 'Node%d' % i,
+                                     references=[ref(f3z.identity(top['id']), top['name'])])
+        self.assertEqual(len(f3z.plan(f3z.Archives(self.folder.manifest), top)), 1104)
+
+    def test_zip64_and_unicode_metadata(self):
+        self.bracket()
+        self.asm['name'] = '部品'
+        # Lower the standard library limits to exercise both Zip64 paths with small fixtures.
+        with mock.patch.object(zipfile, 'ZIP64_LIMIT', 100), \
+                mock.patch.object(zipfile, 'ZIP_FILECOUNT_LIMIT', 2):
+            self.assertEqual(self.build()['built'], 1)
+            with self.bundle() as archive:
+                self.assertIsNone(archive.testzip())
+                self.assertIn('部品', archive.read('DesignDescription.json').decode('utf-8'))
+
+    def test_interrupted_write_never_publishes_partial_bundle(self):
+        self.bracket()
+        builder = f3z.Builder(self.root, self.folder.manifest)
+        def interrupted(path, *args):
+            Path(path).write_bytes(b'partial')
+            raise OSError('interrupted')
+        with mock.patch.object(builder, 'write', side_effect=interrupted):
+            self.assertEqual(builder.one(self.asm), 'not_built')
+        self.assertFalse(list(self.root.rglob('*.f3z')))
+        self.assertFalse(list(self.root.rglob('.f3z-*.tmp')))
+        self.assertEqual(self.build()['built'], 1)
+
+    def test_failed_or_skipped_link_is_not_built(self):
+        for status in ('failed', 'skipped', 'deleted'):
+            with self.subTest(status=status):
+                self.folder.entries = []
+                self.folder.design('part', 'Part', status=status)
+                a = self.folder.design('a', 'A', references=[ref('part', 'Part')])
+                self.assertEqual(f3z.Builder(self.root, self.folder.manifest).one(a), 'not_built')
+                self.assertEqual(a['f3z_not_built'], f3z.CHILD_VERSION_MISSING % 1)
+
+    def test_two_versions_of_one_linked_design(self):
+        self.folder.design('part', 'Part', version=1)
+        self.folder.design('part', 'Part', version=2)
+        a = self.folder.design('a', 'A', references=[ref('part', 'Part', 1), ref('part', 'Part', 2)])
+        members = f3z.plan(f3z.Archives(self.folder.manifest), a)
+        self.assertEqual([m['version'] for m in members], [1, 1, 2])
+        self.assertEqual(len(set(m['name'] for m in members)), 3)
