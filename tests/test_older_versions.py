@@ -491,6 +491,167 @@ class OlderVersionsTests(unittest.TestCase):
         names = core.Names()
         self.assertNotEqual(names.directory([('Older versions', 'hub:x')])[0].casefold(), 'older versions')
 
+    def test_files_already_in_older_versions_are_protected(self):
+        self.versions(3)
+        exporter = Exporter(self.root, self.adapter)
+        path = self.root / 'Older versions' / 'saved.f3d'
+        path.parent.mkdir()
+        path.write_bytes(b'saved')
+        info = dict(path='Older versions/saved.f3d', bytes=5,
+                    sha256=checks.file_sha256(path))
+        self.assertIsNotNone(exporter.removable(info, set())[1])
+        self.assertTrue(path.exists())
+
+    def test_parent_symlink_cannot_escape_the_export_folder(self):
+        self.versions(3)
+        outside = self.root.parent / (self.root.name + '-outside')
+        outside.mkdir()
+        self.addCleanup(outside.rmdir)
+        path = outside / 'saved.f3d'
+        path.write_bytes(b'saved')
+        self.addCleanup(path.unlink)
+        link = self.root / 'linked'
+        try:
+            link.symlink_to(outside, target_is_directory=True)
+        except OSError:
+            self.skipTest('symlinks unavailable')
+        self.addCleanup(link.unlink)
+        exporter = Exporter(self.root, self.adapter)
+        info = dict(path='linked/saved.f3d', bytes=5, sha256=checks.file_sha256(path))
+        self.assertIsNotNone(exporter.removable(info, set())[1])
+
+    def test_two_older_entries_sharing_a_path_are_both_protected(self):
+        self.versions(3, 4, 5, older_versions='keep')
+        exporter = Exporter(self.root, self.adapter)
+        old = next(e for e in exporter.manifest['entries'] if e['id'] == 'part' and e['version'] == 3)
+        other = next(e for e in exporter.manifest['entries'] if e['id'] == 'part' and e['version'] == 4)
+        other['files'].append(dict(old['files'][0]))
+        newest = next(e for e in exporter.manifest['entries'] if e['id'] == 'part' and e['version'] == 5)
+        exporter.older_versions = 'delete'
+        exporter.tidy_older_versions(newest)
+        self.assertEqual(old.get('kept'), core.KEPT_SHARED)
+        self.assertEqual(other.get('kept'), core.KEPT_SHARED)
+
+    def test_retained_f3z_copies_follow_the_version_policy(self):
+        for choice in ('move', 'delete'):
+            with self.subTest(choice=choice):
+                self.versions(3, 4, older_versions='keep')
+                exporter = Exporter(self.root, self.adapter)
+                old = next(e for e in exporter.manifest['entries'] if e['id'] == 'part' and e['version'] == 3)
+                path = self.root / ('retained-' + choice + '.f3z')
+                path.write_bytes(b'bundle')
+                old['f3z_older'] = [dict(path='original.f3z', kept_as=path.name,
+                                         bytes=6, sha256=checks.file_sha256(path))]
+                newest = next(e for e in exporter.manifest['entries'] if e['id'] == 'part' and e['version'] == 4)
+                exporter.older_versions = choice
+                exporter.tidy_older_versions(newest)
+                self.assertFalse(path.exists())
+                self.assertNotIn('kept_as', old['f3z_older'][0])
+                if choice == 'move':
+                    self.assertEqual((self.root / old['f3z_older'][0]['moved_to']).read_bytes(), b'bundle')
+
+    def test_crash_mid_move_then_delete_finishes_the_move(self):
+        self.versions(3, 4, older_versions='keep')
+        exporter = Exporter(self.root, self.adapter)
+        newest = next(e for e in exporter.manifest['entries'] if e['id'] == 'part' and e['version'] == 4)
+        real = os.replace
+
+        def crash(source, target):
+            if str(source).endswith('Part v3.step'):
+                raise KeyboardInterrupt()
+            return real(source, target)
+
+        with patch('os.replace', crash), self.assertRaises(KeyboardInterrupt):
+            exporter.tidy_older_versions(newest)
+        self.run_export(older_versions='delete')
+        old = self.entry('part', 3)
+        self.assertEqual(old['status'], 'moved')
+        self.assertEqual(len(old['moved_files']), 3)
+        self.assertNotIn('removed_files', old)
+        self.assertEqual(checks.check_folder(self.root)['failed_checks'], 0)
+
+    def test_move_failures_keep_sources_and_retry_without_copying(self):
+        import errno
+        self.versions(3, 4, older_versions='keep')
+        for code in (errno.EXDEV, errno.EACCES):
+            with self.subTest(code=code):
+                exporter = Exporter(self.root, self.adapter)
+                old = next(e for e in exporter.manifest['entries'] if e['id'] == 'part' and e['version'] == 3)
+                newest = next(e for e in exporter.manifest['entries'] if e['id'] == 'part' and e['version'] == 4)
+                real = os.replace
+
+                def refuse(source, target):
+                    if 'Part v3' in str(source):
+                        raise OSError(code, 'move refused')
+                    return real(source, target)
+
+                with patch('os.replace', refuse):
+                    exporter.tidy_older_versions(newest)
+                self.assertIn('move_error', old)
+                for info in core.recorded_files(old):
+                    self.assertEqual(checks.file_sha256(self.root / info['path']), info['sha256'])
+        self.run_export()
+        self.assertEqual(len(self.entry('part', 3)['moved_files']), 3)
+
+    def test_changed_retained_bundle_protects_the_whole_version(self):
+        self.versions(3, 4, older_versions='keep')
+        exporter = Exporter(self.root, self.adapter)
+        old = next(e for e in exporter.manifest['entries'] if e['id'] == 'part' and e['version'] == 3)
+        path = self.root / 'retained.f3z'
+        path.write_bytes(b'bundle')
+        old['f3z_older'] = [dict(path='original.f3z', kept_as=path.name,
+                                 bytes=6, sha256=checks.file_sha256(path))]
+        path.write_bytes(b'edited')
+        newest = next(e for e in exporter.manifest['entries'] if e['id'] == 'part' and e['version'] == 4)
+        for choice in ('move', 'delete'):
+            exporter.older_versions = choice
+            exporter.tidy_older_versions(newest)
+            self.assertEqual(old.get('kept'), core.KEPT_CHANGED)
+            self.assertTrue(all((self.root / info['path']).exists() for info in old['files']))
+            self.assertEqual(path.read_bytes(), b'edited')
+
+    def test_move_recovery_without_hash_keeps_destination_records(self):
+        self.versions(3, 4, older_versions='keep')
+        exporter = Exporter(self.root, self.adapter)
+        old = next(e for e in exporter.manifest['entries'] if e['id'] == 'part' and e['version'] == 3)
+        for info in core.recorded_files(old):
+            info.pop('sha256', None)
+            source = self.root / info['path']
+            info['mtime_ns'] = source.stat().st_mtime_ns
+            target = self.root / 'Older versions' / info['path']
+            target.parent.mkdir(parents=True, exist_ok=True)
+            os.replace(source, target)
+        newest = next(e for e in exporter.manifest['entries'] if e['id'] == 'part' and e['version'] == 4)
+        exporter.tidy_older_versions(newest)
+        self.assertTrue(all(info['moved_to'] for info in old['moved_files']))
+
+    def test_shared_paths_are_compared_by_destination(self):
+        self.versions(3)
+        exporter = Exporter(self.root, self.adapter)
+        info = self.entry('part', 3)['files'][0]
+        alias = str(Path(info['path']).parent / '..' / 'Project' / Path(info['path']).name)
+        self.assertEqual(exporter.removable(info, {os.path.normcase(str((self.root / alias).resolve()))})[1], core.KEPT_SHARED)
+
+    def test_recorded_paths_are_resolved_once_across_cleanup_calls(self):
+        self.versions(3, 4, 5, older_versions='keep')
+        exporter = Exporter(self.root, self.adapter)
+        newest = next(e for e in exporter.manifest['entries'] if e['id'] == 'part' and e['version'] == 5)
+        sources = {self.root / info['path'] for e in exporter.manifest['entries']
+                   for info in core.recorded_files(e)}
+        calls = {}
+        real = Path.resolve
+
+        def resolve(path, *args, **kwargs):
+            if path in sources:
+                calls[path] = calls.get(path, 0) + 1
+            return real(path, *args, **kwargs)
+
+        with patch.object(Path, 'resolve', resolve):
+            exporter.tidy_older_versions(newest)
+            exporter.tidy_older_versions(newest)
+        self.assertEqual(set(calls), sources)
+        self.assertTrue(all(count == 1 for count in calls.values()), calls)
+
     def test_an_unknown_choice_is_move(self):
         for value in ('move', None, True, False, 'trash', 1, ['delete']):
             self.assertEqual(core.older_versions_choice(value), 'move')

@@ -1,4 +1,5 @@
 """Portable traversal, naming and resumable export orchestration."""
+from collections import Counter
 import errno
 import gc
 import hashlib
@@ -910,6 +911,8 @@ class Exporter:
         # What happens to each design's older versions once its newest is in the folder
         # (OLDER_VERSIONS; the dialog's choice, the job's "older_versions"); set by run().
         self.older_versions = OLDER_MOVE
+        self._older_index = None
+        self._older_resolved = {}
         # Set when the account guard (export_checked) saw a design change in the account.
         self.alarm = None
         # Fusion's CAM API (adsk.cam) for the tool libraries; None imports it when they are
@@ -943,6 +946,8 @@ class Exporter:
 
     def record(self, entry):
         """A finished item: one journal line now, a full save only every so often."""
+        if self._older_index is not None:
+            self.index_older_entry(entry)
         self.journal.append(entry)
         self.unsaved += 1
         if self.unsaved >= SAVE_EVERY_ITEMS or self.clock() - self.saved_at >= SAVE_EVERY_SECONDS:
@@ -1254,6 +1259,8 @@ class Exporter:
 
     def _run(self, data, cancelled, progress, limit, selection, on_trouble, other_files, linked_copies=None,
              step=True, older_versions=OLDER_MOVE, tool_libraries=False, designs=True, f3z_bundles=False):
+        self._older_index = None
+        self._older_resolved = {}
         self.other_files = bool(other_files)
         self.run_info['f3z_bundles'] = bool(f3z_bundles) and bool(designs)
         self.step = bool(step)
@@ -1663,18 +1670,44 @@ class Exporter:
                  and str(entry.get('id')) == str(newest.get('id'))
                  and isinstance(entry.get('version'), int) and entry['version'] < newest['version']
                  and (entry.get('status') == 'done'
-                      or (entry.get('status') in (REMOVED, MOVED) and recorded_files(entry)))]
+                      or (entry.get('status') in (REMOVED, MOVED) and self.older_files(entry)))]
         if not older:
             return
-        leaving = set(id(entry) for entry in older)
-        protected = set(info.get('path') for entry in self.manifest['entries'] if id(entry) not in leaving
-                        for info in recorded_files(entry))
+        if self._older_index is None:
+            self._older_index = ({}, Counter(), Counter())
+            for entry in self.manifest['entries']:
+                self.index_older_entry(entry)
         for entry in older:
+            own = Counter(self.resolve_older_path(path) for path in self._older_index[0][entry.get('key', id(entry))])
+            totals = self._older_index[2]
+            protected = {path for path, count in own.items() if totals[path] - count > 0}
             status = entry.get('status')
             if status == MOVED or (status == 'done' and self.older_versions == OLDER_MOVE):
                 self.move_version(entry, protected)
             else:
                 self.remove_version(entry, protected)
+
+    def resolve_older_path(self, relative):
+        """Resolve each recorded spelling once during a run, including failed resolutions."""
+        if relative not in self._older_resolved:
+            try:
+                value = os.path.normcase(str((self.root / relative).resolve()))
+            except (OSError, RuntimeError):
+                value = None
+            self._older_resolved[relative] = value
+        return self._older_resolved[relative]
+
+    def index_older_entry(self, entry):
+        """Update reference counts from this entry alone when its journal record changes."""
+        entries, paths, resolved = self._older_index
+        key = entry.get('key', id(entry))
+        current = Counter({info['path'] for info in self.older_files(entry) if info.get('path')})
+        previous = entries.get(key, Counter())
+        for path in previous.keys() | current.keys():
+            change = current[path] - previous[path]
+            paths[path] += change
+            resolved[self.resolve_older_path(path)] += change
+        entries[key] = current
 
     def removable(self, info, protected):
         """(full path, None) when this recorded file may be removed; (None, None) when it is gone
@@ -1683,7 +1716,18 @@ class Exporter:
         if not relative or relative in protected:
             return None, KEPT_SHARED
         path = Path(os.path.normpath(str(self.root / relative)))
-        if path == self.root or not path.is_relative_to(self.root):
+        canonical = self.resolve_older_path(relative)
+        if canonical is None:
+            return None, KEPT_OUTSIDE
+        if canonical in protected:
+            return None, KEPT_SHARED
+        resolved = Path(canonical)
+        root = Path(os.path.normcase(str(self.root.resolve())))
+        if (path == self.root or not path.is_relative_to(self.root)
+                or not resolved.is_relative_to(root)
+                or resolved == root
+                or (resolved.relative_to(root).parts
+                    and resolved.relative_to(root).parts[0].casefold() == OLDER_FOLDER.casefold())):
             return None, KEPT_OUTSIDE
         try:
             stat = os.lstat(long_path(path))
@@ -1704,11 +1748,29 @@ class Exporter:
             same = info.get('mtime_ns') is not None and stat.st_mtime_ns == info['mtime_ns']
         return (path, None) if same else (None, KEPT_CHANGED)
 
+    @staticmethod
+    def older_files(entry):
+        infos = recorded_files(entry)
+        for info in entry.get('f3z_older') or []:
+            if info.get('kept_as'):
+                infos.append(dict(info, path=info['kept_as'], role='f3z_bundle'))
+        return infos
+
+    @staticmethod
+    def retire_older_bundles(entry, gone):
+        for info in entry.get('f3z_older') or []:
+            if info.get('kept_as') in gone:
+                target = gone[info.pop('kept_as')]
+                if target is None:
+                    info['removed'] = now()
+                else:
+                    info['moved_to'] = target
+
     def older_plan(self, entry, protected, action):
         """([(info, full path or None, None), ...], the run's tally for action) for an older
         version whose recorded files may all be moved or deleted; (None, tally) when one must be
         kept (the entry then records why: kept)."""
-        plan = [(info,) + self.removable(info, protected) for info in recorded_files(entry)]
+        plan = [(info,) + self.removable(info, protected) for info in self.older_files(entry)]
         kept = next((reason for _, _, reason in plan if reason), None)
         tally = self.run_info.setdefault(action, dict(versions=0, files=0, kept=0, errors=0))
         if not kept:
@@ -1723,8 +1785,8 @@ class Exporter:
     def older_target(self, relative, info):
         """(relative path in the Older versions folder, whether the file is there already) for a
         recorded file: OLDER_FOLDER/<its relative path>, or with " (2)", " (3)"... before the
-        extension when that name is taken by another file. A file there with the recorded size and
-        SHA-256 is this one, moved by a run that stopped before saving its record."""
+        extension when that name is taken by another file. A file there matching its recorded size
+        and SHA-256 (or modified time without a hash) was moved before its record was saved."""
         base = self.root / OLDER_FOLDER / relative
         candidate, number = base, 1
         while True:
@@ -1732,8 +1794,9 @@ class Exporter:
                 stat = os.lstat(long_path(candidate))
             except FileNotFoundError:
                 return candidate.relative_to(self.root).as_posix(), False
-            if (S_ISREG(stat.st_mode) and info.get('sha256') and stat.st_size == info.get('bytes')
-                    and checks.file_sha256(candidate) == info['sha256']):
+            if (S_ISREG(stat.st_mode) and stat.st_size == info.get('bytes')
+                    and (checks.file_sha256(candidate) == info['sha256'] if info.get('sha256')
+                         else info.get('mtime_ns') is not None and stat.st_mtime_ns == info['mtime_ns'])):
                 return candidate.relative_to(self.root).as_posix(), True
             number += 1
             candidate = numbered(base, number)
@@ -1744,6 +1807,10 @@ class Exporter:
         plan, tally = self.older_plan(entry, protected, MOVED)
         if plan is None:
             return
+        # Save the action before touching files, so a crash followed by delete still
+        # finishes this move rather than deleting its remaining files.
+        entry.update(status=MOVED, moved=now())
+        self.record(entry)
         gone, errors, moved = [], [], 0
         for info, path, _ in plan:
             relative = info.get('path')
@@ -1751,6 +1818,8 @@ class Exporter:
                 target, there = self.older_target(relative, info)
                 if path is not None:
                     full = self.root / target
+                    if not full.resolve().is_relative_to(self.root.resolve()):
+                        raise OSError('Older versions destination is outside the export folder')
                     os.makedirs(long_path(full.parent), exist_ok=True)
                     os.replace(long_path(path), long_path(full))
                     moved += 1
@@ -1761,7 +1830,7 @@ class Exporter:
                 continue
             gone.append((info, target))
         if errors and not gone:
-            # Nothing could be moved: the entry stays as it was, and the next run tries again.
+            # Nothing could be moved: all files stay recorded for the next run.
             entry['move_error'] = errors[0]
             tally['errors'] += 1
             self.log('older version %s: could not move %s' % (entry.get('key'), '; '.join(errors)))
@@ -1772,6 +1841,7 @@ class Exporter:
             dict(path=info.get('path'), moved_to=target, role=checks.file_role(info), bytes=info.get('bytes'),
                  sha256=info.get('sha256'))
             for info, target in gone)
+        self.retire_older_bundles(entry, {info['path']: target for info, target in gone})
         entry['files'] = [info for info in entry.get('files') or [] if id(info) not in taken]
         if id(entry.get('thumbnail')) in taken:
             entry.pop('thumbnail')
@@ -1797,6 +1867,8 @@ class Exporter:
         plan, tally = self.older_plan(entry, protected, REMOVED)
         if plan is None:
             return
+        entry.update(status=REMOVED, removed=now())
+        self.record(entry)
         gone, errors, removed = [], [], 0
         for info, path, _ in plan:
             if path is not None:
@@ -1810,7 +1882,7 @@ class Exporter:
                     continue
             gone.append(info)
         if errors and not gone:
-            # Nothing could be removed: the entry stays as it was, and the next run tries again.
+            # Nothing could be removed: all files stay recorded for the next run.
             entry['remove_error'] = errors[0]
             tally['errors'] += 1
             self.log('older version %s: could not remove %s' % (entry.get('key'), '; '.join(errors)))
@@ -1819,6 +1891,7 @@ class Exporter:
         taken = set(id(info) for info in gone)
         entry.setdefault('removed_files', []).extend(
             dict(path=info.get('path'), role=checks.file_role(info), bytes=info.get('bytes')) for info in gone)
+        self.retire_older_bundles(entry, {info['path']: None for info in gone})
         entry['files'] = [info for info in entry.get('files') or [] if id(info) not in taken]
         if id(entry.get('thumbnail')) in taken:
             entry.pop('thumbnail')

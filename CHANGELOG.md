@@ -6,6 +6,7 @@
 - `.f3z` bundles: an assembly whose nested links cannot be read is reported "not built" instead of getting a partial bundle; a bundle is rebuilt when a linked design's file went missing or changed size, or the links between its designs changed; link loops and a design linked to another version of itself keep every link; members over 4 GB are written as Zip64 correctly.
 - The memory guard no longer stops an export early after the computer's clock jumps backwards (it starts counting again), and `--restart-fusion` never restarts Fusion more than 20 times, even when asked for more. AGENTS.md now states the guard's 2 GB minimum and names the force option correctly (`--restart-fusion=force`).
 - Tool libraries: an error message that carried a library's URL (which can hold account ids) is no longer written to `manifest.json` or the report; Autodesk's sample libraries are also skipped when another location lists them; a saved library file you edited is never written over, even when its size and time still match the record.
+- Older versions: a file already in `Older versions`, or one reached through a link that leads outside the export folder, is never moved or deleted; a file two older versions share is kept while either still needs it; `.f3z` copies kept beside an assembly follow the same rules; a move cut short by a crash is finished as a move even if the next run asks to delete.
 
 ## 0.4.4
 
