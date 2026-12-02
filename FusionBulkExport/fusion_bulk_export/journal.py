@@ -18,22 +18,28 @@ class Journal:
 
     def append(self, entry):
         line = json.dumps(dict(entry=entry), ensure_ascii=False, separators=(',', ':'))
-        with open(long_path(self.path), 'a', encoding='utf-8') as stream:
-            stream.write(line + '\n')
+        with open(long_path(self.path), 'a+b') as stream:
+            # Separate a previous torn record before appending a complete one.
+            stream.seek(0, os.SEEK_END)
+            if stream.tell():
+                stream.seek(-1, os.SEEK_END)
+                if stream.read(1) != b'\n':
+                    stream.write(b'\n')
+            stream.write((line + '\n').encode('utf-8'))
             stream.flush()
             os.fsync(stream.fileno())
 
     def read(self):
         """Entries in the order written. A line cut short by a crash is ignored."""
         try:
-            with open(long_path(self.path), encoding='utf-8') as stream:
+            with open(long_path(self.path), 'rb') as stream:
                 text = stream.read()
         except FileNotFoundError:
             return []
         entries = []
         for line in text.splitlines():
             try:
-                record = json.loads(line)
+                record = json.loads(line.decode('utf-8'))
             except ValueError:
                 continue
             if isinstance(record, dict) and isinstance(record.get('entry'), dict) and 'key' in record['entry']:
