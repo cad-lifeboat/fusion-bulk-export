@@ -715,5 +715,112 @@ class EntryFileTests(JobTestCase):
         module._watcher.poll()
 
 
+class ProtocolPromisesTests(JobTestCase):
+    def valid(self, **fields):
+        value = dict(protocol=1, id='j', requested=REQUESTED, output_dir=str(self.output))
+        value.update(fields)
+        return jobs.validate(value, 'j')
+
+    def test_job_id_alphabet_length_and_reserved_suffixes(self):
+        accepted = ['a', 'A0._-', 'a' * 64]
+        refused = ['', '.hidden', '-x', 'a' * 65, 'a.status', 'a.cancel', 'a\n', 'a/b']
+        self.assertEqual(jobs.Service.job_ids({s + '.json' for s in accepted + refused}), sorted(accepted))
+
+    def test_heartbeat_is_due_at_exactly_ten_seconds(self):
+        self.service.clock = lambda: 100.0
+        self.service.write_agent(self.busy)
+        self.service.clock = lambda: 110.0
+        with patch.object(self.service, 'write_agent') as write:
+            self.service.beat(self.busy)
+        write.assert_called_once_with(self.busy)
+
+    def test_epoch_requested_time_keeps_its_queue_position(self):
+        self.submit('epoch', requested='1970-01-01T00:00:00Z')
+        self.submit('later', requested='1970-01-01T00:00:01Z')
+        self.service.claim_new(self.busy)
+        self.assertEqual([stem for _, stem, _ in self.service.queue()], ['epoch', 'later'])
+
+    def test_queue_ties_use_file_time_then_id(self):
+        for stem, stamp in [('z', 10), ('b', 20), ('a', 20)]:
+            path = self.submit(stem)
+            os.utime(str(path), (stamp, stamp))
+        self.service.claim_new(self.busy)
+        self.assertEqual([stem for _, stem, _ in self.service.queue()], ['z', 'a', 'b'])
+
+    def test_every_required_field_is_checked(self):
+        for field in ('protocol', 'id', 'requested', 'output_dir'):
+            value = dict(protocol=1, id='j', requested=REQUESTED, output_dir=str(self.output))
+            del value[field]
+            with self.subTest(field=field), self.assertRaises(jobs.JobError) as caught:
+                jobs.validate(value, 'j')
+            self.assertIn(field, caught.exception.message)
+
+    def test_protocol_rejects_boolean_and_noninteger_versions(self):
+        for value in (True, False, '1', 1.0, None):
+            with self.subTest(value=value), self.assertRaises(jobs.JobError) as caught:
+                self.valid(protocol=value)
+            self.assertEqual(caught.exception.reason, 'invalid_job')
+
+    def test_all_boolean_options_reject_nonbooleans(self):
+        for field in ('include_references', 'rebuilt_f3z', 'designs_only', 'memory_guard'):
+            with self.subTest(field=field), self.assertRaises(jobs.JobError):
+                self.valid(**{field: 1})
+
+    def test_timeout_bounds_and_nonfinite_values(self):
+        for value in (True, 0, -1, 86401, float('inf'), float('nan'), '10'):
+            with self.subTest(value=value), self.assertRaises(jobs.JobError):
+                self.valid(hub_timeout_seconds=value)
+        self.assertEqual(self.valid(hub_timeout_seconds=86400).config['hub_timeout_seconds'], 86400)
+
+    def test_remaining_autorun_option_mapping(self):
+        job = self.valid(action='inventory', projects=['p'], hubs=['h'], include_references=False,
+                         formats=['f3d'], older_versions='keep', tool_libraries='only', designs_only=True,
+                         memory_guard=False, hub_timeout_seconds=12)
+        self.assertEqual(job.hubs, ['h'])
+        self.assertFalse(job.include_references)
+        self.assertEqual(job.config, dict(output=str(self.output), mode='inventory', projects=['p'],
+                         step=False, archive=True, f3z_bundles=False, older_versions='keep',
+                         tool_libraries='only', designs_only=True, memory_guard=False, hub_timeout_seconds=12))
+
+    def test_nonobject_and_non_utf8_requests_fail(self):
+        for value in (b'[]', b'null', b'1', b'\xff'):
+            with self.subTest(value=value), self.assertRaises(jobs.JobError) as caught:
+                self.service.parse(value, 'j')
+            self.assertEqual(caught.exception.reason, 'invalid_job')
+
+    def test_all_final_states_ignore_later_updates_and_cancel(self):
+        for state in jobs.FINAL:
+            stem = 'final-' + state
+            status = self.service.new_status(stem, state)
+            jobs.write_json(self.service.status_path(stem), status)
+            self.submit(stem)
+            self.service.cancel_path(stem).write_bytes(b'')
+            before = self.service.status_path(stem).read_bytes()
+            self.assertFalse(self.service.update(dict(status, state='running')))
+            self.handle()
+            self.assertEqual(self.service.status_path(stem).read_bytes(), before)
+
+    def test_stop_reasons_and_exit_codes(self):
+        for reason in ('failing', 'disk_full', 'output_missing', 'output_unwritable', 'memory'):
+            status = self.service.new_status('stop-' + reason, 'running')
+            self.service.conclude(NS(action='export'), status, dict(stopped_code=reason), NS(total=None), self.output)
+            self.assertEqual((status['state'], status['reason'], status['exit_code']),
+                             ('failed', reason, 75 if reason == 'memory' else 1))
+            self.assertEqual((status['progress']['current'], status['progress']['current_number']), (None, None))
+
+    def test_failed_items_still_finish_done(self):
+        status = self.service.new_status('j', 'running')
+        self.service.conclude(NS(action='export'), status, dict(counts=dict(failed=2), found=2), NS(total=None), self.output)
+        self.assertEqual((status['state'], status['reason'], status['exit_code']), ('done', None, 0))
+        self.assertEqual(status['progress']['done'], 2)
+
+    def test_restart_in_same_process_interrupts_running_job(self):
+        self.submit()
+        status = self.service.new_status('job-1', 'running')
+        jobs.write_json(self.service.status_path('job-1'), status)
+        self.service.recover()
+        self.assertEqual((self.status()['reason'], self.status()['exit_code']), ('interrupted', 77))
+
+
 if __name__ == '__main__':
     unittest.main()

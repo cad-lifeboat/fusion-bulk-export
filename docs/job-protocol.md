@@ -33,10 +33,11 @@ design list.
   macOS). `~` is the home of the person running Fusion (`Path.home()`; on Windows
   `%USERPROFILE%`).
 - All JSON is UTF-8 without a byte-order mark. Times are ISO 8601 with a UTC offset.
-- **Every JSON file is written atomically, by both sides**: write the whole content to a temporary
+- **JSON updates are written atomically, by both sides** (the exclusive-create fallback
+  for a new status file is the exception described below): write the whole content to a temporary
   file in the same folder whose name starts with a dot (`.<job id>.json.<random>.tmp`), flush it,
   then rename it to its final name (`os.replace`, `MoveFileEx` with replace). Readers skip names
-  starting with `.` and names ending in `.tmp`, so they never see a partial file.
+  starting with `.` and names ending in `.tmp`, so these replacements never expose a partial file.
 - A job id is 1 to 64 characters from `A-Z a-z 0-9 . _ -`, starts with a letter or digit, and
   does not end in `.status` or `.cancel`. It must equal the job file's name without `.json`. A
   random UUID is the suggested form.
@@ -123,8 +124,8 @@ never changes, renames or deletes it.
 |---|---|---|---|
 | `protocol` | integer | required | `1`. |
 | `id` | string | required | Equal to the file name without `.json`. |
-| `requested` | string | required | When the job was written (ISO 8601). Jobs run in this order. |
-| `requester` | string | `""` | Free text naming the requesting program, for the person's eyes (shown in the log). At most 200 characters. |
+| `requested` | string | required | When the job was written (ISO 8601; an omitted offset is treated as UTC). Jobs run in this order. |
+| `requester` | string | `""` | Free text naming the requesting program; validated but not copied to the log or status. At most 200 characters. |
 | `action` | string | `"export"` | `"export"`, or `"inventory"`: list every hub, project and design with ids and versions into `output_dir/inventory.json`, opening nothing (gives the ids a design list needs; its fields: [inventory-schema.md](inventory-schema.md)). |
 | `output_dir` | string | required | Absolute path of the export folder. The same folder resumes an earlier export. |
 | `designs` | `"all"` or array | `"all"` | `"all"`: everything the account holds, narrowed by `hubs`, `projects`, `folders`. Or a list of design ids (lineage URNs, as in `manifest.json` `entries[].id` and `inventory.json`): only those designs (their current version). |
@@ -139,7 +140,7 @@ never changes, renames or deletes it.
 | `designs_only` | boolean | `false` | Leave out other files (PDFs, uploads). Implied by a design list. |
 | `max_designs` | integer ≥ 1 | none | Stop after exporting this many designs (those already up to date do not count). |
 | `memory_guard` | boolean | `true` | `false` switches off the stop when Fusion holds too much memory. |
-| `hub_timeout_seconds` | number | `600` | How long to wait for the account's hubs after sign-in. |
+| `hub_timeout_seconds` | number | `600` | How long to wait for the account's hubs after sign-in: greater than 0, at most 86400 seconds. |
 | `x-*` | any | | Fields starting with `x-` are the requester's own; ignored. |
 
 Any other field makes the job invalid (status `failed`, reason `invalid_job`, the message naming
@@ -166,7 +167,9 @@ STEP and counts it as "f3d not requested".
 2. It **claims** a job by creating `<id>.status.json` exclusively: it writes the status to a
    temporary file and hard-links it to the final name, which fails if the name exists (falling
    back to an exclusive create where hard links are not available). Only one add-in can claim a
-   job, and the status file is never seen half-written. The job file itself is left untouched.
+   job. With hard links the status is never seen half-written; with the exclusive-create
+   fallback it may be empty or partial briefly, so readers retry unreadable JSON. The job
+   file itself is left untouched.
 3. It validates the job at once. An invalid job, or one with an unknown `protocol`, is answered
    straight away with state `failed`.
 4. Valid jobs are `queued` and run **one at a time**, in order of `requested` (then file time,
@@ -369,7 +372,7 @@ minus reading `autorun.json`).
 
 | Protocol 1 field | `autorun.json` today | New? |
 |---|---|---|
-| `protocol`, `id`, `requested`, `requester` | none | New: checked, logged, kept in the status. |
+| `protocol`, `id`, `requested`, `requester` | none | New: validated; only `protocol` and `id` are kept in the status. `requested` orders the queue; `requester` is not logged. |
 | `action` | `mode` (`export`, `inventory`; `diagnostics` is not offered) | Same values. |
 | `output_dir` | `output` | Renamed. |
 | `designs: "all"` | no `projects`/`folders`: everything | Exists. |
