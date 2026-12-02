@@ -931,7 +931,7 @@ class Exporter:
         recovery = str(self.manifest_path) + '.recovery'
         temporary = recovery + '.tmp'
         shutil.copyfile(long_path(self.manifest_path), long_path(temporary))
-        with open(long_path(temporary), 'rb') as stream:
+        with open(long_path(temporary), 'r+b') as stream:  # Windows: fsync needs write access
             os.fsync(stream.fileno())
         replace_manifest(temporary, recovery)
         self.journal.clear()
