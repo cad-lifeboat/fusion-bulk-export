@@ -26,7 +26,7 @@ class AgentsDocTests(unittest.TestCase):
         self.assertIn('Moved or deleted older versions are not checked.', DOC)
         self.assertIn('failed exports make this command exit 1', DOC)
         # check_folder counts failed exports as failed checks, even with no missing files.
-        with tempfile.TemporaryDirectory(dir=ROOT / '.lane') as folder:
+        with tempfile.TemporaryDirectory() as folder:
             output = Path(folder)
             (output / 'manifest.json').write_text(json.dumps(dict(entries=[
                 dict(key='example', name='Example', status='failed', kind='design', files=[])
@@ -50,7 +50,7 @@ class AgentsDocTests(unittest.TestCase):
                                  dict(kind='design', status='failed', fusion_error='missing')]
                         + [dict(kind='design', status='done', files=[], references_unreadable=True,
                                 references_out_of_date=True, slow_seconds=61) for _ in range(2)])
-        with tempfile.TemporaryDirectory(dir=ROOT / '.lane') as folder:
+        with tempfile.TemporaryDirectory() as folder:
             output = Path(folder)
             (output / 'manifest.json').write_text(json.dumps(manifest), encoding='utf-8')
             lines = launcher.summary(output)
@@ -59,7 +59,7 @@ class AgentsDocTests(unittest.TestCase):
 
     def test_documented_export_options_parse(self):
         with patch.object(launcher, 'start', return_value=0) as start:
-            self.assertEqual(launcher.main(['export', str(ROOT / '.lane' / 'out'),
+            self.assertEqual(launcher.main(['export', str(Path(tempfile.gettempdir()) / 'agents-doc-out'),
                 '--project', 'one', '--project', 'two', '--folder', 'one:Folder/Sub',
                 '--folder', 'two:id=folder', '--limit', '3', '--designs-only', '--no-step',
                 '--older-versions', 'keep', '--restart-fusion', '--no-tool-libraries', '--f3z']), 0)
