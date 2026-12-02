@@ -589,11 +589,22 @@ def digest(value):
     return hashlib.sha256(value.encode('utf-8')).hexdigest()
 
 
+def unavailable_file(facts):
+    # Windows offline, recall-on-open and recall-on-data-access attributes.
+    return bool(getattr(facts, 'st_file_attributes', 0) & (0x1000 | 0x40000 | 0x400000))
+
+
 def file_info(path, root):
     """A file's manifest record: relative path, SHA-256, size and modified time (mtime_ns, the
     fast check on resume). Taken after the file is complete, its time included."""
+    before = os.stat(long_path(path))
+    if unavailable_file(before):
+        raise OSError('Exported file is an online-only placeholder')
     sha256 = checks.file_sha256(path)
     stat = os.stat(long_path(path))
+    if unavailable_file(stat) or any(getattr(before, key) != getattr(stat, key) for key in
+                                   ('st_size', 'st_mtime_ns', 'st_ctime_ns', 'st_ino', 'st_dev')):
+        raise OSError('Exported file changed while it was being recorded')
     return {'path': path.relative_to(root).as_posix(), 'sha256': sha256, 'bytes': stat.st_size,
             'mtime_ns': stat.st_mtime_ns, 'ctime_ns': stat.st_ctime_ns,
             'inode': stat.st_ino, 'device': stat.st_dev}
@@ -1009,6 +1020,11 @@ class Exporter:
         if not os.path.isdir(long_path(self.root)):
             return Trouble('output_missing', 'The output folder is gone (disconnected drive?): '
                            + str(self.root), error)
+        if isinstance(error, OSError) and (error.errno in
+                {getattr(errno, code) for code in ('EIO', 'ENETDOWN', 'ENETUNREACH', 'ESTALE', 'ENOTCONN')
+                 if hasattr(errno, code)}
+                or getattr(error, 'winerror', None) in (53, 64, 67, 121, 1231)):
+            return Trouble('output_unwritable', 'The output connection failed; reconnect and resume.', error)
         probe = self.root / '.write-check'
         try:
             with open(long_path(probe), 'wb') as stream:
@@ -1047,7 +1063,7 @@ class Exporter:
                 if not path.is_relative_to(self.root):
                     return False
                 stat = os.stat(long_path(path))
-                if stat.st_size != expected.get('bytes'):
+                if unavailable_file(stat) or stat.st_size != expected.get('bytes'):
                     return False
                 identity = dict(mtime_ns=stat.st_mtime_ns, ctime_ns=stat.st_ctime_ns,
                                 inode=stat.st_ino, device=stat.st_dev)

@@ -201,7 +201,7 @@ def absolute_path(path, pathmodule=None):
 def is_unc(path):
     """Whether path is a Windows network path (\\\\server\\share\\...), not a drive letter."""
     text = str(path).replace('/', '\\')
-    return text.startswith('\\\\') and not text.startswith('\\\\?\\') and not text.startswith('\\\\.\\')
+    return text.lower().startswith('\\\\?\\unc\\') or text.startswith('\\\\') and not text.startswith('\\\\?\\') and not text.startswith('\\\\.\\')
 
 
 def windows_length(path):
@@ -216,6 +216,9 @@ def long_path(path, windows=None):
     if not windows:
         return text
     text = text.replace('/', '\\')
+    import ntpath
+    if not text.startswith('\\\\?\\'):
+        text = ntpath.normpath(text)
     if text.startswith('\\\\?\\') or not (text.startswith('\\\\') or re.match(r'^[A-Za-z]:\\', text)):
         return text
     if text.startswith('\\\\'):
