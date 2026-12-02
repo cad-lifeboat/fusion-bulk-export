@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Resuming after a crash keeps every complete entry of a journal whose last write was cut short, and a saved file replaced by another of the same size and time is exported again.
 - `docs/job-protocol.md`: a requester may install the latest compatible release (same `protocol`, Fusion meeting any `min_fusion`, with a fallback to an older or built-in one), not only a pinned one. Compatibility is said only through `protocol`: a release that would break an existing requester raises it.
 
 ## 0.4.3

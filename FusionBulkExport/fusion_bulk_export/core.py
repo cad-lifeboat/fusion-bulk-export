@@ -550,7 +550,8 @@ def file_info(path, root):
     sha256 = checks.file_sha256(path)
     stat = os.stat(long_path(path))
     return {'path': path.relative_to(root).as_posix(), 'sha256': sha256, 'bytes': stat.st_size,
-            'mtime_ns': stat.st_mtime_ns}
+            'mtime_ns': stat.st_mtime_ns, 'ctime_ns': stat.st_ctime_ns,
+            'inode': stat.st_ino, 'device': stat.st_dev}
 
 
 # What each recorded file of an entry is: files[i]['role']. Entries written before roles existed
@@ -930,10 +931,11 @@ class Exporter:
 
     def valid(self, entry):
         """Whether a finished entry's files are still there unchanged. The fast check: the
-        size and modified time recorded at export. A file whose time differs (or an entry from
-        before times were recorded) is hashed instead, and on a match its time is recorded, so
-        it is hashed only once; self.refreshed then says the entry changed. Full hashing of
-        everything is checks.check_folder ("Check this folder")."""
+        size, modified and change time and file identity recorded at export. A file where any
+        of these differs (or an entry from before times were recorded) is hashed instead, and on
+        a match the new facts are recorded, so it is hashed only once; self.refreshed then says
+        the entry changed. Full hashing of everything is checks.check_folder ("Check this
+        folder")."""
         self.refreshed = False
         if entry.get('status') != 'done' or not complete(entry):
             return False
@@ -953,11 +955,20 @@ class Exporter:
                 stat = os.stat(long_path(path))
                 if stat.st_size != expected.get('bytes'):
                     return False
-                if expected.get('mtime_ns') == stat.st_mtime_ns:
+                identity = dict(mtime_ns=stat.st_mtime_ns, ctime_ns=stat.st_ctime_ns,
+                                inode=stat.st_ino, device=stat.st_dev)
+                if all(expected.get(key) == value for key, value in identity.items()):
+                    continue
+                if (expected.get('mtime_ns') == stat.st_mtime_ns
+                        and not any(key in expected for key in ('ctime_ns', 'inode', 'device'))):
+                    # Recorded before identity was kept: trust size and time as before (no
+                    # rehash of a whole old export), and keep the identity from now on.
+                    expected.update(identity)
+                    self.refreshed = True
                     continue
                 if checks.file_sha256(path) != expected.get('sha256'):
                     return False
-                expected['mtime_ns'] = stat.st_mtime_ns
+                expected.update(identity)
                 self.refreshed = True
             return True
         except (OSError, ValueError):
