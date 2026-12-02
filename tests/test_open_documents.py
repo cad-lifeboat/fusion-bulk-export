@@ -9,6 +9,7 @@ from types import SimpleNamespace as NS
 from unittest.mock import patch
 
 from tests import fake_adsk as fake
+from fusion_bulk_export import report
 from fusion_bulk_export.core import Exporter
 
 fake.install()
@@ -152,6 +153,79 @@ class ItemCleanupTests(Base):
         self.run_export([other])
         other.on_close = original
         self.assertIn(mine, self.documents.items)
+        self.assertEqual(mine.closes, [])
+
+
+class UserDocumentTests(Base):
+    def test_duplicate_open_document_with_unsaved_changes_blocks_export(self):
+        part = fake.File('Part', 'part')
+        clean = self.user_has_open(part)
+        edited = self.user_has_open(part, modified=True)
+        exporter, counts = self.run_export([part])
+        self.assertEqual(counts['failed'], 1)
+        report.write(exporter, counts)
+        reason = 'open in Fusion with unsaved changes; save or close it, then run again.'
+        self.assertIn(reason, (self.root / 'index.html').read_text(encoding='utf-8'))
+        self.assertIn(reason, report.summary_text(counts, exporter.run_info, self.manifest, self.root))
+        self.assertEqual((clean.closes, edited.closes), ([], []))
+
+    def test_duplicate_open_document_at_older_version_blocks_export(self):
+        part = fake.File('Part', 'part', version=2)
+        clean = self.user_has_open(part)
+        old = self.user_has_open(fake.File('Part', 'part', version=1))
+        exporter, counts = self.run_export([part])
+        self.assertEqual(counts['failed'], 1)
+        report.write(exporter, counts)
+        reason = 'Another version of this design is open in Fusion; close it, then run again.'
+        self.assertIn(reason, (self.root / 'index.html').read_text(encoding='utf-8'))
+        self.assertIn(reason, report.summary_text(counts, exporter.run_info, self.manifest, self.root))
+        self.assertEqual((clean.closes, old.closes), ([], []))
+
+    def test_document_opened_by_user_between_items_is_not_closed(self):
+        first, later = fake.File('First', 'first'), fake.File('Later', 'later')
+        opened = []
+        first.on_close = lambda document: opened.append(self.user_has_open(later))
+        _, counts = self.run_export([first, later])
+        self.assertEqual(counts['exported'], 2)
+        self.assertEqual(opened[0].closes, [])
+        self.assertIn(opened[0], self.documents.items)
+
+    def test_two_clean_open_copies_are_kept(self):
+        part = fake.File('Part', 'part')
+        copies = [self.user_has_open(part), self.user_has_open(part)]
+        _, counts = self.run_export([part])
+        self.assertEqual(counts['exported'], 1)
+        self.assertEqual(self.documents.items, copies)
+        self.assertTrue(all(not document.closes for document in copies))
+
+    def test_cancel_keeps_the_active_user_document(self):
+        mine = self.user_has_open(fake.File('Part', 'part'))
+        self.app.activeDocument = mine
+        mine.activate = lambda: self.fail('user document activated')
+        exporter, _ = self.run_export([mine.dataFile], cancelled=lambda: True)
+        self.assertTrue(exporter.run_info['canceled'])
+        self.assertIs(self.app.activeDocument, mine)
+        self.assertEqual(mine.closes, [])
+
+    def test_active_clean_document_is_reused_without_activation(self):
+        part = fake.File('Part', 'part')
+        mine = self.user_has_open(part)
+        self.app.activeDocument = mine
+        mine.activate = lambda: self.fail('user document activated')
+        _, counts = self.run_export([part])
+        self.assertEqual(counts['exported'], 1)
+        self.assertIs(self.app.activeDocument, mine)
+        self.assertEqual(mine.closes, [])
+
+    def test_unsaved_active_document_is_not_changed_after_failure(self):
+        part = fake.File('Part', 'part')
+        mine = self.user_has_open(part, modified=True)
+        self.app.activeDocument = mine
+        mine.activate = lambda: self.fail('user document activated')
+        _, counts = self.run_export([part])
+        self.assertEqual(counts['failed'], 1)
+        self.assertIs(self.app.activeDocument, mine)
+        self.assertTrue(mine.isModified)
         self.assertEqual(mine.closes, [])
 
 
