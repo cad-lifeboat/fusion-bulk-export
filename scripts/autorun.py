@@ -859,7 +859,7 @@ def restart_decision(status, result, restarts, limit, exported):
     designs exported since Fusion was last started by this command (or since it began)."""
     if status not in (EXIT_MEMORY, EXIT_FUSION_GONE):
         return False, None
-    if restarts >= limit:
+    if restarts >= min(limit, MAX_RESTARTS):
         return False, ('Not restarting Fusion again: it was restarted %s in this command already.'
                        % plural(restarts, 'time'))
     if exported < DESIGNS_PER_RESTART:
@@ -923,6 +923,7 @@ def gone(fusion, seconds):
 def with_restarts(run, fusion, output, force=False, limit=MAX_RESTARTS):
     """run() the job; while it ends with a memory stop or Fusion gone and restart_decision()
     allows, restart Fusion and run the same job again. The last run's exit status."""
+    limit = min(limit, MAX_RESTARTS)
     since = done_designs(output)
     restarts = 0
     status = run()

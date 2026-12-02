@@ -269,6 +269,67 @@ def guard_run(samples, start=None, step=10.0, enabled=True):
 class GuardRuleTests(unittest.TestCase):
     """The three cases measured on real computers, then the rules around them."""
 
+    def test_exact_memory_boundaries(self):
+        start = dict(rss=GB)
+        for delta in (-1, 0, 1):
+            self.assertEqual(core.memory_condition(start, dict(rss=7 * GB + delta, total=10 * GB)),
+                             'fusion' if delta > 0 else None)
+            for level in (None, 1, 2, 3, 4):
+                self.assertEqual(core.memory_condition(start, dict(rss=5 * GB + delta, total=32 * GB,
+                                                                   pressure_level=level)),
+                                 'growth' if delta > 0 and level in (2, 3, 4) else None)
+            self.assertEqual(core.memory_condition(start, dict(rss=2 * GB + delta, total=2 * GB)),
+                             None if delta < 0 else 'fusion')
+
+    def test_pressure_boundaries(self):
+        for total, limit in ((32 * GB, 40 * GB), (4 * GB, 10 * GB)):
+            physical = max(GB, total * 0.10)
+            commit = max(GB, limit * 0.05)
+            for delta in (-1, 0, 1):
+                self.assertEqual(core.system_pressure(dict(total=total, available=physical + delta,
+                                                           commit_total=limit, commit_available=0)), delta < 0)
+                self.assertEqual(core.system_pressure(dict(total=total, available=1,
+                                                           commit_total=limit, commit_available=commit + delta)),
+                                 delta < 0)
+
+    def test_streak_time_and_count_boundaries(self):
+        for count in (4, 5, 6):
+            for seconds in (29.999, 30, 30.001):
+                streak = core.Streak()
+                for n in range(count):
+                    streak.add('stop', seconds * n / (count - 1))
+                self.assertEqual(streak.lasting(seconds), count >= 5 and seconds >= 30)
+
+    def test_minimum_design_boundary(self):
+        big = dict(rss=7 * GB, total=MAC_8GB)
+        now = iter(range(0, 270, 10))
+        guard = core.MemoryGuard(clock=lambda: next(now))
+        for count in range(1, 27):
+            self.assertEqual(guard.check({}, big), 'fusion' if count >= 25 else None)
+
+    def test_backward_clock_restarts_the_streak(self):
+        streak = core.Streak()
+        for now in (0, 10, 20, 29, 10, 30):
+            streak.add('stop', now)
+        self.assertFalse(streak.lasting(30))
+        for now in (40, 41, 42):
+            streak.add('stop', now)
+        self.assertTrue(streak.lasting(42))
+
+    def test_failed_platform_reads_never_stop(self):
+        for platform, reader in (('win32', '_windows'), ('darwin', '_macos'), ('linux', '_linux')):
+            for error in (PermissionError(), AttributeError()):
+                with self.subTest(platform=platform, error=type(error).__name__), \
+                        patch.object(memory, reader, side_effect=error):
+                    samples = [memory.sample(platform) for _ in range(100)]
+                self.assertIsNone(guard_run(samples)[0])
+
+    def test_force_and_unknown_environment_values_keep_guard_enabled(self):
+        for value in ('force', 'unknown'):
+            self.assertTrue(core.memory_guard_enabled({core.MEMORY_GUARD_ENV: value}, {}))
+            big = dict(rss=7 * GB, total=MAC_8GB)
+            self.assertEqual(guard_run([big] * 30)[0], 25)
+
     def test_measured_8gb_mac_with_an_idle_fusion_never_stops(self):
         # Fusion 0.7-1.1 GB, available (free + inactive) 1.4-2.1 GB, dipping while a design opens.
         samples = []
