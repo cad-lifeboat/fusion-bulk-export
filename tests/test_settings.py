@@ -42,6 +42,40 @@ class SettingsTests(unittest.TestCase):
         blocker.write_text('')
         self.assertFalse(settings.store(dict(output='/a'), blocker / 'settings.json'))
 
+    def test_invalid_remembered_output_is_ignored(self):
+        path = self.root / 'settings.json'
+        for output in (42, True, ['folder'], {'path': 'folder'}, 'bad\0path'):
+            with self.subTest(output=output):
+                path.write_text(json.dumps(dict(output=output, step=False)), encoding='utf-8')
+                self.assertEqual(settings.load(path), dict(step=False))
+
+    def test_unencodable_setting_does_not_escape_store(self):
+        path = self.root / 'settings.json'
+        self.assertTrue(settings.store(dict(step=False), path))
+        self.assertFalse(settings.store(dict(output='bad\ud800path'), path))
+        self.assertEqual(settings.load(path), dict(step=False))
+
+    def test_choices_and_disconnected_unicode_folder_round_trip(self):
+        path = self.root / 'settings.json'
+        for older in ('move', 'keep', 'delete'):
+            for enabled in (True, False):
+                choices = dict(output=str(self.root / 'disconnected' / '模型'),
+                               step=enabled, older_versions=older, f3z_bundles=enabled,
+                               tool_libraries=enabled, other_files=enabled)
+                self.assertTrue(settings.store(choices, path))
+                self.assertEqual(settings.load(path), choices)
+                self.assertEqual(settings.folder_facts(choices['output'])['state'], 'new')
+
+    def test_unreadable_or_invalid_settings_are_quiet(self):
+        path = self.root / 'settings.json'
+        for content in (b'', b'{broken', b'[]', b'null', b'\xff'):
+            path.write_bytes(content)
+            self.assertEqual(settings.load(path), {})
+        with patch.object(Path, 'read_text', side_effect=PermissionError):
+            self.assertEqual(settings.load(path), {})
+        with patch.object(Path, 'mkdir', side_effect=OSError(30, 'Read-only filesystem')):
+            self.assertFalse(settings.store(dict(step=True), path))
+
     def test_folder_facts(self):
         self.assertEqual(settings.folder_facts(str(self.root / 'none'))['state'], 'new')
         self.assertEqual(settings.folder_facts(str(self.root))['state'], 'empty')

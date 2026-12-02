@@ -7,6 +7,7 @@
 - The memory guard no longer stops an export early after the computer's clock jumps backwards (it starts counting again), and `--restart-fusion` never restarts Fusion more than 20 times, even when asked for more. AGENTS.md now states the guard's 2 GB minimum and names the force option correctly (`--restart-fusion=force`).
 - Tool libraries: an error message that carried a library's URL (which can hold account ids) is no longer written to `manifest.json` or the report; Autodesk's sample libraries are also skipped when another location lists them; a saved library file you edited is never written over, even when its size and time still match the record.
 - Older versions: a file already in `Older versions`, or one reached through a link that leads outside the export folder, is never moved or deleted; a file two older versions share is kept while either still needs it; `.f3z` copies kept beside an assembly follow the same rules; a move cut short by a crash is finished as a move even if the next run asks to delete.
+- A damaged remembered output folder (not text, or with a null character) no longer breaks the export dialog: it suggests the first-use folder and keeps the other choices. A choice that cannot be saved (an encoding error) no longer stops the dialog either.
 
 ## 0.4.4
 

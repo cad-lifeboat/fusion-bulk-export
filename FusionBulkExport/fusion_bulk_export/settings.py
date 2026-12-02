@@ -39,7 +39,13 @@ def load(path=None):
         values = json.loads(path.read_text(encoding='utf-8'))
     except (OSError, ValueError):
         return {}
-    return values if isinstance(values, dict) else {}
+    if not isinstance(values, dict):
+        return {}
+    # Older or damaged files may have a value the folder controls cannot display.
+    # Keep the other choices, and let the dialog suggest its first-use folder.
+    if 'output' in values and (not isinstance(values['output'], str) or '\0' in values['output']):
+        values.pop('output')
+    return values
 
 
 def store(values, path=None, drop=()):
@@ -56,7 +62,7 @@ def store(values, path=None, drop=()):
         temporary.write_text(json.dumps(merged, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
         os.replace(str(temporary), str(path))
         return True
-    except OSError:
+    except (OSError, UnicodeError):
         return False
 
 
