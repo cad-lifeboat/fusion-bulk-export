@@ -158,6 +158,27 @@ class TextTests(unittest.TestCase):
         self.assertEqual(form(1, 'uses'), 'uses')
         self.assertEqual(form(2, 'it', 'them'), 'them')
 
+    def test_retry_names_failed_items_and_handles_zero(self):
+        from fusion_bulk_export import report
+        for count, expected in ((0, ''), (1, 'Run again to retry 1 failed item.'),
+                                (2, 'Run again to retry 2 failed items.')):
+            with self.subTest(count=count):
+                data = report.summary({'failed': count}, {}, {}, 'output')
+                self.assertEqual(data['retry'], expected)
+
+    def test_slow_note_does_not_promise_success_for_failed_items(self):
+        from fusion_bulk_export import report
+        page = ''.join(report.slow_html([dict(name='Example', project='', folder='',
+                                             status='failed', slow_seconds=90)]))
+        self.assertIn('Taking this long does not by itself mean the export failed.', page)
+        self.assertNotIn('Nothing is wrong with the export', page)
+
+    def test_empty_table_describes_its_own_list(self):
+        from fusion_bulk_export import report
+        page = ''.join(report.table_html([], 'Other files', 'File'))
+        self.assertIn('No items to list.', page)
+        self.assertNotIn('Nothing exported yet.', page)
+
     def test_dialog_messages_are_at_most_two_sentences_each(self):
         from tests import fake_adsk as fake
         fake.install()

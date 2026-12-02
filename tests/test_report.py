@@ -129,7 +129,7 @@ class ReportTests(unittest.TestCase):
         self.assertTrue(text.startswith('Finished\n'))
         self.assertIn('Exported now  1\nSkipped       1\nFailed        2\n', text)
         self.assertEqual(text.count('\n- '), 3)
-        self.assertIn('Run again to retry the 2 failed.', text)
+        self.assertIn('Run again to retry 2 failed items.', text)
         self.assertIn('1 folder could not be read', text)
         self.assertTrue(text.endswith('Folder: /out\nReport: /out/index.html'))
         info = dict(self.run_info, stopped_reason='The disk is full.', stopped_code='disk_full',
@@ -157,7 +157,7 @@ class ReportTests(unittest.TestCase):
         data = report.summary(counts, {}, manifest, '/o')
         self.assertEqual([f['name'] for f in data['failures']], ['D0', 'D1', 'D2'])
         self.assertEqual(data['more'], 4)
-        self.assertEqual(data['retry'], 'Run again to retry the 7 failed.')
+        self.assertEqual(data['retry'], 'Run again to retry 7 failed items.')
         self.assertIn('\nand 4 more in the report.\n', report.text_of(data))
         exactly = report.summary(dict(exported=0, failed=3), {}, dict(entries=manifest['entries'][:3]), '/o')
         self.assertEqual((len(exactly['failures']), exactly['more']), (3, 0))
@@ -168,7 +168,7 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(none['retry'], '')
         self.assertNotIn('Run again to retry', report.text_of(none))
         self.assertEqual(report.summary(dict(exported=3, failed=1), {}, dict(entries=[]), '/o')['retry'],
-                         'Run again to retry the 1 failed.')
+                         'Run again to retry 1 failed item.')
 
     def test_summary_headlines(self):
         counts = dict(exported=0)
@@ -277,7 +277,7 @@ class ReportTests(unittest.TestCase):
         self.manifest = dict(entries=[])
         self.run_info['discovery_errors'] = []
         page, _ = self.write()
-        self.assertIn('Nothing exported yet', page.read_text(encoding='utf-8'))
+        self.assertIn('No items to list.', page.read_text(encoding='utf-8'))
 
     def test_open_path_per_platform(self):
         calls = []
