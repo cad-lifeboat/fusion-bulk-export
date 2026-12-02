@@ -36,9 +36,9 @@ def printer(names):
             return
         print('%s: %s' % (label, line))
         for problem in problems:
-            print('  PROBLEM ' + problem)
+            print('  PROBLEM ' + (problem if names else checks.public_diagnostic(problem)))
         for note in notes:
-            print('  NOTE ' + note)
+            print('  NOTE ' + (note if names else checks.public_diagnostic(note)))
     return show
 
 
@@ -48,7 +48,7 @@ def main(argv):
     root = Path(os.path.abspath(argv[0]))  # not resolved: a mapped drive keeps its letter
     totals = checks.check_folder(root, strict='--strict' in argv, show=printer('--names' in argv))
     print(json.dumps(totals))
-    return 0 if totals['done'] and not totals['failed_checks'] else 1
+    return 0 if not totals['failed_checks'] else 1
 
 
 if __name__ == '__main__':

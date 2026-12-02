@@ -9,6 +9,7 @@
 - Older versions: a file already in `Older versions`, or one reached through a link that leads outside the export folder, is never moved or deleted; a file two older versions share is kept while either still needs it; `.f3z` copies kept beside an assembly follow the same rules; a move cut short by a crash is finished as a move even if the next run asks to delete.
 - A damaged remembered output folder (not text, or with a null character) no longer breaks the export dialog: it suggests the first-use folder and keeps the other choices. A choice that cannot be saved (an encoding error) no longer stops the dialog either.
 - Two designs or folders whose names become the same once cleaned (case, accents, removed characters) now get the same files every run, whatever order Fusion lists them in, and a design keeps its `~tag` name when it gets a new version. A name starting with a dot no longer makes a hidden file. The Windows limit on the output folder's path counts the way Windows does (UTF-16).
+- Export checks accept STEP files with a UTF-8 BOM and long trailing whitespace, hide private paths in diagnostics unless `--names` is given, and consistently accept an empty manifest.
 
 ## 0.4.4
 

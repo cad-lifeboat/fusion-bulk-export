@@ -1022,7 +1022,7 @@ def check(output, names=False):
     """Check this folder: every exported file again, without Fusion. Counts only unless names."""
     checks = package_checks()
     if not (output / 'manifest.json').is_file():
-        print('Nothing to check: no manifest.json in ' + str(output))
+        print('Nothing to check: no manifest.json' + (' in ' + str(output) if names else ''))
         return 1
 
     def show(number, entry, line, problems, notes):
@@ -1032,9 +1032,9 @@ def check(output, names=False):
         label = entry.get('name') if names else ('file %d' if kind == 'file' else 'tool library %d'
                                                  if kind == 'tool_library' else 'design %d') % number
         for problem in problems:
-            print('%s: PROBLEM %s' % (label, problem))
+            print('%s: PROBLEM %s' % (label, problem if names else checks.public_diagnostic(problem)))
         for note in notes:
-            print('%s: NOTE %s' % (label, note))
+            print('%s: NOTE %s' % (label, note if names else checks.public_diagnostic(note)))
     try:
         totals = checks.check_folder(output, show=show)
     except ValueError as error:  # a manifest this version cannot read (checks.UnknownSchema), or not JSON
