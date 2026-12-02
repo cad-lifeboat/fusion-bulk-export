@@ -68,7 +68,8 @@ def difference(target, eye):
 def along(direction, sign):
     """'y' or 'z' when the unit vector of direction is within TOLERANCE of sign times that axis
     (sign -1: pointing down it); None otherwise (x, slanted, zero, the wrong sign)."""
-    length = math.sqrt(sum(component * component for component in direction))
+    # hypot avoids overflow and underflow when squaring finite camera coordinates.
+    length = math.hypot(*direction)
     if not length or math.isnan(length) or math.isinf(length):
         return None
     for axis, component in zip(AXES, direction):
