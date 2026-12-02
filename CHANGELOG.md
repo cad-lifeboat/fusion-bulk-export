@@ -12,6 +12,7 @@
 - STEP export still tries hidden-body option setters when their getters raise; STEP-only hidden-body warnings no longer claim a `.f3d` was saved.
 - Open designs: check every open copy for unsaved changes or another version, and keep unrelated windows opened by the person during export.
 
+- `status`, the end-of-run summary and index.html now give the same counts and notes for the same folder: the slow-item count is the folder's (not just the last run's) in the summary, index.html shows the summary's headline, warnings and notes, and `status` counts link and account warnings once and shows stop, cancel and discovery-error lines even before a result file exists.
 - Protect CSV report cells beginning with formula characters with an apostrophe, including names, paths and error text.
 - `.f3z` bundles: an assembly whose nested links cannot be read is reported "not built" instead of getting a partial bundle; a bundle is rebuilt when a linked design's file went missing or changed size, or the links between its designs changed; link loops and a design linked to another version of itself keep every link; members over 4 GB are written as Zip64 correctly.
 - The memory guard no longer stops an export early after the computer's clock jumps backwards (it starts counting again), and `--restart-fusion` never restarts Fusion more than 20 times, even when asked for more. AGENTS.md now states the guard's 2 GB minimum and names the force option correctly (`--restart-fusion=force`).

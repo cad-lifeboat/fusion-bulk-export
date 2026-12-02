@@ -279,6 +279,35 @@ class ReportTests(unittest.TestCase):
         page, _ = self.write()
         self.assertIn('No items to list.', page.read_text(encoding='utf-8'))
 
+    def test_resumed_slow_count_uses_the_folder(self):
+        self.manifest['entries'][0]['slow_seconds'] = 90
+        data = report.summary({}, dict(slow=0), self.manifest, '/out')
+        self.assertTrue(any('1 item took Fusion over a minute' in n for n in data['notes']))
+
+    def test_html_includes_summary_counts_and_notes_for_each_outcome(self):
+        from html import escape
+        warned = self.manifest['entries'][0]
+        warned['references_unreadable'] = True
+        for outcome in ({}, dict(canceled=True), dict(stopped_reason='Stopped safely.')):
+            info = dict(self.run_info, **outcome)
+            info.update(slow=1, moved=dict(versions=1, files=2),
+                        tool_libraries=dict(exported=1, tools_exported=3))
+            data = report.summary(info['counts'], info, self.manifest, '/out')
+            page = report.render_html(self.manifest, info, info['counts'])
+            for label, count in data['rows']:
+                self.assertIn('%s: <b>%d</b>' % (escape(label), count), page)
+            for note in data['notes']:
+                self.assertIn(escape(note), page)
+            self.assertIn(escape(data['headline']), page)
+
+    def test_status_counts_link_and_account_warnings_once(self):
+        from scripts import autorun
+        warned = self.manifest['entries'][0]
+        warned.update(references_unreadable=True, account_changed=True)
+        self.manifest.update(schema=1, runs=[self.run_info])
+        (self.root / 'manifest.json').write_text(json.dumps(self.manifest), encoding='utf-8')
+        self.assertTrue(any('Warnings: 1 item' in line for line in autorun.summary(self.root)))
+
     def test_open_path_per_platform(self):
         calls = []
         report.open_path('/x', platform='darwin', run=calls.append)

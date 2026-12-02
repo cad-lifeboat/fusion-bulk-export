@@ -346,8 +346,14 @@ def render_html(manifest, run_info, counts):
     finished = (run_info or {}).get('finished') or ''
     out.append('<div class="muted">Last run finished %s. This page lists everything in this folder\'s '
                'manifest.json.</div>' % esc(finished))
+    data = summary(counts or {}, run_info, manifest, '', None)
+    out.append('<h2>%s</h2>' % esc(data['headline']))
     if counts:
         out.append(counts_html(counts))
+    if warned(manifest):
+        out.append('<div class="counts"><span>Warnings: <b>%d</b></span></div>' % warned(manifest))
+    for note in data['notes']:
+        out.append('<p class="muted">%s</p>' % esc(note))
     if (run_info or {}).get('stopped_reason'):
         from .errors import NEXT_STEP
         reason = run_info['stopped_reason'].rstrip()
@@ -791,7 +797,7 @@ def summary(counts, run_info, manifest, output, page=None):
     notes += bundle_notes(run_info.get('f3z'))
     if run_info.get('upgraded_schema'):
         notes.append(OLDER_LAYOUT)
-    slow = run_info.get('slow') or 0  # this run's; the report lists every one in the folder
+    slow = slow_count(manifest)  # the same folder total as status and the report
     if slow:
         notes.append('%s took Fusion over a minute%s; the report lists %s under \u201cSlow items\u201d.'
                      % (plural(slow, 'item'), '' if slow == 1 else ' each', form(slow, 'it', 'them')))
