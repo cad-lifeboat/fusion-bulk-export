@@ -46,7 +46,7 @@ Below, `python3` means `py` on Windows and `OUT` is the output folder.
 2. **Get the code.** `git clone` this repository, or download and unzip it. Work from
    its root folder.
 3. **Pick OUT**, an absolute path: `~/FusionExport` on macOS, `C:\FusionExport` on
-   Windows. Its length does not matter. Use the same OUT for every run.
+   Windows. On Windows OUT may be at most 200 UTF-16 code units. Use the same OUT for every run.
 4. **Inventory** (opens no design): `python3 scripts/autorun.py inventory OUT`. It prints
    hub, project, file and design counts; tell the person the counts only. If it says the
    add-in has not started, ask the person to switch it on (above); the command keeps
@@ -69,8 +69,9 @@ Below, `python3` means `py` on Windows and `OUT` is the output folder.
    line says an installed add-in is kept and they expected this checkout's.
 7. **Check it:** `python3 scripts/autorun.py check OUT`. Expect exit 0: every file is there
    unchanged, every archive opens, every STEP has a valid header and ending (including a UTF-8 BOM
-   and trailing whitespace). Check diagnostics omit private paths unless `--names` is given. NOTE lines
-   (a STEP missing bodies) are not failures.
+   and trailing whitespace). Moved or deleted older versions are not checked. Check diagnostics omit
+   private paths unless `--names` is given. NOTE lines (a STEP missing bodies) are not failures;
+   failed exports make this command exit 1.
 8. **The rest.**
    - **Hundreds of designs or more: one project at a time.** Tell the person, then run
      `export OUT --project ID` per project into the same OUT, and `check OUT` after each.
@@ -138,16 +139,18 @@ Below, `python3` means `py` on Windows and `OUT` is the output folder.
   or pick a folder on a bigger disk, then rerun with the same OUT. `output_missing` or
   `output_unwritable`: the folder went away or cannot be written. `memory`: Fusion is using
   a lot of memory (exit 75); restart Fusion and rerun, or rerun with `--restart-fusion`.
+  `account_changed`: do not rerun; check the design's version history in Fusion and
+  report the problem without sharing private logs.
   A "Note: This computer was low on memory" line is not a stop: other programs held the
   memory; tell the person closing them may speed the export up.
 - **"Fusion took the job but wrote no result"** or **"The add-in rejected the job: Fusion
   cannot use the output folder"**: Fusion cannot reach OUT (a network drive mapped only in
   your terminal's session, or a folder it may not create). Use a local folder, or have the
   person connect the drive in their own session.
-- **Exit status** of `export`: 0 done (failed designs are counted, not an error: rerun to retry them); 1 the job failed, was refused, or stopped by itself (`failing`, `disk_full`, `output_missing`, `output_unwritable`); 75 stopped for
+- **Exit status** of `export`: 0 done (failed designs are counted, not an error: rerun to retry them); 1 the job failed, was refused, or stopped by itself (`failing`, `disk_full`, `output_missing`, `output_unwritable`, `account_changed`); 75 stopped for
   memory (restart Fusion, rerun); 76 `--restart-fusion` reopened Fusion but the add-in did
   not start (ask the person to check Run on Startup); 77 Fusion closed or crashed before the
-  export finished (open it, rerun); 130 interrupted. Rerunning always carries on.
+  export finished (open it, rerun); 130 interrupted. Rerunning carries on, except that an `account_changed` stop needs investigation first.
 - **A design failed because it is open with unsaved changes, or another version is
   open**: have the person save or close it in Fusion, then rerun the export.
 - **Timeout or Ctrl-C**: if Fusion had not started the job yet, the command withdraws it
@@ -170,15 +173,15 @@ Below, `python3` means `py` on Windows and `OUT` is the output folder.
 - **Fusion crashed or was closed mid-export**: restart Fusion and rerun the same command;
   the stale `export.lock` and `.staging` are cleared by themselves. Do not delete them by
   hand while an export may be running.
-- **"Links: N designs failed with a linked design missing"** in `status`: those designs
+- **"Links: N designs failed with a linked design missing or not opening (see the report)"** in `status`: those designs
   link to a design that was deleted, moved or cannot be read. The person fixes the links in
-  Fusion, then reruns. **"N designs with out-of-date links"** is a note, not a failure.
+  Fusion, then reruns. **"Note: N designs with out-of-date links (exported as they are, not a failure)"** is a note, not a failure.
   `inventory.json` has `has_references` and `references_out_of_date` per design.
-  **"Links to other designs could not be read"** is a warning: Fusion raised on reading
+  **"Warning: N designs whose links to other designs could not be read; they were exported all the same"** is a warning: Fusion raised on reading
   them, and the design was exported anyway; report the count.
 - **Windows paths over 260 characters**: the result says how many items have one; they are
   saved, but Explorer may not open them. A shorter OUT (such as `C:\FusionExport`) avoids it.
-  OUT itself may be at most 200 characters on Windows; a longer one is refused in one line.
+  OUT itself may be at most 200 UTF-16 code units on Windows; a longer one is refused in one line.
 - **Two hub folders in an old OUT**: resuming a folder from version 0.2 keeps the old
   `~hash` folders and puts new items in readable folders beside them. That is expected.
 - **An assembly's `.f3d` looks nearly empty** (one screw) in the person's other tool: that
