@@ -139,6 +139,7 @@ FusionExport/
 - If you rename or move a design or folder in Fusion, files already exported stay where they are; new exports use the new names.
 - **Export folders from version 0.2 or older** keep their short names with a `~hash`: what is already there is not exported again or renamed, and new items go in readable folders beside them, so such a folder holds both layouts. `index.html` says so: "Older exports keep their old folder names; new items go in readable folders".
 - **Slow items:** an item Fusion takes more than a minute on (a design locked in another team, a large assembly) is listed under "Slow items" in `index.html`, with `slow_seconds` in `index.csv`. A design whose failed attempt took more than two minutes is not tried a second time in that run (the next run tries again).
+- `manifest.json.recovery` is a copy of the last good `manifest.json`. If `manifest.json` is ever damaged, the next run keeps the damaged file as `manifest.json.damaged-…` and carries on from the copy and `manifest.journal`.
 - While an export runs, the folder also holds `manifest.journal` (a quick record of each finished item), a `.staging` folder (Fusion writes there first) and `export.lock` (one export at a time per folder). All are tidied up when the run ends. A second export into the same folder, from another Fusion or the command line, is refused with "Another export is using this folder".
 
 The counts, in the summary, in `index.html` and from `autorun.py status`:
