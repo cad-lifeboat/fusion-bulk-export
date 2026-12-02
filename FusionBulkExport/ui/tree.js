@@ -21,7 +21,7 @@ function node(kind, name, extra) {
 // hubs: [{id, name, projects: [{id, name, exported}]}]
 function build(hubs) {
   return hubs.map(function (hub) {
-    const h = node('hub', hub.name, { id: hub.id });
+    const h = node('hub', hub.name, { id: hub.id, error: hub.error || null });
     h.children = hub.projects.map(function (p) {
       const n = node('project', p.name, { id: p.id, project: p.id, path: [], ids: [], exported: p.exported || 0 });
       n.parent = h;
@@ -136,7 +136,7 @@ function visibleRows(roots, filter) {
   }
   roots.forEach(function (hub) {
     const projects = hub.children.filter(function (p) { return matches(p.name, filter); });
-    if (!projects.length) return;
+    if (!projects.length && !hub.error) return;
     rows.push({ node: hub, depth: 0 });
     if (hub.open) projects.forEach(function (p) { walk(p, 1); });
   });
@@ -288,6 +288,7 @@ if (typeof document !== 'undefined') {
     } else if (n.open && n.kind === 'hub') {
       const ul = document.createElement('ul');
       ul.setAttribute('role', 'group');
+      if (n.error) ul.appendChild(note('Could not list all projects: ' + n.error, depth + 1, 'error'));
       rows.filter(function (r) { return r.node.parent === n; })
         .forEach(function (r) { ul.appendChild(row(r.node, depth + 1, rows)); });
       li.appendChild(ul);

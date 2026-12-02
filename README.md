@@ -53,6 +53,7 @@ If **FusionBulkExport** is not in the list, or you would rather not run the inst
 - The first line shows the version that is running.
 - **Choose projects or folders** opens a tree. Type in the filter box to narrow the projects by name. The keyboard works too: arrow keys move and open, **Space** checks, **Enter** opens. An opened project or folder shows how many files it holds, and a project that already has files in the chosen folder is marked "N exported".
 - A name too long for its row ends in "…": hover over the row to read it whole.
+- A hub that cannot be read shows an error, and the other hubs stay in the tree. A chosen folder that was deleted is reported as missing; a new folder with the same name is never taken in its place.
 - If a folder cannot be listed, the tree says so with a **Retry** button.
 - The button is always there, also after an export from the command line. Only one export runs at a time.
 - **Also save a STEP file for each design** is checked by default (remembered). Keep it: a STEP opens in almost any CAD program, while the `.f3d` opens only in Fusion. It costs time: in our tests a design took about twice as long with its STEP as without. Unchecked, each design is saved as `.f3d` only, and the dialog says so ("Without STEP you get only .f3d files, which open only in Fusion."). Exporting into the same folder later with it checked adds the missing STEP files.

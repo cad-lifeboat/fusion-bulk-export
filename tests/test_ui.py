@@ -262,6 +262,24 @@ class UItests(UIBase):
         reply = self.page(command, 'folders', dict(project='project-1', path=['Twin'], ids=['folder-b']))
         self.assertEqual(reply['folders'], [dict(id=None, name='Inside two')])
 
+    def test_missing_folder_id_never_falls_back_to_same_name(self):
+        self.app.data = fake.data([], [fake.folder('Twin', identity='replacement')])
+        command = self.open_dialog()
+        self.choose(command)
+        self.page(command, 'hubs')
+        reply = self.page(command, 'folders', dict(project='project-1', path=['Twin'], ids=['removed']))
+        self.assertIn('error', reply)
+
+    def test_unreadable_hub_keeps_other_hubs_visible(self):
+        self.app.data = fake.data()
+        self.app.data.dataHubs.items.insert(0, NS(id='blocked', name='Unavailable', dataProjects=None))
+        command = self.open_dialog()
+        self.choose(command)
+        reply = self.page(command, 'hubs')
+        self.assertIn('hubs', reply)
+        self.assertIn('error', reply['hubs'][0])
+        self.assertEqual(reply['hubs'][1]['projects'][0]['id'], 'project-1')
+
     def test_ticked_twin_exports_only_that_folder(self):
         one, two = fake.File('One', 'one'), fake.File('Two', 'two')
         self.app.data = fake.data([], [fake.folder('Twin', [one], identity='folder-a'),

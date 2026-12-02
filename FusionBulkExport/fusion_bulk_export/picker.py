@@ -372,11 +372,18 @@ class Picker:
         hubs = []
         for hub in collection(self.app.data.dataHubs):
             projects = []
-            for project in collection(hub.dataProjects):
-                self.projects[str(project.id)] = project
-                projects.append(dict(id=str(project.id), name=project.name,
-                                     exported=exported.get(str(project.id), 0)))
-            hubs.append(dict(id=str(hub.id), name=hub.name, projects=projects))
+            entry = dict(id=str(hub.id), name=hub.name, projects=projects)
+            try:
+                for project in collection(hub.dataProjects):
+                    identity = str(project.id)
+                    name = project.name
+                    self.projects[identity] = project
+                    projects.append(dict(id=identity, name=name,
+                                         exported=exported.get(identity, 0)))
+            except Exception as error:
+                # Keep projects already read, and continue with the remaining hubs.
+                entry['error'] = str(error) or type(error).__name__
+            hubs.append(entry)
         return hubs
 
     def folder_at(self, project, path, ids):
@@ -388,7 +395,7 @@ class Picker:
             match = None
             if identity is not None:
                 match = next((child for child in children if folder_id(child) == str(identity)), None)
-            if match is None:
+            else:
                 match = next((child for child in children if child.name == name), None)
             if match is None:
                 raise LookupError('The folder "%s" is no longer there.' % name)
