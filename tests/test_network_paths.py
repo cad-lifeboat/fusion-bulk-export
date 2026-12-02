@@ -177,9 +177,10 @@ class NetworkFailureTests(unittest.TestCase):
         with patch.object(core.os, 'stat', return_value=facts):
             self.assertFalse(exporter.valid(dict(status='done', kind='file', files=[info])))
 
-    def test_remote_lock_never_uses_local_process_liveness(self):
+    @patch.object(lock.socket, 'gethostname', return_value='remote')
+    def test_remote_lock_never_uses_local_process_liveness(self, hostname):
         import json
-        (self.root / lock.NAME).write_text(json.dumps(dict(host='remote', pid=123, started=100)))
+        (self.root / lock.NAME).write_text(json.dumps(dict(host=lock.socket.gethostname() + '-other', pid=123, started=100)))
         with patch.object(lock, 'process_alive', side_effect=AssertionError('local probe')):
             self.assertFalse(lock.FolderLock(self.root, clock=lambda: 101).stale())
             self.assertTrue(lock.FolderLock(self.root, clock=lambda: 101 + lock.STALE_SECONDS).stale())

@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from tests.test_hardening import Base
 from tests import fake_adsk as fake
@@ -96,17 +97,19 @@ class ManifestRecoveryTests(Base):
 
 
 class LockRecoveryTests(unittest.TestCase):
-    def test_remote_lock_is_kept_while_recent_and_taken_when_old(self):
+    @patch('fusion_bulk_export.lock.socket.gethostname', return_value='remote')
+    def test_remote_lock_is_kept_while_recent_and_taken_when_old(self, hostname):
         import json
-        import time
+        import socket
         from fusion_bulk_export.lock import FolderLock, FolderBusy
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / 'export.lock'
-            path.write_text(json.dumps(dict(pid=123, host='remote', started=time.time())))
+            remote = socket.gethostname() + '-other'
+            path.write_text(json.dumps(dict(pid=123, host=remote, started=100)))
             with self.assertRaises(FolderBusy):
-                FolderLock(folder).acquire()
-            path.write_text(json.dumps(dict(pid=123, host='remote', started=0)))
-            lock = FolderLock(folder)
+                FolderLock(folder, clock=lambda: 101).acquire()
+            path.write_text(json.dumps(dict(pid=123, host=remote, started=0)))
+            lock = FolderLock(folder, clock=lambda: 13 * 3600)
             lock.acquire()
             lock.release()
 
