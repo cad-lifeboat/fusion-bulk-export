@@ -55,7 +55,8 @@ def is_runtime(relative):
 
 def addin_files(source=SOURCE):
     """(path, relative path) of every file to ship, sorted."""
-    for path in sorted(Path(source).rglob('*')):
+    # Sort by the POSIX relative path: Windows paths compare case-insensitively, which changed the zip's order.
+    for path in sorted(Path(source).rglob('*'), key=lambda p: p.relative_to(source).as_posix()):
         relative = path.relative_to(source)
         parts = relative.parts
         shipped = (len(parts) == 1 and parts[0] in (MANIFEST, NAME + '.py', 'LICENSE')
