@@ -24,7 +24,7 @@ reading it must not send it, or anything quoted from it, anywhere else.
   version 0.2 (`1`) are read and rewritten as `2` on the next run.
 - `schema_id` (string): the documented schema this file follows. `"cad-export-manifest/1"`.
 - `exporter` (object): `name` is always `"fusion-bulk-export"`; `version` is the add-in version
-  (or command-line tool version) that last wrote the file.
+  (or command-line tool version) that last wrote the file, or null if release metadata is unavailable.
 
 `schema_id` and `exporter` are written on every save from the release after 0.3.5. A reader
 must accept a file without them (older folders): `schema: 2` without `schema_id` reads as
@@ -39,7 +39,7 @@ Rules:
   time. A reader that sees a `schema_id` it does not know (`cad-export-manifest/2`) must stop and
   say so, not guess.
 - Fields marked **internal** below are the exporter's own bookkeeping. They are listed so a
-  reader is not surprised by them, but they may change or go away in any version.
+  reader is not surprised by them, but additions within `/1` must remain optional; changing a documented type or removing a field requires a new schema id.
 
 ## File format
 
@@ -177,6 +177,9 @@ Each item of `files` (and `thumbnail`, and `f3z` with extra fields) is:
 | `bytes` | integer | yes | Size. |
 | `sha256` | string | yes | Lowercase hex SHA-256 of the file's bytes. |
 | `mtime_ns` | integer | internal | Modified time when recorded (the exporter's fast check on resume). |
+| `ctime_ns` | integer | internal | Change time when recorded; resume rehashes when it differs. |
+| `inode` | integer | internal | File id on its volume when recorded (`st_ino`); resume rehashes when it differs. |
+| `device` | integer | internal | Volume id when recorded (`st_dev`); resume rehashes when it differs. |
 
 `role` values:
 
@@ -220,7 +223,7 @@ Present only when the export was run with `.f3z` bundles on (or the `bundle` com
 | Field | Type | Stable | Meaning |
 |---|---|---|---|
 | `built` | string | yes | When it was built (ISO 8601). |
-| `members` | array | yes | Designs inside: `{name, id, version, sha256, pinned}`; the assembly first. `sha256` is that of the `.f3d` copied in. `pinned`: the version is the one the link names (else the newest exported was taken). |
+| `members` | array | yes | Designs inside: `{name, id, version, sha256, pinned, links}`; the assembly first. `sha256` is that of the `.f3d` copied in. `pinned`: the version is the one the link names (else the newest exported was taken). `links`: names of directly linked members inside this bundle (empty for a leaf, absent in older bundles). |
 | `roles` | boolean | yes | `true`: the links' neutronRole is in its `DesignDescription.json`. |
 | `format` | integer | internal | Build format; another value makes the exporter build it again. |
 | `mtime_ns` | integer | internal | As for files. |
@@ -345,3 +348,358 @@ All paths are relative to the folder holding `manifest.json`, with forward slash
   system cannot store replaced and a `~1a2b` suffix where two items would collide; they can
   change between versions of the exporter for new items. Always take paths from the manifest.
 - Anything marked internal.
+
+## Complete field contract
+
+These tables list every object property, including internal bookkeeping. Required means
+required when that object exists; all other fields are optional for older folders or conditional
+exports. Unknown properties remain allowed for forward compatibility. Inherited file fields
+are required on bundles as on file records. The narrative above explains stable semantics.
+
+### manifest fields
+
+<!-- contract: manifest -->
+| Field | Type | Presence | Meaning |
+|---|---|---|---|
+| `schema` | integer | required | Exporter layout version: 2. |
+| `schema_id` | any JSON value | optional | Contract identifier: cad-export-manifest/1. |
+| `exporter` | exporter | optional | See exporter in the narrative above or its referenced object table. |
+| `older_layout` | boolean | optional | See older_layout in the narrative above or its referenced object table. |
+| `entries` | array | required | See entries in the narrative above or its referenced object table. |
+| `tool_libraries` | array | optional | See tool_libraries in the narrative above or its referenced object table. |
+| `runs` | array | required | See runs in the narrative above or its referenced object table. |
+<!-- /contract -->
+
+### fileRecord fields
+
+<!-- contract: fileRecord -->
+| Field | Type | Presence | Meaning |
+|---|---|---|---|
+| `path` | relativePath | required | See path in the narrative above or its referenced object table. |
+| `role` | string | optional | archive, step, thumbnail, file, f3z_bundle, archive_with_linked_parts; new values may be added |
+| `bytes` | integer | required | See bytes in the narrative above or its referenced object table. |
+| `sha256` | sha256 | required | See sha256 in the narrative above or its referenced object table. |
+| `mtime_ns` | integer | optional | See mtime_ns in the narrative above or its referenced object table. |
+| `ctime_ns` | integer | optional | Change time when recorded; resume rehashes when it differs. |
+| `inode` | integer | optional | File id on its volume when recorded (`st_ino`). |
+| `device` | integer | optional | Volume id when recorded (`st_dev`). |
+<!-- /contract -->
+
+### reference fields
+
+<!-- contract: reference -->
+| Field | Type | Presence | Meaning |
+|---|---|---|---|
+| `id` | string | required | See id in the narrative above or its referenced object table. |
+| `name` | string | required | See name in the narrative above or its referenced object table. |
+| `version` | integer | optional | See version in the narrative above or its referenced object table. |
+| `path` | union | optional | See path in the narrative above or its referenced object table. |
+<!-- /contract -->
+
+### f3z fields
+
+<!-- contract: f3z -->
+| Field | Type | Presence | Meaning |
+|---|---|---|---|
+| `role` | any JSON value | required | See role in the narrative above or its referenced object table. |
+| `built` | time | required | See built in the narrative above or its referenced object table. |
+| `format` | integer | optional | See format in the narrative above or its referenced object table. |
+| `roles` | boolean | optional | See roles in the narrative above or its referenced object table. |
+| `members` | array | required | See members in the narrative above or its referenced object table. |
+<!-- /contract -->
+
+### olderFile fields
+
+<!-- contract: olderFile -->
+| Field | Type | Presence | Meaning |
+|---|---|---|---|
+| `path` | relativePath | required | See path in the narrative above or its referenced object table. |
+| `moved_to` | union | optional | See moved_to in the narrative above or its referenced object table. |
+| `kept_as` | relativePath | optional | See kept_as in the narrative above or its referenced object table. |
+| `role` | string | optional | See role in the narrative above or its referenced object table. |
+| `bytes` | integer or null | optional | See bytes in the narrative above or its referenced object table. |
+| `sha256` | string or null | optional | See sha256 in the narrative above or its referenced object table. |
+| `built` | union | optional | Original bundle build time. |
+| `exported` | union | optional | Original library export time. |
+| `date` | union | optional | Time the previous copy was replaced. |
+| `removed` | union | optional | Time the previous copy was deleted. |
+| `left` | string | optional | Why the previous library copy stayed in place. |
+<!-- /contract -->
+
+### entry fields
+
+<!-- contract: entry -->
+| Field | Type | Presence | Meaning |
+|---|---|---|---|
+| `key` | string | required | See key in the narrative above or its referenced object table. |
+| `kind` | enum | optional | See kind in the narrative above or its referenced object table. |
+| `id` | string | optional | See id in the narrative above or its referenced object table. |
+| `version` | integer | optional | See version in the narrative above or its referenced object table. |
+| `name` | string | optional | See name in the narrative above or its referenced object table. |
+| `hub` | string | optional | See hub in the narrative above or its referenced object table. |
+| `project` | string | optional | See project in the narrative above or its referenced object table. |
+| `path` | array | optional | See path in the narrative above or its referenced object table. |
+| `date` | any JSON value | optional | seconds since 1970 UTC (Fusion dateModified); tolerate other values |
+| `status` | string | required | done, failed, skipped, unsupported, moved, removed; treat others as unknown |
+| `error` | string or null | optional | See error in the narrative above or its referenced object table. |
+| `fusion_error` | string | optional | See fusion_error in the narrative above or its referenced object table. |
+| `files` | array | required | See files in the narrative above or its referenced object table. |
+| `thumbnail` | union | optional | See thumbnail in the narrative above or its referenced object table. |
+| `step` | enum | optional | See step in the narrative above or its referenced object table. |
+| `archive` | any JSON value | optional | See archive in the narrative above or its referenced object table. |
+| `references` | union | optional | See references in the narrative above or its referenced object table. |
+| `has_references` | boolean or null | optional | See has_references in the narrative above or its referenced object table. |
+| `references_out_of_date` | boolean or null | optional | See references_out_of_date in the narrative above or its referenced object table. |
+| `references_unreadable` | boolean | optional | See references_unreadable in the narrative above or its referenced object table. |
+| `references_error` | string | optional | See references_error in the narrative above or its referenced object table. |
+| `f3z` | f3z | optional | See f3z in the narrative above or its referenced object table. |
+| `f3z_not_built` | string | optional | See f3z_not_built in the narrative above or its referenced object table. |
+| `f3z_older` | array | optional | See f3z_older in the narrative above or its referenced object table. |
+| `moved` | time | optional | See moved in the narrative above or its referenced object table. |
+| `moved_files` | array | optional | See moved_files in the narrative above or its referenced object table. |
+| `removed` | time | optional | See removed in the narrative above or its referenced object table. |
+| `removed_files` | array | optional | See removed_files in the narrative above or its referenced object table. |
+| `warnings` | array | optional | See warnings in the narrative above or its referenced object table. |
+| `step_note` | string | optional | See step_note in the narrative above or its referenced object table. |
+| `long_path` | boolean | optional | See long_path in the narrative above or its referenced object table. |
+| `slow_seconds` | integer | optional | See slow_seconds in the narrative above or its referenced object table. |
+| `kept` | string | optional | See kept in the narrative above or its referenced object table. |
+| `up_axis` | enum | optional | Y-up or Z-up, from the design's Top and Front named views; null or absent: unknown |
+| `up_axis_error` | string | optional | why up_axis is null |
+| `move_error` | string | optional | See move_error in the narrative above or its referenced object table. |
+| `remove_error` | string | optional | See remove_error in the narrative above or its referenced object table. |
+| `attempts` | integer | optional | Number of export attempts in this run. |
+| `solid_bodies` | integer | optional | Count of solid bodies. |
+| `visible_solid_bodies` | integer | optional | Count of visible solid bodies. |
+| `visible_solid_bodies_distinct` | integer | optional | Count of visible solid bodies distinct. |
+| `surface_bodies` | integer | optional | Count of surface bodies. |
+| `mesh_bodies` | integer | optional | Count of mesh bodies. |
+| `step_solids` | integer | optional | Count of step solids. |
+| `documents_left_open` | integer | optional | Documents left open after this item. |
+| `extension` | string | optional | Other file extension. |
+| `step_error` | string | optional | Why STEP could not be written. |
+| `count_error` | string | optional | Why body counts could not be read. |
+| `step_hidden_error` | string | optional | Why including hidden bodies could not be set. |
+| `account_changed` | boolean | optional | Cloud state changed after experimental link removal; stop immediately. |
+| `shortened` | boolean | optional | The shortened fallback disk layout was used. |
+| `links_broken` | boolean | optional | Experimental copy removed links in memory. |
+| `base` | string or null | optional | Disk naming base; null in the shortened layout. |
+| `location` | string or null | optional | Disk naming location; null in the shortened layout. |
+| `identities` | array or null | optional | Disk folder identities used to avoid naming collisions. |
+| `step_includes_hidden` | boolean or null | optional | Both STEP hidden-body options set; false if unavailable, null if setting failed. |
+| `linked_occurrences` | integer or null | optional | Inserted linked occurrences, or null if unreadable. |
+| `linked_copy` | linkedCopy | optional | See linked_copy in the narrative above or its referenced object table. |
+<!-- /contract -->
+
+### toolLibrary fields
+
+<!-- contract: toolLibrary -->
+| Field | Type | Presence | Meaning |
+|---|---|---|---|
+| `key` | string | required | See key in the narrative above or its referenced object table. |
+| `kind` | any JSON value | optional | See kind in the narrative above or its referenced object table. |
+| `location` | string | optional | See location in the narrative above or its referenced object table. |
+| `folder` | array | optional | See folder in the narrative above or its referenced object table. |
+| `name` | string | required | See name in the narrative above or its referenced object table. |
+| `path` | relativePath | optional | See path in the narrative above or its referenced object table. |
+| `tools` | integer or null | optional | See tools in the narrative above or its referenced object table. |
+| `bytes` | integer | optional | See bytes in the narrative above or its referenced object table. |
+| `sha256` | sha256 | optional | See sha256 in the narrative above or its referenced object table. |
+| `exported` | time | optional | See exported in the narrative above or its referenced object table. |
+| `status` | string | required | See status in the narrative above or its referenced object table. |
+| `error` | string or null | optional | See error in the narrative above or its referenced object table. |
+| `older` | array | optional | See older in the narrative above or its referenced object table. |
+| `url_scheme` | string | optional | Library URL scheme only; never its URL. |
+| `seen` | string | optional | Last discovery time (ISO 8601). |
+| `mtime_ns` | integer | optional | Recorded file modification time in nanoseconds. |
+<!-- /contract -->
+
+### run fields
+
+<!-- contract: run -->
+| Field | Type | Presence | Meaning |
+|---|---|---|---|
+| `started` | time | required | See started in the narrative above or its referenced object table. |
+| `finished` | union | required | See finished in the narrative above or its referenced object table. |
+| `cancelled` | boolean | required | older name of canceled, still written; the only one up to 0.4.2 |
+| `canceled` | boolean | optional | stopped on request; absent in runs written by 0.4.2 or earlier (read `cancelled`) |
+| `stopped_code` | string or null | optional | See stopped_code in the narrative above or its referenced object table. |
+| `stopped_reason` | string or null | optional | See stopped_reason in the narrative above or its referenced object table. |
+| `error` | string | optional | See error in the narrative above or its referenced object table. |
+| `counts` | counts | optional | See counts in the narrative above or its referenced object table. |
+| `found` | integer | optional | See found in the narrative above or its referenced object table. |
+| `selection` | string | optional | See selection in the narrative above or its referenced object table. |
+| `step` | boolean | optional | See step in the narrative above or its referenced object table. |
+| `archive` | boolean | optional | See archive in the narrative above or its referenced object table. |
+| `other_files` | boolean | optional | See other_files in the narrative above or its referenced object table. |
+| `f3z_bundles` | boolean | optional | See f3z_bundles in the narrative above or its referenced object table. |
+| `older_versions` | enum | optional | See older_versions in the narrative above or its referenced object table. |
+| `limit_reached` | boolean | optional | See limit_reached in the narrative above or its referenced object table. |
+| `discovery_errors` | array | optional | See discovery_errors in the narrative above or its referenced object table. |
+| `upgraded_schema` | integer | optional | Previous layout schema upgraded by this run. |
+| `designs` | boolean | optional | False for tool-library-only runs. |
+| `experiment_linked_copies` | string or boolean | optional | Experimental linked copy option. |
+| `journal_replayed` | integer | optional | Journal entries recovered before this run. |
+| `free_bytes` | integer or null | optional | Free disk bytes at start, null if unavailable. |
+| `low_space` | boolean | optional | Free space below the warning threshold. |
+| `low_memory` | boolean | optional | Other processes caused memory pressure. |
+| `memory_guard` | string | optional | off when memory guard disabled. |
+| `memory_rule` | string | optional | Memory guard rule that stopped the run. |
+| `slow` | integer | optional | Items taking over one minute. |
+| `documents_at_start` | integer | optional | Open documents at run start. |
+| `documents_at_end` | integer | optional | Open documents at run end. |
+| `closed_leftovers` | integer | optional | Leftover documents closed at run end. |
+| `gc` | gc | optional | See gc in the narrative above or its referenced object table. |
+| `moved` | versionTally | optional | See moved in the narrative above or its referenced object table. |
+| `removed` | versionTally | optional | See removed in the narrative above or its referenced object table. |
+| `memory` | memory | optional | See memory in the narrative above or its referenced object table. |
+| `f3z` | bundleTally | optional | See f3z in the narrative above or its referenced object table. |
+| `tool_libraries` | libraryTally | optional | See tool_libraries in the narrative above or its referenced object table. |
+<!-- /contract -->
+
+### linkedCopy fields
+
+<!-- contract: linkedCopy -->
+| Field | Type | Presence | Meaning |
+|---|---|---|---|
+| `status` | string | optional | Experimental copy result. |
+| `reason` | string or null | optional | Why the copy was skipped or failed. |
+| `retry` | boolean | optional | Retry on a later export. |
+| `recipe` | string | optional | Experimental link removal recipe. |
+| `computed` | boolean or string | optional | True if recomputing succeeded; otherwise the reason it did not. |
+| `passes` | integer | optional | Link removal passes. |
+| `broken` | integer | optional | Links removed in memory. |
+| `seconds` | number | optional | Seconds spent removing links. |
+| `slow` | boolean | optional | Link removal exceeded the slow threshold. |
+| `close_failed` | boolean | optional | Experimental document could not be closed. |
+<!-- /contract -->
+
+### gc fields
+
+<!-- contract: gc -->
+| Field | Type | Presence | Meaning |
+|---|---|---|---|
+| `collections` | integer | optional | Collection calls. |
+| `full` | integer | optional | Full collections. |
+| `seconds` | number | optional | Collection time in seconds. |
+| `objects` | integer | optional | Unreachable objects collected. |
+<!-- /contract -->
+
+### versionTally fields
+
+<!-- contract: versionTally -->
+| Field | Type | Presence | Meaning |
+|---|---|---|---|
+| `versions` | integer | optional | Older versions handled. |
+| `files` | integer | optional | Files handled. |
+| `kept` | integer | optional | Files retained. |
+| `errors` | integer | optional | File operation errors. |
+<!-- /contract -->
+
+### memory fields
+
+<!-- contract: memory -->
+| Field | Type | Presence | Meaning |
+|---|---|---|---|
+| `total` | integer or null | optional | Physical memory bytes. |
+| `start_rss` | integer or null | optional | Fusion resident bytes at start. |
+| `start_available` | integer or null | optional | Available bytes at start. |
+| `peak_rss` | integer or null | optional | Peak Fusion resident bytes. |
+| `last_rss` | integer or null | optional | Last Fusion resident bytes. |
+| `last_available` | integer or null | optional | Last available bytes. |
+| `samples` | integer or null | optional | Samples taken. |
+| `series_every` | integer or null | optional | Sampling interval in designs. |
+| `series` | array | optional | Samples: [design count, resident bytes, available bytes]. |
+<!-- /contract -->
+
+### bundleTally fields
+
+<!-- contract: bundleTally -->
+| Field | Type | Presence | Meaning |
+|---|---|---|---|
+| `assemblies` | integer | optional | Assemblies bundle count. |
+| `built` | integer | optional | Built bundle count. |
+| `up_to_date` | integer | optional | Up to date bundle count. |
+| `not_built` | integer | optional | Not built bundle count. |
+| `without_roles` | integer | optional | Without roles bundle count. |
+| `moved` | integer | optional | Moved bundle count. |
+| `kept` | integer | optional | Kept bundle count. |
+| `removed` | integer | optional | Removed bundle count. |
+| `error` | string | optional | Unexpected build error. |
+| `cancelled` | boolean | optional | Bundle building canceled on request. |
+<!-- /contract -->
+
+### libraryTally fields
+
+<!-- contract: libraryTally -->
+| Field | Type | Presence | Meaning |
+|---|---|---|---|
+| `found` | integer | optional | Found library/tool count. |
+| `exported` | integer | optional | Exported library/tool count. |
+| `up_to_date` | integer | optional | Up to date library/tool count. |
+| `failed` | integer | optional | Failed library/tool count. |
+| `tools_exported` | integer | optional | Tools exported library/tool count. |
+| `tools_up_to_date` | integer | optional | Tools up to date library/tool count. |
+| `moved` | integer | optional | Moved library/tool count. |
+| `kept` | integer | optional | Kept library/tool count. |
+| `removed` | integer | optional | Removed library/tool count. |
+| `listed` | boolean | optional | Library discovery completed. |
+| `warning` | string or null | optional | CAM API warning. |
+| `skipped_locations` | array | optional | Sample locations excluded. |
+| `unreadable` | array | optional | Locations that could not be read. |
+<!-- /contract -->
+
+### discoveryError fields
+
+<!-- contract: discoveryError -->
+| Field | Type | Presence | Meaning |
+|---|---|---|---|
+| `path` | string | required | Cloud folder description (not a disk path). |
+| `error` | string | required | Discovery failure text. |
+<!-- /contract -->
+
+### libraryError fields
+
+<!-- contract: libraryError -->
+| Field | Type | Presence | Meaning |
+|---|---|---|---|
+| `location` | string | optional | Library location label. |
+| `error` | string | optional | Failure type/text with library URLs omitted. |
+<!-- /contract -->
+
+### exporter fields
+
+<!-- contract: exporter -->
+| Field | Type | Presence | Meaning |
+|---|---|---|---|
+| `name` | any JSON value | required | See name in the narrative above or its referenced object table. |
+| `version` | string or null | required | See version in the narrative above or its referenced object table. |
+<!-- /contract -->
+
+### bundleMember fields
+
+<!-- contract: bundleMember -->
+| Field | Type | Presence | Meaning |
+|---|---|---|---|
+| `name` | string | required | See name in the narrative above or its referenced object table. |
+| `id` | string | required | See id in the narrative above or its referenced object table. |
+| `version` | integer or null | optional | See version in the narrative above or its referenced object table. |
+| `sha256` | sha256 | required | See sha256 in the narrative above or its referenced object table. |
+| `pinned` | boolean | optional | See pinned in the narrative above or its referenced object table. |
+| `links` | array of strings | optional | Names of directly linked members inside this bundle; empty for a leaf, absent in older bundles. |
+<!-- /contract -->
+
+### counts fields
+
+<!-- contract: counts -->
+| Field | Type | Presence | Meaning |
+|---|---|---|---|
+| `exported` | integer | optional | See exported in the narrative above or its referenced object table. |
+| `up_to_date` | integer | optional | See up_to_date in the narrative above or its referenced object table. |
+| `files` | integer | optional | See files in the narrative above or its referenced object table. |
+| `files_up_to_date` | integer | optional | See files_up_to_date in the narrative above or its referenced object table. |
+| `skipped` | integer | optional | See skipped in the narrative above or its referenced object table. |
+| `unsupported` | integer | optional | See unsupported in the narrative above or its referenced object table. |
+| `failed` | integer | optional | See failed in the narrative above or its referenced object table. |
+| `linked_copies` | integer | optional | Experimental copies saved. |
+<!-- /contract -->

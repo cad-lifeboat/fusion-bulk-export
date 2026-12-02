@@ -8,14 +8,7 @@
   "properties": {
     "schema": {"type": "integer", "const": 2},
     "schema_id": {"const": "cad-export-manifest/1"},
-    "exporter": {
-      "type": "object",
-      "required": ["name", "version"],
-      "properties": {
-        "name": {"const": "fusion-bulk-export"},
-        "version": {"type": "string"}
-      }
-    },
+    "exporter": {"$ref": "#/$defs/exporter"},
     "older_layout": {"type": "boolean"},
     "entries": {"type": "array", "items": {"$ref": "#/$defs/entry"}},
     "tool_libraries": {"type": "array", "items": {"$ref": "#/$defs/toolLibrary"}},
@@ -25,14 +18,7 @@
     "relativePath": {
       "type": "string",
       "minLength": 1,
-      "not": {
-        "anyOf": [
-          {"pattern": "^/"},
-          {"pattern": "^[A-Za-z]:"},
-          {"pattern": "\\\\"},
-          {"pattern": "(^|/)\\.\\.(/|$)"}
-        ]
-      }
+      "not": {"anyOf": [{"pattern": "^/"}, {"pattern": "^[A-Za-z]:"}, {"pattern": "\\\\"}, {"pattern": "(^|/)\\.\\.(/|$)"}]}
     },
     "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
     "time": {"type": "string", "description": "ISO 8601 with a UTC offset"},
@@ -44,7 +30,10 @@
         "role": {"type": "string", "description": "archive, step, thumbnail, file, f3z_bundle, archive_with_linked_parts; new values may be added"},
         "bytes": {"type": "integer", "minimum": 0},
         "sha256": {"$ref": "#/$defs/sha256"},
-        "mtime_ns": {"type": "integer"}
+        "mtime_ns": {"type": "integer"},
+        "ctime_ns": {"type": "integer", "description": "Change time when recorded (resume rehashes when it differs)."},
+        "inode": {"type": "integer", "description": "File id on its volume when recorded (st_ino)."},
+        "device": {"type": "integer", "description": "Volume id when recorded (st_dev)."}
       }
     },
     "reference": {
@@ -66,21 +55,7 @@
         "built": {"$ref": "#/$defs/time"},
         "format": {"type": "integer"},
         "roles": {"type": "boolean"},
-        "members": {
-          "type": "array",
-          "minItems": 1,
-          "items": {
-            "type": "object",
-            "required": ["name", "id", "sha256"],
-            "properties": {
-              "name": {"type": "string"},
-              "id": {"type": "string"},
-              "version": {"type": ["integer", "null"]},
-              "sha256": {"$ref": "#/$defs/sha256"},
-              "pinned": {"type": "boolean"}
-            }
-          }
-        }
+        "members": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/bundleMember"}}
       }
     },
     "olderFile": {
@@ -92,7 +67,12 @@
         "kept_as": {"$ref": "#/$defs/relativePath"},
         "role": {"type": "string"},
         "bytes": {"type": ["integer", "null"]},
-        "sha256": {"type": ["string", "null"]}
+        "sha256": {"type": ["string", "null"]},
+        "built": {"oneOf": [{"$ref": "#/$defs/time"}, {"type": "null"}], "description": "Original bundle build time."},
+        "exported": {"oneOf": [{"$ref": "#/$defs/time"}, {"type": "null"}], "description": "Original library export time."},
+        "date": {"oneOf": [{"$ref": "#/$defs/time"}, {"type": "null"}], "description": "Time the previous copy was replaced."},
+        "removed": {"oneOf": [{"$ref": "#/$defs/time"}, {"type": "null"}], "description": "Time the previous copy was deleted."},
+        "left": {"type": "string", "description": "Why the previous library copy stayed in place."}
       }
     },
     "entry": {
@@ -135,7 +115,28 @@
         "up_axis": {"enum": ["y", "z", null], "description": "Y-up or Z-up, from the design's Top and Front named views; null or absent: unknown"},
         "up_axis_error": {"type": "string", "description": "why up_axis is null"},
         "move_error": {"type": "string"},
-        "remove_error": {"type": "string"}
+        "remove_error": {"type": "string"},
+        "attempts": {"type": "integer", "description": "Number of export attempts in this run."},
+        "solid_bodies": {"type": "integer", "description": "Count of solid bodies."},
+        "visible_solid_bodies": {"type": "integer", "description": "Count of visible solid bodies."},
+        "visible_solid_bodies_distinct": {"type": "integer", "description": "Count of visible solid bodies distinct."},
+        "surface_bodies": {"type": "integer", "description": "Count of surface bodies."},
+        "mesh_bodies": {"type": "integer", "description": "Count of mesh bodies."},
+        "step_solids": {"type": "integer", "description": "Count of step solids."},
+        "documents_left_open": {"type": "integer", "description": "Documents left open after this item."},
+        "extension": {"type": "string", "description": "Other file extension."},
+        "step_error": {"type": "string", "description": "Why STEP could not be written."},
+        "count_error": {"type": "string", "description": "Why body counts could not be read."},
+        "step_hidden_error": {"type": "string", "description": "Why including hidden bodies could not be set."},
+        "account_changed": {"type": "boolean", "description": "Cloud state changed after experimental link removal; stop immediately."},
+        "shortened": {"type": "boolean", "description": "The shortened fallback disk layout was used."},
+        "links_broken": {"type": "boolean", "description": "Experimental copy removed links in memory."},
+        "base": {"type": ["string", "null"], "description": "Disk naming base; null in the shortened layout."},
+        "location": {"type": ["string", "null"], "description": "Disk naming location; null in the shortened layout."},
+        "identities": {"type": ["array", "null"], "description": "Disk folder identities used to avoid naming collisions.", "items": {"type": "string"}},
+        "step_includes_hidden": {"type": ["boolean", "null"], "description": "Both STEP hidden-body options set; false if unavailable, null if setting failed."},
+        "linked_occurrences": {"type": ["integer", "null"], "description": "Inserted linked occurrences, or null if unreadable."},
+        "linked_copy": {"$ref": "#/$defs/linkedCopy"}
       }
     },
     "toolLibrary": {
@@ -154,7 +155,10 @@
         "exported": {"$ref": "#/$defs/time"},
         "status": {"type": "string"},
         "error": {"type": ["string", "null"]},
-        "older": {"type": "array", "items": {"$ref": "#/$defs/olderFile"}}
+        "older": {"type": "array", "items": {"$ref": "#/$defs/olderFile"}},
+        "url_scheme": {"type": "string", "description": "Library URL scheme only; never its URL."},
+        "seen": {"type": "string", "description": "Last discovery time (ISO 8601)."},
+        "mtime_ns": {"type": "integer", "description": "Recorded file modification time in nanoseconds."}
       }
     },
     "run": {
@@ -168,18 +172,7 @@
         "stopped_code": {"type": ["string", "null"]},
         "stopped_reason": {"type": ["string", "null"]},
         "error": {"type": "string"},
-        "counts": {
-          "type": "object",
-          "properties": {
-            "exported": {"type": "integer"},
-            "up_to_date": {"type": "integer"},
-            "files": {"type": "integer"},
-            "files_up_to_date": {"type": "integer"},
-            "skipped": {"type": "integer"},
-            "unsupported": {"type": "integer"},
-            "failed": {"type": "integer"}
-          }
-        },
+        "counts": {"$ref": "#/$defs/counts"},
         "found": {"type": "integer"},
         "selection": {"type": "string"},
         "step": {"type": "boolean"},
@@ -188,7 +181,155 @@
         "f3z_bundles": {"type": "boolean"},
         "older_versions": {"enum": ["move", "keep", "delete"]},
         "limit_reached": {"type": "boolean"},
-        "discovery_errors": {"type": "array"}
+        "discovery_errors": {"type": "array", "items": {"$ref": "#/$defs/discoveryError"}},
+        "upgraded_schema": {"type": "integer", "description": "Previous layout schema upgraded by this run."},
+        "designs": {"type": "boolean", "description": "False for tool-library-only runs."},
+        "experiment_linked_copies": {"type": ["string", "boolean"], "description": "Experimental linked copy option."},
+        "journal_replayed": {"type": "integer", "description": "Journal entries recovered before this run."},
+        "free_bytes": {"type": ["integer", "null"], "description": "Free disk bytes at start, null if unavailable."},
+        "low_space": {"type": "boolean", "description": "Free space below the warning threshold."},
+        "low_memory": {"type": "boolean", "description": "Other processes caused memory pressure."},
+        "memory_guard": {"type": "string", "description": "off when memory guard disabled."},
+        "memory_rule": {"type": "string", "description": "Memory guard rule that stopped the run."},
+        "slow": {"type": "integer", "description": "Items taking over one minute."},
+        "documents_at_start": {"type": "integer", "description": "Open documents at run start."},
+        "documents_at_end": {"type": "integer", "description": "Open documents at run end."},
+        "closed_leftovers": {"type": "integer", "description": "Leftover documents closed at run end."},
+        "gc": {"$ref": "#/$defs/gc"},
+        "moved": {"$ref": "#/$defs/versionTally"},
+        "removed": {"$ref": "#/$defs/versionTally"},
+        "memory": {"$ref": "#/$defs/memory"},
+        "f3z": {"$ref": "#/$defs/bundleTally"},
+        "tool_libraries": {"$ref": "#/$defs/libraryTally"}
+      }
+    },
+    "linkedCopy": {
+      "type": "object",
+      "properties": {
+        "status": {"type": "string", "description": "Experimental copy result."},
+        "reason": {"type": ["string", "null"], "description": "Why the copy was skipped or failed."},
+        "retry": {"type": "boolean", "description": "Retry on a later export."},
+        "recipe": {"type": "string", "description": "Experimental link removal recipe."},
+        "computed": {"type": ["boolean", "string"], "description": "True if recomputing succeeded; otherwise the reason it did not."},
+        "passes": {"type": "integer", "description": "Link removal passes."},
+        "broken": {"type": "integer", "description": "Links removed in memory."},
+        "seconds": {"type": "number", "description": "Seconds spent removing links."},
+        "slow": {"type": "boolean", "description": "Link removal exceeded the slow threshold."},
+        "close_failed": {"type": "boolean", "description": "Experimental document could not be closed."}
+      }
+    },
+    "gc": {
+      "type": "object",
+      "properties": {
+        "collections": {"type": "integer", "description": "Collection calls."},
+        "full": {"type": "integer", "description": "Full collections."},
+        "seconds": {"type": "number", "description": "Collection time in seconds."},
+        "objects": {"type": "integer", "description": "Unreachable objects collected."}
+      }
+    },
+    "versionTally": {
+      "type": "object",
+      "properties": {
+        "versions": {"type": "integer", "description": "Older versions handled."},
+        "files": {"type": "integer", "description": "Files handled."},
+        "kept": {"type": "integer", "description": "Files retained."},
+        "errors": {"type": "integer", "description": "File operation errors."}
+      }
+    },
+    "memory": {
+      "type": "object",
+      "properties": {
+        "total": {"type": ["integer", "null"], "description": "Physical memory bytes."},
+        "start_rss": {"type": ["integer", "null"], "description": "Fusion resident bytes at start."},
+        "start_available": {"type": ["integer", "null"], "description": "Available bytes at start."},
+        "peak_rss": {"type": ["integer", "null"], "description": "Peak Fusion resident bytes."},
+        "last_rss": {"type": ["integer", "null"], "description": "Last Fusion resident bytes."},
+        "last_available": {"type": ["integer", "null"], "description": "Last available bytes."},
+        "samples": {"type": ["integer", "null"], "description": "Samples taken."},
+        "series_every": {"type": ["integer", "null"], "description": "Sampling interval in designs."},
+        "series": {
+          "type": "array",
+          "items": {"type": "array", "items": {"type": ["integer", "null"]}, "minItems": 3},
+          "description": "Samples: [design count, resident bytes, available bytes]."
+        }
+      }
+    },
+    "bundleTally": {
+      "type": "object",
+      "properties": {
+        "assemblies": {"type": "integer", "description": "Assemblies bundle count."},
+        "built": {"type": "integer", "description": "Built bundle count."},
+        "up_to_date": {"type": "integer", "description": "Up to date bundle count."},
+        "not_built": {"type": "integer", "description": "Not built bundle count."},
+        "without_roles": {"type": "integer", "description": "Without roles bundle count."},
+        "moved": {"type": "integer", "description": "Moved bundle count."},
+        "kept": {"type": "integer", "description": "Kept bundle count."},
+        "removed": {"type": "integer", "description": "Removed bundle count."},
+        "error": {"type": "string", "description": "Unexpected build error."},
+        "cancelled": {"type": "boolean", "description": "Bundle building canceled on request."}
+      }
+    },
+    "libraryTally": {
+      "type": "object",
+      "properties": {
+        "found": {"type": "integer", "description": "Found library/tool count."},
+        "exported": {"type": "integer", "description": "Exported library/tool count."},
+        "up_to_date": {"type": "integer", "description": "Up to date library/tool count."},
+        "failed": {"type": "integer", "description": "Failed library/tool count."},
+        "tools_exported": {"type": "integer", "description": "Tools exported library/tool count."},
+        "tools_up_to_date": {"type": "integer", "description": "Tools up to date library/tool count."},
+        "moved": {"type": "integer", "description": "Moved library/tool count."},
+        "kept": {"type": "integer", "description": "Kept library/tool count."},
+        "removed": {"type": "integer", "description": "Removed library/tool count."},
+        "listed": {"type": "boolean", "description": "Library discovery completed."},
+        "warning": {"type": ["string", "null"], "description": "CAM API warning."},
+        "skipped_locations": {"type": "array", "description": "Sample locations excluded.", "items": {"type": "string"}},
+        "unreadable": {"type": "array", "description": "Locations that could not be read.", "items": {"$ref": "#/$defs/libraryError"}}
+      }
+    },
+    "discoveryError": {
+      "type": "object",
+      "required": ["path", "error"],
+      "properties": {
+        "path": {"type": "string", "description": "Cloud folder description (not a disk path)."},
+        "error": {"type": "string", "description": "Discovery failure text."}
+      }
+    },
+    "libraryError": {
+      "type": "object",
+      "properties": {
+        "location": {"type": "string", "description": "Library location label."},
+        "error": {"type": "string", "description": "Failure type/text with library URLs omitted."}
+      }
+    },
+    "exporter": {
+      "type": "object",
+      "required": ["name", "version"],
+      "properties": {"name": {"const": "fusion-bulk-export"}, "version": {"type": ["string", "null"]}}
+    },
+    "bundleMember": {
+      "type": "object",
+      "required": ["name", "id", "sha256"],
+      "properties": {
+        "name": {"type": "string"},
+        "id": {"type": "string"},
+        "version": {"type": ["integer", "null"]},
+        "sha256": {"$ref": "#/$defs/sha256"},
+        "pinned": {"type": "boolean"},
+        "links": {"type": "array", "items": {"type": "string"}, "description": "Names of directly linked members inside this bundle; absent in older bundles, empty for a leaf member."}
+      }
+    },
+    "counts": {
+      "type": "object",
+      "properties": {
+        "exported": {"type": "integer"},
+        "up_to_date": {"type": "integer"},
+        "files": {"type": "integer"},
+        "files_up_to_date": {"type": "integer"},
+        "skipped": {"type": "integer"},
+        "unsupported": {"type": "integer"},
+        "failed": {"type": "integer"},
+        "linked_copies": {"type": "integer", "description": "Experimental copies saved."}
       }
     }
   }
