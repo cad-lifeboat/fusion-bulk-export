@@ -49,8 +49,10 @@ def output_root_problem(path, platform=None):
     """Why this output folder cannot be used (one plain sentence and what to do), or None. Only
     Windows limits it: OUTPUT_ROOT_LIMIT characters."""
     platform = sys.platform if platform is None else platform
-    length = len(str(path or ''))
-    if platform != 'win32' or length <= OUTPUT_ROOT_LIMIT:
+    if platform != 'win32':
+        return None
+    length = windows_length(path or '')
+    if length <= OUTPUT_ROOT_LIMIT:
         return None
     return ('The output folder\'s path is %d characters long; on Windows it can be at most %d. '
             'Choose a shorter folder, such as C:\\FusionExport.' % (length, OUTPUT_ROOT_LIMIT))
@@ -62,6 +64,8 @@ def clean(value, limit=NAME_LIMIT):
     value = ILLEGAL.sub('_', value).strip().rstrip(' .')
     if value.split('.')[0].rstrip(' ').upper() in RESERVED:
         value = '_' + value
+    if value.startswith('.'):
+        value = '_' + value.lstrip('.')
     value = shorten(value, limit)
     return value or '_'
 
@@ -127,6 +131,7 @@ class Names:
     without regard to case, as Windows and macOS do."""
     def __init__(self):
         self.taken = {}  # directory -> {folded full name: identity}
+        self.bases = {}  # (directory, identity) -> last recorded or allocated base
         for name in ROOT_FILES:
             self.taken.setdefault('', {})[fold(name)] = 'reserved'
 
@@ -143,14 +148,18 @@ class Names:
         # suffix is left out of it: counting it would change the tagged names of designs exported
         # before it existed (names stay within the per-name limits with it all the same).
         longest = max([len(suffix) for suffix in suffixes if not suffix.endswith(LINKED_SUFFIX)] or [0])
-        for length in (0, 4, 8, 64):
-            candidate = base if not length else (
-                shorten(base, max(NAME_LIMIT - longest - length - 1, 1)) + '~' + tag(identity, length))
+        candidates = [base if not length else (
+            shorten(base, max(NAME_LIMIT - longest - length - 1, 1)) + '~' + tag(identity, length))
+            for length in (0, 4, 8, 64)]
+        preferred = self.bases.get((directory, identity))
+        candidates.sort(key=lambda candidate: candidate != preferred)
+        for candidate in candidates:
             full = [candidate + suffix for suffix in suffixes]
             if all(taken.get(fold(name)) in (None, identity) for name in full) and \
                     (free is None or all(free(name) for name in full)):
                 for name in full:
                     taken[fold(name)] = identity
+                self.bases[directory, identity] = candidate
                 return candidate
         raise ValueError('No free name for ' + json.dumps(base, ensure_ascii=False))
 
@@ -172,7 +181,9 @@ class Names:
             return
         for index, (name, identity) in enumerate(zip(parts, identities)):
             self.taken.setdefault('/'.join(parts[:index]), {}).setdefault(fold(name), identity)
+            self.bases['/'.join(parts[:index]), identity] = name
         taken = self.taken.setdefault('/'.join(parts), {})
+        self.bases['/'.join(parts), 'file:' + str(entry['id'])] = entry['base']
         for name in entry_names(entry):
             taken.setdefault(fold(name), 'file:' + str(entry['id']))
 
