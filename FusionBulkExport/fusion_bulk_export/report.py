@@ -331,7 +331,7 @@ def table_html(rows, heading, column):
                    % (esc(row['status'] or ''), esc(label + (', with a warning' if row['warnings'] else '')),
                       esc(row['project']), esc(row['hub']), esc(row['folder']), name, files, why))
     if not rows:
-        out.append('<tr><td colspan="6" class="muted">Nothing exported yet.</td></tr>')
+        out.append('<tr><td colspan="6" class="muted">No items to list.</td></tr>')
     out.append('</tbody></table>')
     return out
 
@@ -515,7 +515,7 @@ def tool_libraries_html(manifest, run_info=None):
 
 
 SLOW_NOTE = ('Fusion took over a minute on each of these (a design locked in another team, or a large '
-             'assembly, can block it). Nothing is wrong with the export; this says where the time went.')
+             'assembly, can block it). Taking this long does not by itself mean the export failed.')
 
 
 def slow_html(rows):
@@ -800,7 +800,7 @@ def summary(counts, run_info, manifest, output, page=None):
         notes.append('%s could not be read.' % plural(unreadable, 'folder'))
     return dict(headline=headline, rows=rows, failures=failed[:FAILURES_SHOWN],
                 more=max(len(failed) - FAILURES_SHOWN, 0),
-                retry=('Run again to retry the %d failed.' % counts['failed']) if counts.get('failed') else '',
+                retry=('Run again to retry %s.' % plural(counts['failed'], 'failed item')) if counts.get('failed') else '',
                 notes=notes, output=str(output), report=str(page) if page else '')
 
 

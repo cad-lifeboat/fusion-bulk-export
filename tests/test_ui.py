@@ -641,7 +641,7 @@ class UItests(UIBase):
         self.assertEqual(data['rows'], [['Exported now', 0], ['Failed', 1]])
         self.assertEqual(data['failures'], [{'name': 'Part', 'reason': 'Synthetic export failure'}])
         self.assertEqual(data['more'], 0)
-        self.assertEqual(data['retry'], 'Run again to retry the 1 failed.')
+        self.assertEqual(data['retry'], 'Run again to retry 1 failed item.')
         self.assertIn('- Part: Synthetic export failure', text)
         page = (Path(self.temp.name) / 'index.html').read_text(encoding='utf-8')
         self.assertIn('Synthetic export failure', page)
@@ -680,7 +680,7 @@ class UItests(UIBase):
         self.assertEqual(len(self.troubles), 1)
         _, data, text = self.results()
         self.assertEqual(data['rows'][0], ['Exported now', 2])
-        self.assertEqual(data['retry'], 'Run again to retry the 5 failed.')
+        self.assertEqual(data['retry'], 'Run again to retry 5 failed items.')
         self.assertIn('and 2 more in the report.', text)
 
     def test_dialogs_work_without_optional_enum_members(self):
@@ -1366,7 +1366,7 @@ class ResultsPageTests(unittest.TestCase):
         self.results, self.report = results, report
         self.data = dict(headline='Stopped: The disk is full.', rows=[['Exported now', 0], ['Already up to date', 0],
                          ['Failed', 5]], failures=[dict(name='D%d <i>' % n, reason='r & s') for n in range(3)],
-                         more=2, retry='Run again to retry the 5 failed.', notes=['Low disk space: 200 MB free.'],
+                         more=2, retry='Run again to retry 5 failed items.', notes=['Low disk space: 200 MB free.'],
                          output='/Users/you/<Export>', report='')
 
     def text(self, html):
@@ -1380,7 +1380,7 @@ class ResultsPageTests(unittest.TestCase):
         html = self.results.page_html(self.data)
         text = self.text(html)
         for part in ('Stopped: The disk is full.', 'Exported now 0', 'Failed 5', 'D0 <i>: r & s',
-                     'and 2 more in the report', 'Run again to retry the 5 failed.', 'Low disk space: 200 MB free.',
+                     'and 2 more in the report', 'Run again to retry 5 failed items.', 'Low disk space: 200 MB free.',
                      'Saved in /Users/you/<Export>', 'Open folder'):
             self.assertIn(part, text)
         self.assertNotIn('Already up to date', text)  # a zero row other than the first

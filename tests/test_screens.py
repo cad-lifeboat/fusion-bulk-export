@@ -49,7 +49,7 @@ class ScreensTests(unittest.TestCase):
             self.assertIn('Fusion Bulk Export', svg)
             self.assertNotIn('drawings as PDF', svg)
         data = screens.summary_data()
-        self.assertEqual(data['retry'], 'Run again to retry the 1 failed.')
+        self.assertEqual(data['retry'], 'Run again to retry 1 failed item.')
         self.assertIn(data['headline'], screens.progress_svg())
         for label in screens.PAGE_BUTTONS + (screens.CLOSE,):
             self.assertIn('>%s</text>' % label, screens.progress_svg())
