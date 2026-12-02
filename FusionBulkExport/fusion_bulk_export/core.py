@@ -317,13 +317,26 @@ class FolderPath(list):
         return FolderPath(list(self) + [folder.name], self.ids + [None if identity is None else str(identity)])
 
 
-def walk(data, on_error=None, selection=None, visiting=None):
+def walk(data, on_error=None, selection=None, visiting=None, prepare=None, name_limit=NAME_LIMIT):
     """Yield (hub, project, path, file) for files in every hub, project and folder (including
     project roots). path is a FolderPath: a list of folder names that also carries their ids.
 
     With on_error, a project or folder that cannot be read is reported as
     on_error(where, error) and skipped instead of stopping the walk.
     """
+    def ordered(items):
+        # Reserve colliding cleaned names consistently, leaving unrelated names in place.
+        items = list(items)
+        groups = {}
+        for index, item in enumerate(items):
+            groups.setdefault(clean(item.name, name_limit).casefold(), []).append(index)
+        for indices in groups.values():
+            values = sorted((items[index] for index in indices),
+                            key=lambda item: (str(item.name), str(getattr(item, 'id', ''))))
+            for index, item in zip(indices, values):
+                items[index] = item
+        return items
+
     def guarded(where, produce):
         if on_error is None:
             return list(produce())
@@ -338,13 +351,29 @@ def walk(data, on_error=None, selection=None, visiting=None):
         if visiting:
             visiting(hub, project, path, folder)
         if selection is None or selection.keeps(hub, project, path):
-            for file in guarded(where, lambda: collection(folder.dataFiles)):
+            files = guarded(where, lambda: collection(folder.dataFiles))
+            if prepare:
+                for file in ordered(files):
+                    prepare(hub, project, path, file)
+            for file in files:
                 yield path, file
-        for child in guarded(where, lambda: collection(folder.dataFolders)):
+        children = guarded(where, lambda: collection(folder.dataFolders))
+        if prepare:
+            for child in ordered(children):
+                prepare(hub, project, path.child(child), None)
+        for child in children:
             if selection is None or selection.may_contain(project, path.child(child)):
                 yield from folders(hub, project, child, path.child(child))
-    for hub in collection(data.dataHubs):
-        for project in guarded([hub.name], lambda: collection(hub.dataProjects)):
+    hubs = list(collection(data.dataHubs))
+    if prepare:
+        for hub in ordered(hubs):
+            prepare(hub, None, None, None)
+    for hub in hubs:
+        projects = guarded([hub.name], lambda: collection(hub.dataProjects))
+        if prepare:
+            for project in ordered(projects):
+                prepare(hub, project, FolderPath(), None)
+        for project in projects:
             root = guarded([hub.name, project.name], lambda: [project.rootFolder])
             for folder in root:
                 for path, file in folders(hub, project, folder, FolderPath()):
@@ -1107,6 +1136,22 @@ class Exporter:
             return True
         return not os.path.lexists(long_path(self.root / relative))
 
+    def prepare_names(self, hub, project, folders, file):
+        """Reserve paths deterministically without changing export or cancellation order."""
+        if project is None:
+            self.names.claim('', clean(hub.name, self.name_limit), 'hub:' + str(hub.id))
+            return
+        segments = self.segments(hub, project, folders)
+        if file is None:
+            self.names.directory(segments)
+        elif self.item_kind(file) == 'design':
+            self.claim_names(segments, clean(file.name, self.name_limit),
+                             design_suffixes(file.versionNumber), file, ())
+        elif self.item_kind(file) == 'file':
+            name, extension = file_name_parts(file)
+            suffix = '.' + extension if extension else ''
+            self.claim_names(segments, clean(name, self.name_limit - len(suffix)), [suffix], file, ())
+
     def claim_names(self, segments, base, suffixes, file, owned):
         """(relative directory parts, base) for an item: its folder, and a base name whose
         files (base + each suffix) are free for it in the folder's single namespace of full
@@ -1357,7 +1402,7 @@ class Exporter:
             finishing = None  # the folder in which the limit was reached: only its other files go on
             with keep_awake():
                 for hub, project, folders, file in walk(data, unreadable, None if selection.everything else selection,
-                                                        visiting):
+                                                        visiting, self.prepare_names, self.name_limit):
                     if cancelled():
                         self.run_info.update(cancelled=True, canceled=True)
                         break
