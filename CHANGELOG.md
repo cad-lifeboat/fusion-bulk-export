@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `scripts/autorun.py` and `scripts/install.py`: an add-in update cut short (Ctrl-C, crash, files Fusion holds open on Windows) keeps or restores the working add-in and is repaired on the next run; a second terminal running `export` at the same time is told to wait instead of racing the first.
 - `scripts/autorun.py export` exits 1 when the export stopped by itself (not only for a memory stop, which stays 75), and no longer crashes on a result file read while it is being written. A protocol job whose request file was removed is now finished (`canceled`, or `failed` if Fusion went away mid-job) instead of staying queued or running.
 - `docs/job-protocol.md`: a requester may install the latest compatible release (same `protocol`, Fusion meeting any `min_fusion`, with a fallback to an older or built-in one), not only a pinned one. Compatibility is said only through `protocol`: a release that would break an existing requester raises it.
 
