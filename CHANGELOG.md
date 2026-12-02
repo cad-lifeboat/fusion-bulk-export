@@ -5,6 +5,7 @@
 - Report wording: retry hints name failed items with singular and plural counts, empty sections describe their own list, and slow-item notes no longer promise a successful export.
 - `scripts/autorun.py`: an OUT that is an existing file is refused in one line by every command (`stop` crashed with a traceback), and each command's `--help` explains OUT (relative to the current folder, `~` expanded) and its exit codes.
 
+- Keeping the computer awake now covers the whole export (tool libraries, clean-up and .f3z bundles too), is released however the export ends, is shared by overlapping exports on Windows, and a platform that refuses it leaves only a note in export.log.
 - Job protocol 1 rejects job file ids ending in a newline, preserves queue order for epoch timestamps, and refreshes the heartbeat at the 10-second boundary; the protocol docs clarify status creation without hard links and request metadata handling.
 
 - AGENTS.md: the Windows limit on OUT is stated one way (200 UTF-16 units) instead of two that contradicted each other, `check` says what it skips and when it exits 1, an `account_changed` stop says not to rerun, and the quoted `status` link messages match the real output; a test now checks each quoted message against the code.
