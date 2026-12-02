@@ -469,7 +469,7 @@ class GuardRunTests(Base):
         released = []
 
         @contextlib.contextmanager
-        def awake():
+        def awake(**_):
             try:
                 yield
             finally:
