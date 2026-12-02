@@ -3,6 +3,10 @@ writes to the user's Fusion account."""
 import importlib.util
 from pathlib import Path
 import re
+import shutil
+import subprocess
+import sys
+import os
 import tempfile
 import unittest
 import zipfile
@@ -63,6 +67,91 @@ class PackageTests(unittest.TestCase):
     def tearDownClass(cls):
         cls.archive.close()
         cls.archive.temp.cleanup()
+
+    def test_dirty_source_does_not_ship_local_files(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / 'repo'
+            shutil.copytree(ROOT / 'FusionBulkExport', root / 'FusionBulkExport')
+            shutil.copytree(ROOT / 'packaging', root / 'packaging')
+            shutil.copy(ROOT / 'LICENSE', root / 'LICENSE')
+            dirty = ('tests/test_local.py', 'scratch/private.py', 'local-settings.json',
+                     'session.log', '.DS_Store', 'install-stamp.json')
+            for name in dirty:
+                path = root / 'FusionBulkExport' / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text('private', encoding='utf-8')
+            with zipfile.ZipFile(package.build(root / 'dist', root)) as archive:
+                for name in dirty:
+                    if name != 'install-stamp.json':
+                        self.assertNotIn(self.top + 'FusionBulkExport/' + name, archive.namelist())
+                stamp = archive.read(self.top + 'FusionBulkExport/install-stamp.json')
+                self.assertNotIn(b'private', stamp)
+
+    def test_extracted_zip_imports_all_modules(self):
+        with tempfile.TemporaryDirectory() as temp:
+            self.archive.extractall(temp)
+            source = Path(temp) / self.top / 'FusionBulkExport'
+            code = """
+import sys, importlib, pathlib
+source = pathlib.Path(sys.argv[1]).resolve()
+sys.path.insert(0, sys.argv[2])
+from tests import fake_adsk
+fake_adsk.install()
+import adsk.core
+# Match the entry-point tests: these two event bases are not in fake_adsk.install().
+adsk.core.CommandEventHandler = adsk.core.CommandCreatedEventHandler = object
+# tests.__init__ adds the checkout; remove it so missing zip modules cannot fall back to it.
+sys.path[:] = [p for p in sys.path if p not in
+               (sys.argv[2], str(pathlib.Path(sys.argv[2]) / 'FusionBulkExport'))]
+sys.path.insert(0, str(source))
+entry = importlib.import_module('FusionBulkExport')
+assert pathlib.Path(entry.__file__).resolve() == source / 'FusionBulkExport.py'
+for path in (source / 'fusion_bulk_export').glob('*.py'):
+    module = importlib.import_module('fusion_bulk_export.' + path.stem)
+    assert pathlib.Path(module.__file__).resolve() == path.resolve()
+# Also check transitively imported package modules came from the extracted copy.
+for name, module in list(sys.modules.items()):
+    if name == 'fusion_bulk_export' or name.startswith('fusion_bulk_export.'):
+        assert source in pathlib.Path(module.__file__).resolve().parents
+"""
+            result = subprocess.run([sys.executable, '-B', '-I', '-c', code, str(source),
+                                     str(ROOT)],
+                                    cwd=temp, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+    @unittest.skipIf(sys.platform == 'win32', 'needs bash')
+    def test_mac_installer_preserves_unrelated_staging_folder(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            self.archive.extractall(base / 'download café space')
+            script = base / 'download café space' / self.top / 'Install (macOS).command'
+            home = base / 'home'
+            addins = home / 'Library/Application Support/Autodesk/Autodesk Fusion 360/API/AddIns'
+            sentinel = addins / '.FusionBulkExport-installing' / 'keep.txt'
+            sentinel.parent.mkdir(parents=True)
+            sentinel.write_text('keep', encoding='utf-8')
+            download = script.parent
+            paths = list(download.rglob('*')) + [download]
+            for path in paths:
+                path.chmod(0o555 if path.is_dir() else 0o444)
+            try:
+                result = subprocess.run(['bash', str(script)], input='', capture_output=True,
+                                        text=True, env=dict(os.environ, HOME=str(home)))
+            finally:
+                for path in paths:
+                    path.chmod(0o755 if path.is_dir() else 0o644)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue(sentinel.exists())
+
+    def test_zip_is_byte_identical_in_separate_output_folders(self):
+        with tempfile.TemporaryDirectory() as temp:
+            first = package.build(Path(temp) / 'first').read_bytes()
+            second = package.build(Path(temp) / 'second').read_bytes()
+            self.assertEqual(first, second)
+            for info in self.archive.infolist():
+                self.assertEqual(info.date_time, package.DATE)
+            names = [relative.as_posix() for _, relative in package.files()]
+            self.assertEqual(names, sorted(names))
 
     def test_zip_name_and_top_folder(self):
         self.assertEqual(self.target.name, 'FusionBulkExport-%s.zip' % self.version)
