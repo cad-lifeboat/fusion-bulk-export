@@ -392,7 +392,7 @@ class Service:
         """The heartbeat: rewrite the agent file when HEARTBEAT_SECONDS have passed (or it is gone).
         every: how often the caller comes back (the watcher's poll interval), so the file is
         rewritten at the latest HEARTBEAT_SECONDS after the last time, not up to one interval later."""
-        if (self.beaten is None or self.clock() - self.beaten + every > HEARTBEAT_SECONDS
+        if (self.beaten is None or self.clock() - self.beaten + every >= HEARTBEAT_SECONDS
                 or not self.agent_path.is_file()):
             self.write_agent(busy)
 
@@ -427,7 +427,7 @@ class Service:
             if name.startswith('.') or not name.endswith('.json') or name.endswith('.status.json'):
                 continue
             stem = name[:-len('.json')]
-            if JOB_ID.match(stem) and not stem.endswith(('.status', '.cancel')):
+            if JOB_ID.fullmatch(stem) and not stem.endswith(('.status', '.cancel')):
                 found.append(stem)
         return sorted(found)
 
@@ -557,7 +557,9 @@ class Service:
             if read is not None:
                 modified = read[1]
                 try:
-                    requested = parse_time(json.loads(read[0].decode('utf-8')).get('requested')) or modified
+                    requested = parse_time(json.loads(read[0].decode('utf-8')).get('requested'))
+                    if requested is None:
+                        requested = modified
                 except (ValueError, AttributeError):
                     requested = modified
             found.append(((requested, modified, stem), stem, status))
