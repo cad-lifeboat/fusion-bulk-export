@@ -53,7 +53,11 @@ Exit status: 0 done; 1 the job failed or was refused; 75 the export stopped itse
 Fusion was using a lot of memory (restart Fusion and run the same command again: it carries on);
 76 --restart-fusion opened Fusion again but the add-in did not start (switch on its Run on
 Startup); 77 Fusion closed or crashed before the export finished (open it and run again);
-130 interrupted (Ctrl-C).
+2 invalid command arguments; 130 interrupted (Ctrl-C).
+
+OUTPUT is required: relative paths use the current folder, and a leading ~ expands
+to your home folder. Use the absolute path to this script from any current folder
+(python3 on macOS, py on Windows). OUTPUT must not be an existing file.
 
 export --restart-fusion (opt-in) does that by itself: after a memory stop it quits Fusion
 politely (only when no saved design or unsaved document is open in it), opens it again, waits
@@ -272,7 +276,10 @@ def check_output(output):
     """The output folder as an absolute path, never resolved: a mapped network drive (X:) keeps
     its letter (resolve() gives its \\\\server\\share path on Windows). Its length is not limited:
     the add-in writes long paths itself (and says so if a folder cannot be used)."""
-    return Path(os.path.normpath(os.path.abspath(os.path.expanduser(str(output)))))
+    path = Path(os.path.normpath(os.path.abspath(os.path.expanduser(str(output)))))
+    if path.exists() and not path.is_dir():
+        raise SystemExit('OUTPUT must be a folder, not a file.')
+    return path
 
 
 def folder_map(values):
@@ -1094,16 +1101,25 @@ Fusion was using a lot of memory (restart Fusion and run the same command again:
 --restart-fusion does that by itself, except within 50 designs of a start, when a restart would
 not help); 76 --restart-fusion opened Fusion again but the add-in did not start (switch on its
 Run on Startup); 77 Fusion closed or crashed before the export finished (open it and run again);
-130 interrupted (Ctrl-C)."""
+2 invalid command arguments; 130 interrupted (Ctrl-C).
+
+OUTPUT is required: relative paths use the current folder, and a leading ~ expands
+to your home folder. Use the absolute path to this script from any current folder
+(python3 on macOS, py on Windows). OUTPUT must not be an existing file."""
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest='command', required=True)
     for command in ('inventory', 'export', 'diagnostics', 'status', 'stop', 'check', 'bundle'):
-        p = sub.add_parser(command, **(dict(epilog=EXPORT_EPILOG, formatter_class=argparse.RawDescriptionHelpFormatter)
-                                       if command == 'export' else {}))
-        p.add_argument('output')
+        exits = ('Exit status: 0 done; 1 failed; 2 invalid command arguments; '
+                 '75 memory stop; 76 add-in did not restart; 77 Fusion closed or crashed; '
+                 '130 interrupted.' if command in ('export', 'inventory', 'diagnostics') else
+                 'Exit status: 0 done; 1 failed; 2 invalid command arguments.')
+        epilog = (EXPORT_EPILOG + '\n\n' if command == 'export' else '') + exits
+        p = sub.add_parser(command, epilog=epilog,
+                           formatter_class=argparse.RawDescriptionHelpFormatter)
+        p.add_argument('output', help='output folder; relative to the current folder; leading ~ expands to home')
         if command == 'check':
             p.add_argument('--names', action='store_true', help='show design names (private) in problem lines')
         if command == 'bundle':
@@ -1155,6 +1171,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.command == 'reset':
         return reset(addins_dir(system()) / 'FusionBulkExport')
+    args.output = str(check_output(args.output))
     args.timeout = float(os.environ.get('AUTORUN_TIMEOUT_SECONDS', 86400))
     if args.command == 'status':
         for line in summary(check_output(args.output)):
