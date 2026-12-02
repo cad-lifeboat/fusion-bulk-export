@@ -137,6 +137,7 @@ class FusionAdapter:
         settle_documents()
         self.at_start = self.snapshot()
         self.late_closed = 0
+        self.shown_links = set()
         return self.at_start.count
 
     def finish_run(self):
@@ -182,7 +183,8 @@ class FusionAdapter:
         if self.at_start.holds(document):
             return False
         if is_cloud(document):
-            return not visible(document) or not modified(document)
+            return (not visible(document) or
+                    (document_id(document) in self.shown_links and not modified(document)))
         return (document_key(document) is not None and not modified(document) and never_saved(document)
                 and empty_design(document) and self.other_shown(document))
 
@@ -218,7 +220,8 @@ class FusionAdapter:
             return False
         if hidden:
             return self.at_start is not None or not before.holds(document)
-        return not before.holds(document) and not modified(document)
+        return (document_id(document) in getattr(self, 'shown_links', set())
+                and not before.holds(document) and not modified(document))
 
     def close(self, document):
         """Close a document this add-in opened, without saving. Never raises; False when Fusion
@@ -280,6 +283,7 @@ class FusionAdapter:
             raise failure(DRAWING_REASON)
         blocked = blocked or failure
         identity = str(data_file.id)
+        candidate = None
         for existing in list(collection(self.app.documents)):
             if document_id(existing) != identity:
                 continue
@@ -302,7 +306,9 @@ class FusionAdapter:
                               % what)
             if not same_version(existing, data_file):
                 raise blocked('Another version of this %s is open in Fusion; close it, then run again.' % what)
-            return existing, False
+            candidate = existing
+        if candidate is not None:
+            return candidate, False
         existing = None
         before = self.snapshot()
         document = self.app.documents.open(data_file, False)
@@ -370,6 +376,22 @@ class FusionAdapter:
         return self.staging
 
     def export_design(self, data_file, stem):
+        # Shown documents can also be opened by the person during the run. Only
+        # known linked designs are candidates for cleanup of shown windows.
+        pending, seen = [data_file], set()
+        while pending:
+            file = pending.pop()
+            identity = str(file.id)
+            if identity in seen:
+                continue
+            seen.add(identity)
+            try:
+                links = list(collection(file.childReferences))
+                self.shown_links = getattr(self, 'shown_links', set())
+                self.shown_links.update(str(link.id) for link in links)
+                pending.extend(links)
+            except Exception:
+                pass  # Unknown links do not authorize closing shown documents.
         before = self.snapshot()
         document, opened = None, False
         try:

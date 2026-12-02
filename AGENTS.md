@@ -153,6 +153,7 @@ Below, `python3` means `py` on Windows and `OUT` is the output folder.
   export finished (open it, rerun); 130 interrupted. Rerunning carries on, except that an `account_changed` stop needs investigation first.
 - **A design failed because it is open with unsaved changes, or another version is
   open**: have the person save or close it in Fusion, then rerun the export.
+  Unchanged open designs are reused without closing their windows; all open copies are checked.
 - **Timeout or Ctrl-C**: if Fusion had not started the job yet, the command withdraws it
   and says so ("The job was not started by Fusion and has been withdrawn"); run the command
   again. If the job was running, the add-in may still be working: check `status`; rerun the
