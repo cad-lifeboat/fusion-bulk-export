@@ -435,7 +435,11 @@ class FusionAdapter:
         if with_archive:
             if not manager.execute(manager.createFusionArchiveExportOptions(fusion_path(staged_archive))):
                 raise RuntimeError('Fusion archive export returned false')
-            if not os.path.isfile(long_path(staged_archive)):
+            try:
+                staged_archive = staging.ready(staged_archive)
+            except OSError as error:
+                if disk_full(error):
+                    raise
                 raise RuntimeError('Fusion reported a successful archive export but wrote no file')
         # The STEP is not wanted, or Fusion would not write it: the archive stands on its own (the
         # exporter records why; a STEP that failed is tried again on the next run). A full disk
@@ -447,8 +451,13 @@ class FusionAdapter:
                 self.include_hidden(options)
                 if not manager.execute(options):
                     problem = 'STEP export returned false'
-                elif not os.path.isfile(long_path(staged_step)):
-                    problem = 'Fusion reported a successful STEP export but wrote no file'
+                else:
+                    try:
+                        staged_step = staging.ready(staged_step)
+                    except OSError as error:
+                        if disk_full(error):
+                            raise
+                        problem = 'Fusion reported a successful STEP export but wrote no file'
             except Exception as error:
                 if disk_full(error):
                     raise
@@ -560,7 +569,11 @@ class FusionAdapter:
             if not manager.execute(manager.createFusionArchiveExportOptions(fusion_path(staged))):
                 copy['reason'] = 'Fusion did not write the copy with linked parts (its export returned false)'
                 return []
-            if not os.path.isfile(long_path(staged)):
+            try:
+                staged = staging.ready(staged)
+            except OSError as error:
+                if disk_full(error):
+                    raise
                 copy['reason'] = 'Fusion reported the copy with linked parts written but wrote no file'
                 return []
             staging.place(staged, target)
@@ -788,7 +801,7 @@ def save_thumbnail(future, path, staging):
             with open(long_path(staged), 'wb') as stream:
                 stream.write(base64.b64decode(picture.getAsBase64String()))
             saved = True
-        if saved and os.path.isfile(long_path(staged)) and os.path.getsize(long_path(staged)) > 0:
+        if saved:
             return staging.place(staged, path)
     except Exception:
         pass

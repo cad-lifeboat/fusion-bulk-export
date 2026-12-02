@@ -108,8 +108,10 @@ class StagedMoveTests(unittest.TestCase):
             place.place(staged, final)
         self.assertEqual(final.read_bytes(), b'archive')
         self.assertFalse(Path(staged).exists())
-        self.assertEqual(moves, [(Path(staged).name, 'final.f3d'), ('final.f3d.partial', 'final.f3d')])
-        self.assertFalse((self.root / 'final.f3d.partial').exists())
+        self.assertEqual(moves[0], (Path(staged).name, 'final.f3d'))
+        self.assertEqual(moves[1][1], 'final.f3d')
+        self.assertTrue(moves[1][0].endswith('.partial'))
+        self.assertEqual(list(self.root.glob('*.partial')), [])
         final.unlink()
 
     def test_a_failed_copy_leaves_no_partial_file(self):
