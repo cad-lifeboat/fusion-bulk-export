@@ -154,9 +154,16 @@ def no_solids_note(surfaces=None, meshes=None):
     return 'No solid bodies (%s only): its STEP has no solids.' % kinds
 
 
-def hidden_warning(hidden, empty):
+def hidden_warning(hidden, empty, archive=True):
     """The warning for hidden solid bodies the STEP left out (this Fusion could not include
     them); empty: the STEP has no bodies because every body is hidden."""
+    if not archive:
+        if empty:
+            prefix = ('Its one body is hidden, so its STEP is empty' if hidden == 1 else
+                      'All its %d bodies are hidden, so its STEP is empty' % hidden)
+        else:
+            prefix = 'Its STEP leaves out %s' % plural(hidden, 'hidden body')
+        return prefix + '; no .f3d was requested.'
     if empty:
         if hidden == 1:
             return 'Its one body is hidden, so its STEP is empty; the body is in the .f3d.'
@@ -204,7 +211,7 @@ def step_verdict(solids, facts):
     if hidden:
         result['hidden_left_out'] = hidden
         empty = solids == 0 and not seen
-        result['warnings'].append(hidden_warning(hidden, empty))
+        result['warnings'].append(hidden_warning(hidden, empty, archive=facts.get('archive') != 'off'))
         if empty:
             return result
     warning = solid_warning(solids, shown, distinct)

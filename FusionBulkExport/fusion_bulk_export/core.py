@@ -2027,6 +2027,8 @@ class Exporter:
                 pictures = [path for path, role in roles if role == ROLE_THUMBNAIL]
                 details = dict(getattr(self.adapter, 'details', None) or {})
                 step_error = details.pop('step_error', None)
+                if not self.design_archive:
+                    details['archive'] = ARCHIVE_OFF
                 # Quick checks now: a broken archive is retried; a STEP missing bodies is a warning
                 # (an empty one of a design with no solid bodies only a note); a STEP Fusion would
                 # not write (or wrote incomplete) leaves the .f3d standing.

@@ -566,7 +566,8 @@ def has_option(options, name):
     try:
         return hasattr(options, name)
     except Exception:
-        return False
+        # A getter can fail even though its setter works. Still try the setter.
+        return True
 
 
 def referenced_occurrences(design):
