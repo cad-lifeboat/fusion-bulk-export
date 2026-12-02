@@ -549,6 +549,32 @@ def summary(output):
         # With manifest.journal: the items finished since manifest.json was last written in full.
         whole = package_checks().read_manifest(output)
         entries = whole.get('entries', [])
+        latest = (whole.get('runs') or [{}])[-1]
+        # The result file may not exist yet after a stop or interrupted first run.
+        if not result.is_file():
+            lines.append(count_line(latest.get('counts') or {}))
+            if latest.get('stopped_code'):
+                lines.append('Stopped by itself (%s); run export again to carry on.' % latest['stopped_code'])
+            if 'discovery_errors' in latest:
+                lines.append('discovery_errors: %d' % len(latest.get('discovery_errors') or []))
+        if latest.get('canceled', latest.get('cancelled')):
+            lines.append('Canceled; run export again to carry on.')
+        # Use the same notes as the dialog and HTML, without exposing library API errors.
+        note_info = dict(latest)
+        if result.is_file():
+            note_info.update({key: value for key, value in report.items()
+                              if key != 'discovery_errors'})
+            if 'discovery_errors' not in note_info and isinstance(report.get('discovery_errors'), int):
+                note_info['discovery_errors'] = [{}] * report['discovery_errors']
+        libraries_tally = dict(note_info.get('tool_libraries') or {})
+        if libraries_tally.get('warning'):
+            libraries_tally['warning'] = 'Could not read tool libraries.'
+        note_info['tool_libraries'] = libraries_tally
+        data = package_module('report').summary(note_info.get('counts') or {}, note_info, whole, '')
+        for note in data['notes']:
+            if note not in lines:
+                lines.append(note)
+
         libraries = [e for e in whole.get('tool_libraries') or [] if isinstance(e, dict)]
         if libraries:
             done = [e for e in libraries if e.get('status') == 'done']
@@ -580,7 +606,7 @@ def summary(output):
                          % (plural(unsupported, 'file'), form(unsupported, 'it is', 'they are'),
                             form(unsupported, 'a failure', 'failures')))
         steps = [package_checks().entry_step(e) for e in entries if e.get('status') == 'done']
-        warned = sum(1 for step in steps if step['warnings'])  # a design with no solid bodies is not one
+        warned = package_module('report').warned(whole)
         if warned:
             lines.append('Warnings: %s exported with a warning (see the report)' % plural(warned, 'item'))
         hidden = sum(1 for step in steps if step['hidden_left_out'])
