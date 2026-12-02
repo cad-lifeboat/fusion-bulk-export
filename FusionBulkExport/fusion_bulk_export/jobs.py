@@ -586,7 +586,10 @@ class Service:
         restarted) failed (interrupted); one left queued is taken over and runs in turn."""
         busy = busy or {}
         names = self.names()
-        for stem in self.job_ids(names):
+        # Status files survive a requester withdrawing its job, including across a restart.
+        stems = self.job_ids(names | {name[:-len('.status.json')] + '.json'
+                                     for name in names if name.endswith('.status.json')})
+        for stem in stems:
             if stem + '.status.json' not in names or busy.get('job') == stem:
                 continue
             status = read_json(self.status_path(stem))

@@ -141,7 +141,7 @@ Below, `python3` means `py` on Windows and `OUT` is the output folder.
   cannot use the output folder"**: Fusion cannot reach OUT (a network drive mapped only in
   your terminal's session, or a folder it may not create). Use a local folder, or have the
   person connect the drive in their own session.
-- **Exit status** of `export`: 0 done; 1 the job failed or was refused; 75 stopped for
+- **Exit status** of `export`: 0 done (failed designs are counted, not an error: rerun to retry them); 1 the job failed, was refused, or stopped by itself (`failing`, `disk_full`, `output_missing`, `output_unwritable`); 75 stopped for
   memory (restart Fusion, rerun); 76 `--restart-fusion` reopened Fusion but the add-in did
   not start (ask the person to check Run on Startup); 77 Fusion closed or crashed before the
   export finished (open it, rerun); 130 interrupted. Rerunning always carries on.

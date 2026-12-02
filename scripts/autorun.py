@@ -639,14 +639,27 @@ def wait(installed, output, timeout, hint_after=MANUAL_HINT_SECONDS, sleep=time.
             return path.stat().st_mtime >= started_at
         except OSError:
             return False
-    while not fresh(result):
+    def fresh_report(path):
+        if not fresh(path):
+            return None
+        try:
+            value = json.loads(path.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            return None
+        return value if isinstance(value, dict) else None
+
+    while True:
+        report = fresh_report(result)
+        if report is not None:
+            break
         elapsed = clock() - start
         if elapsed >= timeout:
             raise SystemExit('Timed out. Inspect ' + str(output / 'autorun.log'))
         fallback = installed / 'autorun-output' / 'autorun-result.json'
-        if fallback.is_file() and fallback.stat().st_mtime >= started_at:
+        fallback_report = fresh_report(fallback)
+        if fallback_report is not None:
             # The add-in could not use this job's configuration; its report went beside it.
-            report = json.loads(fallback.read_text(encoding='utf-8'))
+            report = fallback_report
             if report.get('busy'):
                 # Answered beside the add-in, never in the output folder (it may be the running export's).
                 for error in report.get('errors', []):
@@ -686,7 +699,6 @@ def wait(installed, output, timeout, hint_after=MANUAL_HINT_SECONDS, sleep=time.
             print(GONE_LINE, flush=True)
             return EXIT_FUSION_GONE
         sleep(5)
-    report = json.loads(result.read_text(encoding='utf-8'))
     if report.get('busy'):
         for error in report.get('errors', []):
             print('Fusion is busy: ' + error.get('error', ''), flush=True)
@@ -698,7 +710,7 @@ def wait(installed, output, timeout, hint_after=MANUAL_HINT_SECONDS, sleep=time.
     if report.get('stopped_code') == 'memory':
         print(MEMORY_LINE, flush=True)
         return EXIT_MEMORY
-    if report.get('stopped_code') == 'account_changed':
+    if report.get('stopped_code'):
         return 1
     return 0
 
