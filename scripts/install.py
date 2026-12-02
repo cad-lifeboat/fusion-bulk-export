@@ -142,10 +142,8 @@ def exclusive(target, purpose):
     key = hashlib.sha256(str(target.resolve()).encode('utf-8')).hexdigest()
     stream = (Path(tempfile.gettempdir()) / ('fusion-' + key + '-' + purpose + '.lock')).open('a+b')
     try:
-        stream.seek(0)
-        if not stream.read(1):
-            stream.write(b'0')
-            stream.flush()
+        # Lock byte 0 without reading or writing it: on Windows another handle's lock makes even a
+        # read of that byte fail, and a lock may cover bytes past the end of the file.
         stream.seek(0)
         try:
             if os.name == 'nt':
