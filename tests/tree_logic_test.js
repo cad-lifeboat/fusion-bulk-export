@@ -156,6 +156,13 @@ console.log('keyboard ok');
 }
 console.log('exported marks ok');
 
+// A hub whose projects cannot be read remains visible with its error.
+{
+  const r = t.build([{ id: 'h', name: 'Unavailable', projects: [], error: 'Offline' }]);
+  assert.strictEqual(r[0].error, 'Offline');
+  assert.strictEqual(t.visibleRows(r, '').length, 1);
+}
+
 // Page wiring smoke test with a minimal stand-in for the browser and Fusion's bridge: the page
 // loads hubs, opens a project, shows an error row with Retry, retries, checks by keyboard.
 {
