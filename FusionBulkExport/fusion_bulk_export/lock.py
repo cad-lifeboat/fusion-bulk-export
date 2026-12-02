@@ -103,9 +103,7 @@ def takeover_guard(path):
     key = hashlib.sha256(os.path.abspath(path).encode()).hexdigest()
     guard = os.path.join(_GUARD_ROOT, 'fusion-export-' + key + '.guard')
     with _MUTEX, open(guard, 'a+b') as stream:
-        stream.seek(0)
-        stream.write(b'0')
-        stream.flush()
+        # Lock byte 0 without writing it: on Windows another handle's lock makes that write fail.
         stream.seek(0)
         if sys.platform == 'win32':
             import msvcrt
