@@ -31,7 +31,7 @@ class VerifyTests(unittest.TestCase):
             out.writestr('part.f3d', 'x')
             out.writestr('Manifest.dat', 'x')
             out.writestr('FusionAssetName[Active]/x', 'x')
-        (self.root / 'a.step').write_text(step)
+        (self.root / 'a.step').write_bytes(step.encode('utf-8'))  # same bytes on every platform
         entry = dict(id='f1', name='Secret Name', status='done', visible_solid_bodies=solids,
                      files=[dict(path='a' + archive), dict(path='a.step')])
         if distinct is not None:
