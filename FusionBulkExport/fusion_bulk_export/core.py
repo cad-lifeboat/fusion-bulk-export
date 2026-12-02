@@ -173,11 +173,13 @@ class Streak:
     """Checks in a row on which something held: how many, and since when."""
     def __init__(self):
         self.what, self.count, self.since = None, 0, None
+        self.previous = None
 
     def add(self, what, now):
         """Count this check (what: the thing that held, None for nothing)."""
-        if what is None or what != self.what:
+        if what is None or what != self.what or (self.previous is not None and now < self.previous):
             self.what, self.count, self.since = what, 0, now
+        self.previous = now
         if what is not None:
             self.count += 1
 

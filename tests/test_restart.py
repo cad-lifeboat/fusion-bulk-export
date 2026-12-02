@@ -87,6 +87,11 @@ class DecisionTests(unittest.TestCase):
         for result in ({}, dict(open_documents_with_work=None)):
             self.assertFalse(self.decide(result=result)[0])
 
+    def test_restart_cap_cannot_be_raised_above_twenty(self):
+        self.assertTrue(self.decide(restarts=19, limit=21)[0])
+        self.assertFalse(self.decide(restarts=20, limit=21)[0])
+        self.assertFalse(self.decide(restarts=21, limit=21)[0])
+
     def test_restart_cap(self):
         self.assertTrue(self.decide(restarts=19)[0])
         allowed, line = self.decide(restarts=20)
@@ -99,6 +104,7 @@ class DecisionTests(unittest.TestCase):
         self.assertEqual(line, launcher.EARLY_MEMORY_LINE % (49, 'designs'))
         self.assertEqual(self.decide(exported=1)[1], launcher.EARLY_MEMORY_LINE % (1, 'design'))
         self.assertTrue(self.decide(exported=50)[0])
+        self.assertTrue(self.decide(exported=51)[0])
         self.assertFalse(self.decide(status=GONE, result={}, exported=10)[0])
 
     def test_a_crash_restarts_without_a_result(self):
@@ -178,6 +184,23 @@ class LoopTests(unittest.TestCase):
         self.assertEqual(status, 0)
         self.assertEqual(remaining, [])
         self.assertEqual(out.count('Fusion restarted ('), 3)
+
+    def test_default_cap_allows_exactly_twenty_restarts(self):
+        run, remaining = self.runs([MEMORY] * 22, per_run=50)
+        fusion = FakeFusion()
+        status, out = quiet(launcher.with_restarts, run, fusion, self.output)
+        self.assertEqual(status, 75)
+        self.assertEqual(len(remaining), 1)
+        self.assertEqual(fusion.actions.count('launch'), 20)
+        self.assertEqual(out.count('Fusion restarted ('), 20)
+
+    def test_addin_missing_after_restart_does_not_run_another_job(self):
+        run, remaining = self.runs([MEMORY, 0], per_run=50)
+        fusion = FakeFusion(addin=False)
+        status, _ = quiet(launcher.with_restarts, run, fusion, self.output)
+        self.assertEqual(status, 76)
+        self.assertEqual(remaining, [0])
+        self.assertEqual(fusion.actions, ['quit', 'launch'])
 
     def test_the_cap_ends_the_loop(self):
         run, remaining = self.runs([MEMORY] * 5)
