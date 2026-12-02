@@ -104,7 +104,7 @@ class Staging:
             partial = str(Path(final).parent / (uuid.uuid4().hex + '.partial'))
             try:
                 shutil.copyfile(long_path(staged), long_path(partial))
-                with open(long_path(partial), 'rb') as stream:
+                with open(long_path(partial), 'r+b') as stream:  # Windows: fsync needs write access
                     os.fsync(stream.fileno())
                 replace_file(partial, final)
             finally:
