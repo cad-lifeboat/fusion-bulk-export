@@ -63,7 +63,9 @@ Below, `python3` means `py` on Windows and `OUT` is the output folder.
    are still saved); the full run reuses what it exported.
    The command prints one line saying which add-in it uses: it installs this checkout's
    only when none is installed or the installed one is older, never downgrades, and
-   replaces nothing while an export runs. Do not work around that; tell the person if the
+   replaces nothing while an export runs. An installation cut short is repaired on the next run.
+   Only one terminal at a time can run `export`: a second one says so and stops; run it again
+   once the first has finished. Do not work around that; tell the person if the
    line says an installed add-in is kept and they expected this checkout's.
 7. **Check it:** `python3 scripts/autorun.py check OUT`. Expect exit 0: every file is there
    unchanged, every archive opens, every STEP has a valid header and ending. NOTE lines

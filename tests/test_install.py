@@ -220,3 +220,53 @@ class LauncherTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+class InterruptedInstallTests(unittest.TestCase):
+    def test_failed_activation_restores_old_copy(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = fake_addin(root / 'source')
+            target = root / 'target'
+            installed = install.install(target, source)
+            before = install.content_hash(installed)
+            rename = Path.rename
+            def fail(path, destination):
+                if path.name.endswith('-installing'):
+                    raise PermissionError('files open')
+                return rename(path, destination)
+            with patch.object(Path, 'rename', fail):
+                with self.assertRaises(PermissionError):
+                    install.install(target, source)
+            self.assertEqual(install.content_hash(installed), before)
+
+    def test_recovers_backup_after_process_dies(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = fake_addin(root / 'source')
+            target = root / 'target'
+            installed = install.install(target, source)
+            installed.rename(target / '.FusionBulkExport-backup')
+            with self.assertRaises(SystemExit):
+                install.install(target, root / 'missing')
+            self.assertTrue((installed / install.MANIFEST).is_file())
+
+    def test_terminal_lock_excludes_second_owner(self):
+        with tempfile.TemporaryDirectory() as temp:
+            with install.exclusive(Path(temp), 'terminal'):
+                with self.assertRaises(SystemExit):
+                    with install.exclusive(Path(temp), 'terminal'):
+                        self.fail('second terminal entered')
+
+class BusyInstallTests(unittest.TestCase):
+    def test_direct_install_does_not_replace_running_export(self):
+        import time
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = fake_addin(root / 'source')
+            installed = install.install(root / 'target', source)
+            (installed / 'autorun.alive').write_text('{"busy": "job"}')
+            before = install.content_hash(installed)
+            with self.assertRaises(SystemExit):
+                install.install(root / 'target', source)
+            self.assertEqual(install.content_hash(installed), before)

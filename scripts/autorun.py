@@ -235,6 +235,11 @@ def choose_addin(installed, source=None):
         return True, ('The installed add-in has the files of this checkout (%s) but an out-of-date version label '
                       '(%s); correcting the label.' % (mine, theirs))
     mine_key, theirs_key = installer.version_key(mine), installer.version_key(theirs)
+    stamp = installer.read_stamp(installed)
+    if (stamp and stamp.get('sha256') != installer.content_hash(installed)
+            and mine_key and theirs_key and mine_key >= theirs_key):
+        return True, 'Repairing an incomplete installed add-in from this checkout (%s).' % mine
+
     if mine_key is not None and theirs_key is not None and mine_key > theirs_key:
         return True, 'Updating the installed add-in %s to %s from this checkout.' % (theirs, mine)
     if mine_key != theirs_key:
@@ -251,15 +256,15 @@ def update_addin(installed, source=None):
         print('An export is running in Fusion: the installed add-in is used as it is (%s).'
               % (_installer().manifest_version(installed) or 'unknown version'), flush=True)
         return False
+    _installer().recover(installed.parent)
     copy, line = choose_addin(installed, source)
     print(line, flush=True)
     if not copy:
         return False
-    shutil.copytree(str(Path(source or REPO / 'FusionBulkExport')), str(installed), dirs_exist_ok=True,
-                    ignore=runtime_files)
-    installer = _installer()
-    (installed / installer.STAMP).write_text(installer.stamp_text(Path(source or REPO / 'FusionBulkExport')),
-                                             encoding='utf-8')
+    try:
+        _installer().install(installed.parent, Path(source or REPO / 'FusionBulkExport'), preserve_runtime=True)
+    except PermissionError:
+        raise SystemExit('Fusion has the add-in files open. Close Fusion and retry; the installed copy was kept.')
     return True
 
 
@@ -732,8 +737,16 @@ def start(args):
 
 
 def run_job(args, name, output, installed):
+    with _installer().exclusive(installed.parent, 'terminal'):
+        _installer().recover(installed.parent)
+        return _run_job(args, name, output, installed)
+
+
+def _run_job(args, name, output, installed):
     """Send the job to the add-in (opening Fusion if it is closed) and wait for its result. An
     output folder this command created and the job left empty (a rejected job) is removed again."""
+    if exporting(installed):
+        raise SystemExit('An export is running in Fusion; wait for it to finish, then retry.')
     watching = alive(installed)
     created = install(installed, output, args.command, getattr(args, 'project', None), getattr(args, 'limit', None),
                       folder_map(getattr(args, 'folder', None)), getattr(args, 'designs_only', False),

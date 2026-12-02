@@ -813,3 +813,25 @@ class AddInVersionTests(unittest.TestCase):
         self.assertIn('never downgraded', stream.getvalue())
         self.assertEqual((self.installed / 'FusionBulkExport.py').read_text(encoding='utf-8'), '# newer\n')
         self.assertTrue((self.installed / 'autorun.json').is_file())  # the job is still sent
+
+class JobOwnershipTests(unittest.TestCase):
+    def test_stop_is_repeatable_before_job_starts(self):
+        with tempfile.TemporaryDirectory() as temp:
+            out = Path(temp) / 'out'
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(launcher.main(['stop', str(out)]), 0)
+                self.assertEqual(launcher.main(['stop', str(out)]), 0)
+            self.assertTrue((out / 'STOP').is_file())
+
+class PartialUpgradeTests(unittest.TestCase):
+    setUp = AddInVersionTests.setUp
+    addin = AddInVersionTests.addin
+    installed_copy = AddInVersionTests.installed_copy
+    update = AddInVersionTests.update
+
+    def test_stamped_partial_copy_is_repaired(self):
+        source = self.addin(self.root / 'checkout', '0.3.0', '# complete\n')
+        self.installed_copy('0.3.0', '# complete\n')
+        (self.installed / 'FusionBulkExport.py').write_text('# interrupted\n')
+        self.assertTrue(self.update(source)[0])
+        self.assertEqual(self.installer.content_hash(self.installed), self.installer.content_hash(source))

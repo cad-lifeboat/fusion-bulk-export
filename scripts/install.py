@@ -15,6 +15,7 @@ first, then switch Run on. The window closes when you switch it on; that is norm
 The release zip carries "Install (macOS).command" and "Install (Windows).bat", which
 do the same for people without Python.
 """
+import contextlib
 import argparse
 import hashlib
 import json
@@ -23,6 +24,7 @@ from pathlib import Path
 import platform
 import shutil
 import sys
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 NAME = 'FusionBulkExport'
@@ -132,8 +134,46 @@ def _remove(path):
         shutil.rmtree(str(path))
 
 
-def install(target, source=SOURCE, license_file=ROOT / 'LICENSE'):
+@contextlib.contextmanager
+def exclusive(target, purpose):
+    """A kernel lock survives folder swaps and is released even if the process dies."""
+    target = Path(target)
+    target.mkdir(parents=True, exist_ok=True)
+    key = hashlib.sha256(str(target.resolve()).encode('utf-8')).hexdigest()
+    stream = (Path(tempfile.gettempdir()) / ('fusion-' + key + '-' + purpose + '.lock')).open('a+b')
+    try:
+        # Lock byte 0 without reading or writing it: on Windows another handle's lock makes even a
+        # read of that byte fail, and a lock may cover bytes past the end of the file.
+        stream.seek(0)
+        try:
+            if os.name == 'nt':
+                import msvcrt
+                msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(stream.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            raise SystemExit('Another terminal is using the add-in; wait for it to finish, then retry.')
+        yield
+    finally:
+        stream.close()
+
+
+def recover(target):
+    installed = Path(target) / NAME
+    backup = Path(target) / ('.%s-backup' % NAME)
+    if backup.exists() and not installed.exists():
+        backup.rename(installed)
+
+
+def install(target, source=SOURCE, license_file=ROOT / 'LICENSE', preserve_runtime=False):
+    with exclusive(target, 'install'):
+        return _install(target, source, license_file, preserve_runtime)
+
+
+def _install(target, source=SOURCE, license_file=ROOT / 'LICENSE', preserve_runtime=False):
     """Copy the add-in into target/FusionBulkExport, replacing an older copy. Returns the installed path."""
+    recover(target)
     source = Path(source)
     if not (source / MANIFEST).is_file():
         raise SystemExit('Cannot find the add-in at %s (no %s).' % (source, MANIFEST))
@@ -141,7 +181,17 @@ def install(target, source=SOURCE, license_file=ROOT / 'LICENSE'):
     target.mkdir(parents=True, exist_ok=True)
     installed = target / NAME
     staging = target / ('.%s-installing' % NAME)
+    backup = target / ('.%s-backup' % NAME)
+    # Never replace files used by an active export, including direct installer runs.
+    try:
+        beat = installed / 'autorun.alive'
+        import time
+        if time.time() - beat.stat().st_mtime < 30 and json.loads(beat.read_text()).get('busy'):
+            raise SystemExit('An export is running in Fusion; wait for it to finish before installing.')
+    except (OSError, ValueError, AttributeError):
+        pass
     _remove(staging)
+    _remove(backup)
     try:
         for path, relative in addin_files(source):
             destination = staging / relative
@@ -150,11 +200,27 @@ def install(target, source=SOURCE, license_file=ROOT / 'LICENSE'):
         if Path(license_file).is_file() and not (staging / 'LICENSE').exists():
             shutil.copy2(str(license_file), str(staging / 'LICENSE'))
         (staging / STAMP).write_text(stamp_text(source), encoding='utf-8')
-        _remove(installed)
+        # Preserve local job state across upgrades, but never merge shipped code.
+        if preserve_runtime and installed.is_dir():
+            for path in installed.rglob('*'):
+                relative = path.relative_to(installed)
+                if path.is_file() and is_runtime(relative) and relative.name != STAMP:
+                    destination = staging / relative
+                    destination.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(str(path), str(destination))
+        if installed.exists() or installed.is_symlink():
+            installed.rename(backup)
         staging.rename(installed)
     except BaseException:
+        recover(target)
         _remove(staging)
         raise
+    # Windows may keep old files open. A complete active copy is already in place;
+    # leave the backup for the next installation if cleanup is denied.
+    try:
+        _remove(backup)
+    except PermissionError:
+        pass
     return installed
 
 
