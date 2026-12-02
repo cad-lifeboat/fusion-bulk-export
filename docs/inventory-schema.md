@@ -57,6 +57,7 @@ Rules (as for `manifest.json`):
   when the job that writes it is final (a protocol job's state `done`; for the command line,
   `autorun-result.json` beside it with `mode: "inventory"` and `finished` set). Until the first
   project is listed, the folder still holds the previous inventory, if any.
+- Cancellation is checked between files and folders, including empty folders; a stopped listing remains valid JSON with `stopped: true`. Folder depth does not depend on Python's recursion limit.
 - Nothing in the account is opened, downloaded or changed: every value is a property of the
   listing Fusion hands out.
 

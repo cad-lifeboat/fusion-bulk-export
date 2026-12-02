@@ -12,6 +12,7 @@
 - A damaged remembered output folder (not text, or with a null character) no longer breaks the export dialog: it suggests the first-use folder and keeps the other choices. A choice that cannot be saved (an encoding error) no longer stops the dialog either.
 - Two designs or folders whose names become the same once cleaned (case, accents, removed characters) now get the same files every run, whatever order Fusion lists them in, and a design keeps its `~tag` name when it gets a new version. A name starting with a dot no longer makes a hidden file. The Windows limit on the output folder's path counts the way Windows does (UTF-16).
 - Export checks accept STEP files with a UTF-8 BOM and long trailing whitespace, hide private paths in diagnostics unless `--names` is given, and consistently accept an empty manifest.
+- Inventory keeps files in deeply nested folders and responds to cancellation between files and folders, including empty folders.
 
 ## 0.4.4
 

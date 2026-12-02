@@ -411,10 +411,16 @@ def inventory(data, log, stop=lambda: False, output=None):
     """List every hub, project and file without opening anything.
 
     Logs one counts-only line per project, saves inventory.json after each project so a long
-    listing can be used (or resumed by eye) before it ends, and stops between projects when
-    stop() is true.
+    listing can be used (or resumed by eye) before it ends. Cancellation is checked
+    between files and folders as well as projects, including folders with no files.
     """
     hubs, errors, stopped = {}, [], False
+
+    def cancelled():
+        nonlocal stopped
+        adsk.doEvents()
+        stopped = stopped or bool(stop())
+        return stopped
 
     def unreadable(where, error):
         errors.append(dict(path=where, error=str(error)))
@@ -438,13 +444,11 @@ def inventory(data, log, stop=lambda: False, output=None):
             unreadable([hub.name], error)
             continue
         for project_number, project in enumerate(projects, 1):
-            if stop():
-                stopped = True
+            if cancelled():
                 break
             p = h['projects'][str(project.id)] = dict(name=project.name, files=[])
             view = _one_project(hub, project)
-            for _, _, path, file in walk(view, unreadable):
-                adsk.doEvents()
+            for _, _, path, file in walk(view, unreadable, cancelled=cancelled):
                 item = dict(id=str(file.id), name=file.name, path=path, folder_ids=path.ids,
                             extension=file.fileExtension, version=int(file.versionNumber))
                 if str(file.fileExtension).lower() == 'f3d':
@@ -457,6 +461,8 @@ def inventory(data, log, stop=lambda: False, output=None):
                       % (hub_number, len(hub_list), project_number, len(projects), plural(len(p['files']), 'file')))
             if output is not None:
                 atomic_write(output / 'inventory.json', summary())
+            if stopped:
+                break
         if stopped:
             log.write('inventory stopped')
             break

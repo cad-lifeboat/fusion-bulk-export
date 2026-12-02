@@ -317,7 +317,7 @@ class FolderPath(list):
         return FolderPath(list(self) + [folder.name], self.ids + [None if identity is None else str(identity)])
 
 
-def walk(data, on_error=None, selection=None, visiting=None, prepare=None, name_limit=NAME_LIMIT):
+def walk(data, on_error=None, selection=None, visiting=None, prepare=None, name_limit=NAME_LIMIT, cancelled=None):
     """Yield (hub, project, path, file) for files in every hub, project and folder (including
     project roots). path is a FolderPath: a list of folder names that also carries their ids.
 
@@ -347,23 +347,35 @@ def walk(data, on_error=None, selection=None, visiting=None, prepare=None, name_
             return []
 
     def folders(hub, project, folder, path):
-        where = [hub.name, project.name] + path
-        if visiting:
-            visiting(hub, project, path, folder)
-        if selection is None or selection.keeps(hub, project, path):
-            files = guarded(where, lambda: collection(folder.dataFiles))
+        # Keep the traversal on the heap: account folder depth is not bounded by
+        # Python's recursion limit. Iterators retain the original depth-first order.
+        pending = [iter([(folder, path)])]
+        while pending:
+            try:
+                folder, path = next(pending[-1])
+            except StopIteration:
+                pending.pop()
+                continue
+            if cancelled and cancelled():
+                return
+            where = [hub.name, project.name] + path
+            if visiting:
+                visiting(hub, project, path, folder)
+            if selection is None or selection.keeps(hub, project, path):
+                files = guarded(where, lambda: collection(folder.dataFiles))
+                if prepare:
+                    for file in ordered(files):
+                        prepare(hub, project, path, file)
+                for file in files:
+                    if cancelled and cancelled():
+                        return
+                    yield path, file
+            children = guarded(where, lambda: collection(folder.dataFolders))
             if prepare:
-                for file in ordered(files):
-                    prepare(hub, project, path, file)
-            for file in files:
-                yield path, file
-        children = guarded(where, lambda: collection(folder.dataFolders))
-        if prepare:
-            for child in ordered(children):
-                prepare(hub, project, path.child(child), None)
-        for child in children:
-            if selection is None or selection.may_contain(project, path.child(child)):
-                yield from folders(hub, project, child, path.child(child))
+                for child in ordered(children):
+                    prepare(hub, project, path.child(child), None)
+            pending.append(iter([(child, path.child(child)) for child in children
+                                 if selection is None or selection.may_contain(project, path.child(child))]))
     hubs = list(collection(data.dataHubs))
     if prepare:
         for hub in ordered(hubs):
