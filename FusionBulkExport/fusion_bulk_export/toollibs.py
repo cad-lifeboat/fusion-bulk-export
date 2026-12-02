@@ -35,6 +35,7 @@ import hashlib
 import importlib
 import json
 import os
+import re
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -80,7 +81,11 @@ class Unavailable(Exception):
 
 
 def text_of(error):
-    return str(error) or type(error).__name__
+    text = str(error) or type(error).__name__
+    # API exceptions can include the full URL, including private account identifiers.
+    if re.search(r'[A-Za-z][A-Za-z0-9+.-]*://', text):
+        return type(error).__name__ + ': Fusion could not read the tool libraries (URL omitted).'
+    return text
 
 
 def empty_location(error):
@@ -199,13 +204,13 @@ def find(cam, libraries, problems, log=lambda message: None):
             problems.append(dict(location=label, error=text_of(error)))
             log('tool libraries: location %s could not be read: %s' % (label, text_of(error)))
             continue
-        if root is None or not url_text(root):
+        if root is None or not url_text(root) or scheme(root).lower() == 'systemlibraryroot':
             continue
         yield from walk(libraries, root, label, [], seen, problems, log)
 
 
 def walk(libraries, url, label, folder, seen, problems, log, depth=0):
-    if url_text(url) in seen:
+    if scheme(url).lower() == 'systemlibraryroot' or url_text(url) in seen:
         return
     seen.add(url_text(url))
     try:
@@ -217,7 +222,7 @@ def walk(libraries, url, label, folder, seen, problems, log, depth=0):
         log('tool libraries: a folder in %s could not be listed: %s' % (label, text_of(error)))
         assets = []
     for asset in assets:
-        if url_text(asset) in seen:
+        if scheme(asset).lower() == 'systemlibraryroot' or url_text(asset) in seen:
             continue
         seen.add(url_text(asset))
         yield Found(label, folder, asset, scheme(asset))
@@ -406,17 +411,9 @@ class ToolLibraryExport:
         return None
 
     def on_disk(self, path, info):
-        """The SHA-256 of the file at path now (the recorded one when its size and time match the
-        record), or None when there is no such plain file."""
-        try:
-            stat = os.stat(long_path(path))
-        except OSError:
-            return None
+        """Hash the file now: size and timestamp alone cannot prove it is unchanged."""
         if not os.path.isfile(long_path(path)):
             return None
-        if info and stat.st_size == info.get('bytes') and stat.st_mtime_ns == info.get('mtime_ns') \
-                and info.get('sha256'):
-            return info['sha256']
         return checks.file_sha256(path)
 
     def store(self, entry, found, data):

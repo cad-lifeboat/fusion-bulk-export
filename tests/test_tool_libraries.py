@@ -75,6 +75,54 @@ class ToolLibraryTests(unittest.TestCase):
     def notes(self):
         return report.summary(self.counts, self.exporter.run_info, self.manifest, self.root)['notes']
 
+    def test_errors_never_persist_library_urls(self):
+        private_url = 'cloud://private-id/library.json'
+        self.locations['LocalLibraryLocation']['Mills'].error = RuntimeError(
+            'Cannot read ' + private_url)
+        self.run_export()
+        self.assertNotIn(private_url, (self.root / 'manifest.json').read_text())
+        self.assertNotIn(private_url, (self.root / 'export.log').read_text())
+        self.assertIn('RuntimeError', self.entry('Mills')['error'])
+
+    def test_sample_scheme_is_skipped_in_an_own_location(self):
+        with patch.dict(fake.LOCATION_SCHEMES, {'ExternalLibraryLocation': 'systemlibraryroot'}):
+            self.libraries.locations['ExternalLibraryLocation'] = {'Sample': fake.ToolLibrary(10)}
+            self.run_export()
+        self.assertNotIn('Sample', [e['name'] for e in self.manifest['tool_libraries']])
+
+    def test_same_size_and_time_edit_is_preserved(self):
+        self.run_export()
+        entry = self.entry('Mills')
+        path = self.root / entry['path']
+        original = path.read_bytes()
+        edited = original.replace(b'tool 0', b'edit 0')
+        path.write_bytes(edited)
+        os.utime(path, ns=(path.stat().st_atime_ns, entry['mtime_ns']))
+        self.run_export()
+        self.assertEqual(path.read_bytes(), edited)
+        self.assertNotEqual(self.entry('Mills')['path'], entry['path'])
+        self.assertEqual((self.root / self.entry('Mills')['path']).read_bytes(), original)
+
+    def test_duplicate_and_unsafe_names_remain_distinct_on_rerun(self):
+        self.libraries.locations = {
+            'LocalLibraryLocation': {'Mills?': fake.ToolLibrary(1), 'Mills*': fake.ToolLibrary(2)},
+            'CloudLibraryLocation': {'Mills?': fake.ToolLibrary(3)}}
+        self.run_export()
+        paths = [e['path'] for e in self.manifest['tool_libraries']]
+        self.assertEqual(len(set(paths)), 3)
+        self.assertTrue(all('?' not in p and '*' not in p for p in paths))
+        self.run_export()
+        self.assertEqual(self.tally['up_to_date'], 3)
+
+    def test_large_library_is_saved_exactly(self):
+        text = json.dumps({'data': [{'description': 'x' * 1024}] * 2048})
+        self.libraries.locations = {'LocalLibraryLocation': {
+            'Large': fake.ToolLibrary(2048, text=text)}}
+        self.run_export()
+        self.assertEqual((self.root / self.entry('Large')['path']).read_bytes(), text.encode())
+        self.run_export()
+        self.assertEqual(self.tally['up_to_date'], 1)
+
     def test_every_library_of_the_users_own_locations_with_their_folders(self):
         self.run_export()
         self.assertEqual(self.library_files(), ['Cloud/Router bits.json', 'Hub/Team/Shared mills.json',
