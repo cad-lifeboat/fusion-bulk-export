@@ -62,6 +62,68 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(rows[-1]['step'], 'Hub/Proj/Größen/Good _b_ v2.step')
         self.assertEqual(rows[-1]['folder'], 'Größen')
 
+    def test_csv_neutralizes_formula_prefixes_in_every_row_kind(self):
+        for prefix in ('=', '+', '-', '@', '\t', '\r'):
+            value = prefix + '1,"雪"\nnext'
+            current = entry(value, 'failed', value, path=[value])
+            current.update(hub=value, project=value)
+            older = entry(value, 'moved', path=[value])
+            library = dict(kind='tool_library', name=value, status='failed',
+                           folder=[value], location=value, error=value, path=value)
+            rows = list(csv.DictReader(io.StringIO(report.render_csv(
+                dict(entries=[current, older], tool_libraries=[library]), {}))))
+            for row in rows:
+                self.assertEqual(row['design'], "'" + value)
+                self.assertEqual(row['folder'], "'" + value)
+            self.assertEqual(rows[0]['reason'], "'" + value)
+            self.assertEqual(rows[0]['hub'], "'" + value)
+            self.assertEqual(rows[0]['project'], "'" + value)
+            self.assertEqual(rows[-1]['location'], "'" + value)
+            self.assertEqual(rows[-1]['file'], "'" + value)
+
+    def test_hostile_names_are_text_and_links_round_trip(self):
+        from html import escape
+        from html.parser import HTMLParser
+        from urllib.parse import unquote, urlsplit
+        name = '<script>&"` javascript:alert(1) 雪\u202e\u200b' + "'" + 'x' * 10000
+        path = 'javascript:part/#?% space/雪`"' + "'" + '.f3d'
+        item = entry(name, 'done', files=[path], path=[name])
+        item.update(hub=name, project=name, thumbnail=dict(path=path))
+        page = report.render_html(dict(entries=[item]), {}, {})
+        self.assertIn(escape(name), page)
+        class Links(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.links = []
+            def handle_starttag(self, tag, attrs):
+                self.links.extend(v for k, v in attrs if k in ('href', 'src'))
+        parsed = Links()
+        parsed.feed(page)
+        self.assertEqual(len(parsed.links), 2)
+        for url in parsed.links:
+            self.assertEqual(urlsplit(url).scheme, '')
+            self.assertEqual(urlsplit(url).fragment, '')
+            self.assertEqual(urlsplit(url).query, '')
+            self.assertEqual(unquote(url), path)
+        self.assertNotIn('<script>', page)
+
+    def test_results_escape_names_in_text_and_attributes(self):
+        from html import escape
+        from fusion_bulk_export import results
+        name = '<img src=x onerror=alert(1)>"&`\u202e\u200b' + "'"
+        page = results.render(dict(headline=name, rows=[[name, 1]],
+                                   failures=[dict(name=name, reason=name)],
+                                   notes=[name], output=name, report=name))
+        self.assertIn('title="%s"' % escape(name), page)
+        self.assertIn('data-path="%s"' % escape(name), page)
+        self.assertNotIn('<img', page)
+
+    def test_csv_written_with_bom_and_round_trips_unicode(self):
+        self.manifest = dict(entries=[entry('雪,"quoted"\nnext', 'failed')])
+        _, table = self.write()
+        self.assertTrue(table.read_bytes().startswith(b'\xef\xbb\xbf'))
+        self.assertEqual(rows_of(table)[0]['design'], '雪,"quoted"\nnext')
+
     def test_summary_text(self):
         text = report.summary_text(self.run_info['counts'], self.run_info, self.manifest, '/out', '/out/index.html')
         self.assertTrue(text.startswith('Finished\n'))
