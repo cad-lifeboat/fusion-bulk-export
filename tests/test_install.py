@@ -165,8 +165,8 @@ class LauncherTests(unittest.TestCase):
         self.base = Path(self.temp.name)
         target = package.build(self.base / 'dist')
         with zipfile.ZipFile(str(target)) as archive:
-            archive.extractall(str(self.base / 'unzipped'))
-        self.folder = self.base / 'unzipped' / ('FusionBulkExport-%s' % package.version())
+            archive.extractall(str(self.base / 'unzipped café space'))
+        self.folder = self.base / 'unzipped café space' / ('FusionBulkExport-%s' % package.version())
         self.home = self.base / 'home'
         self.home.mkdir()
 

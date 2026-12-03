@@ -12,7 +12,7 @@ finish() {
 here="$(cd "$(dirname "$0")" && pwd)" || finish 1
 source_dir="$here/FusionBulkExport"
 addins="${HOME:?}/Library/Application Support/Autodesk/Autodesk Fusion 360/API/AddIns"
-staging="$addins/.FusionBulkExport-installing"
+staging=""
 
 if [ ! -f "$source_dir/FusionBulkExport.manifest" ]; then
     echo "Cannot find the FusionBulkExport folder next to this installer."
@@ -21,8 +21,8 @@ if [ ! -f "$source_dir/FusionBulkExport.manifest" ]; then
 fi
 
 mkdir -p "$addins" || finish 1
-rm -rf "$staging"
-cp -R "$source_dir" "$staging" || { rm -rf "$staging"; echo "Copying failed."; finish 1; }
+staging="$(mktemp -d "$addins/.FusionBulkExport-installing.XXXXXX")" || finish 1
+cp -R "$source_dir/." "$staging" || { rm -rf "$staging"; echo "Copying failed."; finish 1; }
 rm -rf "$addins/FusionBulkExport"
 mv "$staging" "$addins/FusionBulkExport" || { echo "Copying failed."; finish 1; }
 

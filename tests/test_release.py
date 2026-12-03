@@ -85,6 +85,15 @@ class ReleaseTests(unittest.TestCase):
         from fusion_bulk_export import jobs
         self.assertEqual(info['protocol'], jobs.PROTOCOL)
 
+    def test_release_assets_are_reproducible(self):
+        target = self.prepare('0.3.0')
+        paths = [target, target.with_name(target.name + '.sha256'),
+                 target.with_name(release.RELEASE_JSON)]
+        before = [path.read_bytes() for path in paths]
+        release.package.build(target.parent, self.root)
+        release.release_assets('0.3.0', target, self.root)
+        self.assertEqual([path.read_bytes() for path in paths], before)
+
     def test_missing_protocol_line_is_an_error(self):
         (self.root / 'FusionBulkExport' / 'fusion_bulk_export' / 'jobs.py').write_text('X = 1\n', encoding='utf-8')
         with self.assertRaises(release.ReleaseError):

@@ -55,9 +55,16 @@ def is_runtime(relative):
 
 def addin_files(source=SOURCE):
     """(path, relative path) of every file to ship, sorted."""
-    for path in sorted(Path(source).rglob('*')):
+    # Sort by the POSIX relative path: Windows paths compare case-insensitively, which changed the zip's order.
+    for path in sorted(Path(source).rglob('*'), key=lambda p: p.relative_to(source).as_posix()):
         relative = path.relative_to(source)
-        if path.is_file() and not is_runtime(relative):
+        parts = relative.parts
+        shipped = (len(parts) == 1 and parts[0] in (MANIFEST, NAME + '.py', 'LICENSE')
+                   or len(parts) == 2 and (
+                       parts[0] == 'fusion_bulk_export' and path.suffix == '.py'
+                       or parts[0] == 'resources' and path.suffix == '.png'
+                       or parts[0] == 'ui' and path.suffix in ('.html', '.js')))
+        if shipped and path.is_file() and not is_runtime(relative):
             yield path, relative
 
 
