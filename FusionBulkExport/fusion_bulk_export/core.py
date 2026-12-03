@@ -1373,62 +1373,62 @@ class Exporter:
         failing = []  # errors of the designs that failed one after another
         stopping = None
         tracker = None
-        try:
-            self.log('run started')
-            if tool_libraries:
-                stopping = self.export_tool_libraries(cancelled, progress)
-                if stopping is not None:
-                    self.run_info.update(stopped_reason=stopping.reason, stopped_code=stopping.code)
-                    self.log('trouble: ' + stopping.reason + ' ' + (stopping.error or ''))
-                elif cancelled():
-                    self.run_info.update(cancelled=True, canceled=True)
-                self.save()  # the libraries are in manifest.json before the first design
-            if not designs or stopping is not None or self.run_info['cancelled']:
-                data = _View()
-                data.dataHubs = Listing([])  # nothing to walk: no design or other file
-            numbers = {}
-            for hub in collection(data.dataHubs):
-                try:
-                    for project in collection(hub.dataProjects):
-                        numbers[(str(hub.id), str(project.id))] = len(numbers) + 1
-                except Exception:
-                    pass  # reported by the walk below
-            started = self.clock()
-            timing = dict(seconds=0.0, designs=0)
-            state = dict(phase='listing', project=0, projects=len(numbers), project_name=None,
-                         path=[], design=0, name=None, id=None, kind=None, folder_files=None, folder_item=0)
+        with keep_awake(log=self.log):
+            try:
+                self.log('run started')
+                if tool_libraries:
+                    stopping = self.export_tool_libraries(cancelled, progress)
+                    if stopping is not None:
+                        self.run_info.update(stopped_reason=stopping.reason, stopped_code=stopping.code)
+                        self.log('trouble: ' + stopping.reason + ' ' + (stopping.error or ''))
+                    elif cancelled():
+                        self.run_info.update(cancelled=True, canceled=True)
+                    self.save()  # the libraries are in manifest.json before the first design
+                if not designs or stopping is not None or self.run_info['cancelled']:
+                    data = _View()
+                    data.dataHubs = Listing([])  # nothing to walk: no design or other file
+                numbers = {}
+                for hub in collection(data.dataHubs):
+                    try:
+                        for project in collection(hub.dataProjects):
+                            numbers[(str(hub.id), str(project.id))] = len(numbers) + 1
+                    except Exception:
+                        pass  # reported by the walk below
+                started = self.clock()
+                timing = dict(seconds=0.0, designs=0)
+                state = dict(phase='listing', project=0, projects=len(numbers), project_name=None,
+                             path=[], design=0, name=None, id=None, kind=None, folder_files=None, folder_item=0)
 
-            def report(phase):
-                state['phase'] = phase
-                snapshot = dict(state, counts=dict(counts), elapsed=self.clock() - started,
-                                seconds_per_design=(timing['seconds'] / timing['designs']
-                                                    if timing['designs'] else None))
-                progress(snapshot)
+                def report(phase):
+                    state['phase'] = phase
+                    snapshot = dict(state, counts=dict(counts), elapsed=self.clock() - started,
+                                    seconds_per_design=(timing['seconds'] / timing['designs']
+                                                        if timing['designs'] else None))
+                    progress(snapshot)
 
-            def place(hub, project, path):
-                state.update(project=numbers.get((str(hub.id), str(project.id)), state['project']),
-                             project_name=project.name, path=list(path))
+                def place(hub, project, path):
+                    state.update(project=numbers.get((str(hub.id), str(project.id)), state['project']),
+                                 project_name=project.name, path=list(path))
 
-            def visiting(hub, project, path, folder):
-                place(hub, project, path)
-                try:
-                    files = int(folder.dataFiles.count)  # known without listing the files
-                except Exception:
-                    files = None
-                state.update(name=None, id=None, folder_files=files, folder_item=0)
-                report('listing')
+                def visiting(hub, project, path, folder):
+                    place(hub, project, path)
+                    try:
+                        files = int(folder.dataFiles.count)  # known without listing the files
+                    except Exception:
+                        files = None
+                    state.update(name=None, id=None, folder_files=files, folder_item=0)
+                    report('listing')
 
-            entries = {entry['key']: entry for entry in self.manifest['entries']}
-            tracker = memory.Tracker(self.memory_sampler, self.run_info.setdefault('memory', {}), self.log)
-            if tracker.begin() is None:
-                self.run_info.pop('memory', None)  # nothing could be sampled: the guard is off
-            guard = MemoryGuard(bool(self.memory_guard) and memory_guard_enabled(), self.memory_clock,
-                                memory_test_limit())
-            if tracker.active and not guard.enabled:
-                self.run_info['memory_guard'] = 'off'
-                self.log('memory guard: off')
-            finishing = None  # the folder in which the limit was reached: only its other files go on
-            with keep_awake():
+                entries = {entry['key']: entry for entry in self.manifest['entries']}
+                tracker = memory.Tracker(self.memory_sampler, self.run_info.setdefault('memory', {}), self.log)
+                if tracker.begin() is None:
+                    self.run_info.pop('memory', None)  # nothing could be sampled: the guard is off
+                guard = MemoryGuard(bool(self.memory_guard) and memory_guard_enabled(), self.memory_clock,
+                                    memory_test_limit())
+                if tracker.active and not guard.enabled:
+                    self.run_info['memory_guard'] = 'off'
+                    self.log('memory guard: off')
+                finishing = None  # the folder in which the limit was reached: only its other files go on
                 for hub, project, folders, file in walk(data, unreadable, None if selection.everything else selection,
                                                         visiting, self.prepare_names, self.name_limit):
                     if cancelled():
@@ -1506,26 +1506,26 @@ class Exporter:
                         # of this folder are still saved (they do not count toward the limit).
                         finishing = (str(hub.id), str(project.id), list(folders))
                         self.run_info['limit_reached'] = True
-        except Exception as error:
-            self.run_info['error'] = str(error)
-            raise
-        finally:
-            if tracker is not None:
-                tracker.finish()
-            self.finish_documents()
-            self.staging.clean()
-            link_paths(self.manifest)  # every link to its exported file, now that the run's exports are known
-            if (self.run_info.get('f3z_bundles') and stopping is None and not self.run_info.get('cancelled')
-                    and 'error' not in self.run_info):
-                self.build_bundles(cancelled, progress)
-            self.log_assemblies()
-            self.run_info.update(finished=now(), counts=counts, found=found)
-            try:
-                self.save()
-            except OSError:
-                if stopping is None:
-                    raise  # with a stop reason, the folder is known to be unusable
-            self.log('run finished ' + json.dumps(counts))
+            except Exception as error:
+                self.run_info['error'] = str(error)
+                raise
+            finally:
+                if tracker is not None:
+                    tracker.finish()
+                self.finish_documents()
+                self.staging.clean()
+                link_paths(self.manifest)  # every link to its exported file, now that the run's exports are known
+                if (self.run_info.get('f3z_bundles') and stopping is None and not self.run_info.get('cancelled')
+                        and 'error' not in self.run_info):
+                    self.build_bundles(cancelled, progress)
+                self.log_assemblies()
+                self.run_info.update(finished=now(), counts=counts, found=found)
+                try:
+                    self.save()
+                except OSError:
+                    if stopping is None:
+                        raise  # with a stop reason, the folder is known to be unusable
+                self.log('run finished ' + json.dumps(counts))
         return counts
 
     def build_bundles(self, cancelled, progress):
