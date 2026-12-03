@@ -173,9 +173,10 @@ class ClaimTests(JobTestCase):
             linked = False
         self.service.claim_new(self.busy)
         statuses = sorted(n for n in os.listdir(str(jobs_dir)) if n.endswith('.status.json'))
-        self.assertEqual(statuses, ['real.status.json'])
+        self.assertEqual(statuses, sorted(['big.status.json', 'real.status.json'] +
+                                          (['linked.status.json'] if linked else [])))
         if linked:
-            self.assertFalse((jobs_dir / 'linked.status.json').exists())
+            self.assertEqual(self.status('linked')['state'], 'failed')
 
 
 class ValidationTests(JobTestCase):
@@ -222,13 +223,13 @@ class ValidationTests(JobTestCase):
         self.handle()
         self.assertEqual(self.status('p0')['message'], 'protocol is required')
 
-    def test_not_json_or_with_a_byte_order_mark(self):
+    def test_not_json_and_accept_byte_order_mark(self):
         (self.service.jobs / 'broken.json').write_bytes(b'{not json')
         (self.service.jobs / 'bom.json').write_bytes(b'\xef\xbb\xbf' + json.dumps(dict(
             protocol=1, id='bom', requested=REQUESTED, output_dir=str(self.output))).encode('utf-8'))
         self.handle()
         self.assertEqual(self.status('broken')['reason'], 'invalid_job')
-        self.assertIn('byte-order mark', self.status('bom')['message'])
+        self.assertEqual(self.status('bom')['state'], 'done')
 
     def test_own_fields_are_ignored_and_the_job_file_never_changes(self):
         path = self.submit(**{'x-note': {'any': 'thing'}, 'requester': 'Example importer 1.4', 'designs': ['a']})
@@ -236,6 +237,78 @@ class ValidationTests(JobTestCase):
         self.handle()
         self.assertEqual(self.status()['state'], 'done')
         self.assertEqual(path.read_bytes(), before)
+
+    def test_untrusted_bytes_fail_without_blocking_later_jobs(self):
+        cases = [b'', b'{', b'[]', b'1', b'{}', b'\xff',
+                 b'{"protocol":1,"protocol":2}', b'[' * 2000]
+        for number, data in enumerate(cases):
+            stem = 'bad-%d' % number
+            with self.subTest(data=data[:40]):
+                self.service.job_path(stem).write_bytes(data)
+                self.handle()
+                status = self.status(stem)
+                self.assertEqual(status['state'], 'failed')
+                self.assertTrue(status['message'])
+                self.assertFalse(self.output.exists())
+        self.submit(designs=['a'])
+        self.handle()
+        self.assertEqual(self.status()['state'], 'done')
+
+    def test_parent_steps_and_wrong_field_types(self):
+        self.check_invalid('output_dir', output_dir=str(self.output / '..' / 'elsewhere'))
+        for field in ('protocol', 'requested', 'output_dir', 'action', 'formats',
+                      'hubs', 'projects', 'folders', 'max_designs'):
+            with self.subTest(field=field):
+                self.check_invalid(field, stem='type-' + field, **{field: {}})
+
+    def test_required_fields_are_reported(self):
+        for field in ('protocol', 'id', 'requested', 'output_dir'):
+            stem = 'missing-' + field
+            path = self.submit(stem)
+            value = json.loads(path.read_bytes())
+            del value[field]
+            path.write_bytes(json.dumps(value).encode('utf-8'))
+            self.handle()
+            self.assertEqual(self.status(stem)['state'], 'failed')
+            self.assertIn(field, self.status(stem)['message'])
+
+    def test_terminal_reader_uses_bounded_strict_json(self):
+        from fusion_bulk_export import autorun
+        path = self.home / 'autorun.json'
+        for data in (b'', b'{', b'[]', b'1', b'\xff',
+                     b'{"output":"a","output":"b"}',
+                     b' ' * (jobs.MAX_JOB_BYTES + 1)):
+            with self.subTest(data=data[:40]):
+                path.write_bytes(data)
+                with self.assertRaises((ValueError, jobs.JobError)):
+                    autorun.read_config(path)
+        path.write_bytes(b'\xef\xbb\xbf' + json.dumps(
+            dict(output=str(self.output))).encode('utf-8'))
+        self.assertEqual(autorun.read_config(path)[0], self.output)
+
+    def test_directory_job_fails(self):
+        self.service.job_path('directory').mkdir()
+        self.handle()
+        self.assertEqual(self.status('directory')['state'], 'failed')
+
+    def test_deleted_or_replaced_during_open_fails(self):
+        real_open = os.open
+        for replace in (False, True):
+            stem = 'race-' + str(replace)
+            path = self.submit(stem)
+            def racing_open(name, flags, *args):
+                if str(name) == str(path):
+                    if replace:
+                        other = path.with_suffix('.replacement')
+                        other.write_bytes(path.read_bytes())
+                        os.replace(str(other), str(path))
+                    else:
+                        path.unlink()
+                return real_open(name, flags, *args)
+            with patch('fusion_bulk_export.jobs.os.open', side_effect=racing_open):
+                self.service.claim_new(self.busy)
+            self.assertEqual(self.status(stem)['state'], 'failed')
+        self.assertFalse(self.output.exists())
 
     def test_translation_defaults(self):
         everything = jobs.validate(dict(protocol=1, id='j', requested=REQUESTED, output_dir=str(self.output)), 'j')

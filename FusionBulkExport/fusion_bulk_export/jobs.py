@@ -145,12 +145,63 @@ def claim_json(path, value):
             pass
 
 
+def read_request_file(path):
+    """Read a bounded regular file, checking its identity before and after the read."""
+    path = Path(path)
+    try:
+        info = os.lstat(str(path))
+        if not S_ISREG(info.st_mode):
+            raise invalid('The job file must be a regular file, not a link or folder')
+        if info.st_size > MAX_JOB_BYTES:
+            raise invalid('The job file exceeds 1 MB')
+        if hasattr(os, 'getuid') and info.st_uid != os.getuid():
+            raise invalid('The job file must belong to the signed-in user')
+        flags = os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_BINARY', 0)
+        flags |= getattr(os, 'O_NONBLOCK', 0)
+        handle = os.open(str(path), flags)
+        with os.fdopen(handle, 'rb') as stream:
+            opened = os.fstat(stream.fileno())
+            if not S_ISREG(opened.st_mode) or not os.path.samestat(info, opened):
+                raise invalid('The job file changed while it was read; submit again')
+            data = stream.read(MAX_JOB_BYTES + 1)
+            after = os.fstat(stream.fileno())
+        current = os.lstat(str(path))
+        if (not os.path.samestat(info, current) or not S_ISREG(current.st_mode)
+                or (info.st_size, info.st_mtime_ns) != (after.st_size, after.st_mtime_ns)
+                or (info.st_size, info.st_mtime_ns) != (current.st_size, current.st_mtime_ns)):
+            raise invalid('The job file changed while it was read; submit again')
+    except OSError:
+        raise invalid('The job file disappeared or cannot be read; submit again')
+    if len(data) > MAX_JOB_BYTES:
+        raise invalid('The job file exceeds 1 MB')
+    return data, info.st_mtime
+
+
+def unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError('Duplicate JSON key')
+        result[key] = value
+    return result
+
+
+def request_object(data):
+    """Decode bounded request bytes, including the BOM written by some Windows editors."""
+    if len(data) > MAX_JOB_BYTES:
+        raise invalid('The job file exceeds 1 MB')
+    try:
+        return json.loads(data.decode('utf-8-sig'), object_pairs_hook=unique_object)
+    except (ValueError, RecursionError):
+        raise invalid('The job file must be UTF-8 JSON with unique keys and limited nesting')
+
+
 def read_json(path):
     """A JSON object from path, or None when it is missing, unreadable or not an object."""
     try:
         with open(str(path), 'rb') as stream:
-            value = json.loads(stream.read().decode('utf-8'))
-    except (OSError, ValueError):
+            value = request_object(stream.read(MAX_JOB_BYTES + 1))
+    except (OSError, ValueError, JobError):
         return None
     return value if isinstance(value, dict) else None
 
@@ -233,6 +284,8 @@ def validate(job, stem):
     output = job['output_dir']
     if not isinstance(output, str) or not output or '\x00' in output:
         raise invalid('output_dir must be a path')
+    if '..' in output.replace('\\', '/').split('/'):
+        raise invalid('output_dir must not contain parent steps')
     if not (os.path.isabs(output) and Path(output).is_absolute()):
         raise invalid('output_dir must be an absolute path')
     designs = job.get('designs', 'all')
@@ -432,42 +485,12 @@ class Service:
         return sorted(found)
 
     def read_job(self, stem):
-        """(bytes, modified time) of a job file that may be read, or None: a file that is a link or
-        not a regular file, larger than MAX_JOB_BYTES, or (where the system says) not owned by
-        this user is never read nor claimed."""
-        path = self.job_path(stem)
-        try:
-            info = os.lstat(str(path))
-        except OSError:
-            return None
-        if not S_ISREG(info.st_mode) or info.st_size > MAX_JOB_BYTES:
-            return None
-        if hasattr(os, 'getuid') and info.st_uid != os.getuid():
-            return None
-        try:
-            handle = os.open(str(path), os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_BINARY', 0))
-            with os.fdopen(handle, 'rb') as stream:
-                data = stream.read(MAX_JOB_BYTES + 1)
-        except OSError:
-            return None
-        if len(data) > MAX_JOB_BYTES:
-            return None
-        return data, info.st_mtime
+        return read_request_file(self.job_path(stem))
 
     @staticmethod
     def parse(data, stem):
         """The Job in a job file's bytes, or JobError."""
-        try:
-            text = data.decode('utf-8')
-        except UnicodeDecodeError:
-            raise invalid('The job file is not UTF-8')
-        if text.startswith('﻿'):
-            raise invalid('The job file starts with a byte-order mark')
-        try:
-            job = json.loads(text)
-        except ValueError:
-            raise invalid('The job file is not valid JSON')
-        return validate(job, stem)
+        return validate(request_object(data), stem)
 
     # ---- status files ---------------------------------------------------------------------------
     def new_status(self, stem, state, **fields):
@@ -521,11 +544,9 @@ class Service:
         for stem in self.job_ids(names):
             if stem + '.status.json' in names:
                 continue
-            read = self.read_job(stem)
-            if read is None:
-                continue  # never claimed: a link, too large, not this user's, or gone
-            data, modified = read
+            modified = time.time()
             try:
+                data, modified = self.read_job(stem)
                 job, problem = self.parse(data, stem), None
             except JobError as error:
                 job, problem = None, error
@@ -552,15 +573,18 @@ class Service:
             status = read_json(self.status_path(stem))
             if not status or status.get('state') != 'queued' or status.get('agent_pid') != self.pid:
                 continue
-            read = self.read_job(stem)
+            try:
+                read = self.read_job(stem)
+            except JobError:
+                read = None
             requested = modified = 0.0
             if read is not None:
                 modified = read[1]
                 try:
-                    requested = parse_time(json.loads(read[0].decode('utf-8')).get('requested'))
+                    requested = self.parse(read[0], stem).requested
                     if requested is None:
                         requested = modified
-                except (ValueError, AttributeError):
+                except (ValueError, AttributeError, JobError):
                     requested = modified
             found.append(((requested, modified, stem), stem, status))
         # A queued job whose job file is gone has its status found through the queued set too.
@@ -640,11 +664,8 @@ class Service:
         except OSError:
             pass
         try:
-            read = self.read_job(stem)
-            if read is None:
-                self.finish(status, CANCELED, CANCELED, 'The job file was removed before it ran.')
-                return
             try:
+                read = self.read_job(stem)
                 job = self.parse(read[0], stem)
             except JobError as error:
                 self.finish(status, 'failed', error.reason, error.message)

@@ -14,6 +14,10 @@ class CodeChecks(unittest.TestCase):
     def test_unused_import(self):
         self.assert_repaired('import os\n', 'import os\nprint(os.name)\n', 'unused-import')
 
+    def test_findings_point_at_the_binding_line(self):
+        source = 'import os\nimport json\n\ndef f():\n    x = 1\n    y = 2\n    return y\n\nprint(os)\n'
+        self.assertEqual(check_source(source), [(2, 'unused-import', 'json'), (5, 'unused-local', 'x')])
+
     def test_undefined_name(self):
         self.assert_repaired('def run():\n    return missing\n',
                              'missing = 1\ndef run():\n    return missing\n', 'undefined-name')
