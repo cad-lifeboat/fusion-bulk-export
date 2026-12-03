@@ -2,6 +2,7 @@
 write; a folder without them (older versions) reads as cad-export-manifest/1, and one naming a
 schema this version does not know is refused, never guessed at."""
 import json
+import re
 from pathlib import Path
 import tempfile
 from types import SimpleNamespace as NS
@@ -17,6 +18,78 @@ from fusion_bulk_export.fusion import FusionAdapter  # noqa: E402
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def validate(value, rule, schema, path='$'):
+    """Validate the vocabulary used by the contract, including writer field coverage.
+
+    Readers allow additive fields; this test deliberately rejects undocumented writer fields.
+    """
+    if '$ref' in rule:
+        return validate(value, schema['$defs'][rule['$ref'].split('/')[-1]], schema, path)
+    if 'allOf' in rule:
+        merged = dict(rule)
+        merged.pop('allOf')
+        merged['properties'] = dict(rule.get('properties', {}))
+        merged['required'] = list(rule.get('required', []))
+        for part in rule['allOf']:
+            inherited = schema['$defs'][part['$ref'].split('/')[-1]]
+            merged['properties'].update(inherited['properties'])
+            merged['required'].extend(inherited.get('required', []))
+        return validate(value, merged, schema, path)
+    for keyword in ('oneOf', 'anyOf'):
+        if keyword in rule:
+            matches = 0
+            for part in rule[keyword]:
+                try:
+                    validate(value, part, schema, path)
+                    matches += 1
+                except AssertionError:
+                    pass
+            assert matches == 1 if keyword == 'oneOf' else matches > 0, path
+    if 'not' in rule:
+        try:
+            validate(value, rule['not'], schema, path)
+        except AssertionError:
+            pass
+        else:
+            raise AssertionError(path + ': forbidden value')
+    types = {'object': lambda v: isinstance(v, dict), 'array': lambda v: isinstance(v, list),
+             'string': lambda v: isinstance(v, str), 'integer': lambda v: type(v) is int,
+             'number': lambda v: type(v) in (int, float), 'boolean': lambda v: type(v) is bool,
+             'null': lambda v: v is None}
+    if 'type' in rule:
+        allowed = rule['type'] if isinstance(rule['type'], list) else [rule['type']]
+        assert any(types[t](value) for t in allowed), path + ': type'
+    if 'const' in rule:
+        assert value == rule['const'], path + ': const'
+    if 'enum' in rule:
+        assert value in rule['enum'], path + ': enum'
+    if isinstance(value, dict):
+        assert set(rule.get('required', [])) <= set(value), path + ': required'
+        if 'properties' in rule:
+            # allOf may contribute inherited fields.
+            known = set(rule['properties'])
+            for part in rule.get('allOf', []):
+                known.update(schema['$defs'][part['$ref'].split('/')[-1]]['properties'])
+            assert set(value) <= known, path + ': undocumented ' + str(set(value) - known)
+            for key, child in value.items():
+                if key in rule['properties']:
+                    validate(child, rule['properties'][key], schema, path + '.' + key)
+        if isinstance(rule.get('additionalProperties'), dict):
+            for key, child in value.items():
+                if key not in rule.get('properties', {}):
+                    validate(child, rule['additionalProperties'], schema, path + '.' + key)
+    if isinstance(value, list):
+        assert len(value) >= rule.get('minItems', 0), path
+        for i, child in enumerate(value):
+            validate(child, rule.get('items', {}), schema, path + '[%d]' % i)
+    if isinstance(value, str):
+        assert len(value) >= rule.get('minLength', 0), path
+        if 'pattern' in rule:
+            assert re.search(rule['pattern'], value), path
+    if type(value) in (int, float) and 'minimum' in rule:
+        assert value >= rule['minimum'], path
+
+
 class ManifestSchemaTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix='fusion-')
@@ -26,6 +99,63 @@ class ManifestSchemaTests(unittest.TestCase):
 
     def manifest(self):
         return json.loads((self.root / 'manifest.json').read_bytes().decode('utf-8'))
+
+    def test_representative_export_matches_contract(self):
+        schema = json.loads((ROOT / 'docs/manifest-schema.json').read_text())
+        assembly = fake.File('Assembly', 'assembly', references=1)
+        part = assembly.childReferences.items[0]
+        broken = fake.File('Failed', 'failed')
+        broken.open_error = RuntimeError('Synthetic failure')
+        missing = fake.File('Missing assembly', 'missing', references=1)
+        libraries = fake.ToolLibraries({'LocalLibraryLocation': {'Tools': fake.ToolLibrary(2)}})
+        for version in (3, 4):
+            assembly.versionNumber = version
+            part.versionNumber = version
+            exporter = Exporter(self.root, self.adapter)
+            exporter.cam = fake.cam_module(libraries)
+            exporter.run(fake.data([part, assembly, missing, broken, fake.File('Upload', 'upload', extension='pdf')]),
+                         tool_libraries=True, f3z_bundles=True)
+        manifest = self.manifest()
+        self.assertTrue(any(e.get('f3z') for e in manifest['entries']))
+        self.assertTrue(any(e.get('f3z_not_built') for e in manifest['entries']))
+        self.assertTrue(any(e['status'] == 'moved' for e in manifest['entries']))
+        self.assertTrue(any(e['status'] == 'failed' for e in manifest['entries']))
+        self.assertTrue(manifest['tool_libraries'])
+        validate(manifest, schema, schema)
+
+    def test_bundle_member_links_are_optional_lists_of_names(self):
+        schema = json.loads((ROOT / 'docs/manifest-schema.json').read_text())
+        rule = schema['$defs']['bundleMember']
+        member = dict(name='Assembly.f3d', id='assembly', sha256='a' * 64)
+        validate(member, rule, schema)  # Bundles written before links were recorded.
+        for links in ([], ['Part.f3d']):
+            validate(dict(member, links=links), rule, schema)
+        for links in ('Part.f3d', [None], [42]):
+            with self.assertRaises(AssertionError):
+                validate(dict(member, links=links), rule, schema)
+
+    def test_history_records_match_contract(self):
+        schema = json.loads((ROOT / 'docs/manifest-schema.json').read_text())
+        for extra in ({'built': '2026-01-01T00:00:00+00:00', 'kept_as': 'Assembly old.f3z'},
+                      {'exported': None, 'left': 'File changed on disk'},
+                      {'removed': '2026-01-01T00:00:00+00:00'}):
+            record = dict(path='Assembly.f3z', bytes=12, sha256='a' * 64,
+                          date='2026-01-02T00:00:00+00:00', **extra)
+            validate(record, schema['$defs']['olderFile'], schema)
+
+    def test_markdown_contract_tables_match_schema(self):
+        schema = json.loads((ROOT / 'docs/manifest-schema.json').read_text())
+        text = (ROOT / 'docs/manifest-schema.md').read_text()
+        for name, rule in [('manifest', schema)] + list(schema['$defs'].items()):
+            if 'properties' not in rule:
+                continue
+            marker = '<!-- contract: ' + name + ' -->'
+            self.assertIn(marker, text)
+            table = text.split(marker, 1)[1].split('<!-- /contract -->', 1)[0]
+            fields = re.findall(r'^\| `([^`]+)` \|', table, re.M)
+            self.assertEqual(set(fields), set(rule['properties']), name)
+            required = set(re.findall(r'^\| `([^`]+)` \|[^|]*\| required \|', table, re.M))
+            self.assertEqual(required, set(rule.get('required', [])), name)
 
     def test_every_write_names_schema_and_exporter_first(self):
         Exporter(self.root, self.adapter).run(fake.data([fake.File('Part', 'part')]))
