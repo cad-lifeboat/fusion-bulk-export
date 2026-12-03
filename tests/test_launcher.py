@@ -24,6 +24,63 @@ class LauncherTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
 
+    def test_cli_rejects_file_output_for_every_command(self):
+        output = self.root / 'file'
+        output.write_text('keep', encoding='utf-8')
+        for command in ('inventory', 'export', 'status', 'check', 'stop', 'bundle'):
+            with self.subTest(command=command), patch.object(launcher, 'start', return_value=0):
+                with self.assertRaises(SystemExit) as stopped:
+                    launcher.main([command, str(output)])
+                self.assertEqual(str(stopped.exception.code), 'OUTPUT must be a folder, not a file.')
+        self.assertEqual(output.read_text(encoding='utf-8'), 'keep')
+
+    def test_each_command_help_explains_output_and_exit_codes(self):
+        for command in ('inventory', 'export', 'status', 'check', 'stop', 'bundle'):
+            with self.subTest(command=command), contextlib.redirect_stdout(io.StringIO()) as stream:
+                with self.assertRaises(SystemExit) as stopped:
+                    launcher.main([command, '--help'])
+                self.assertEqual(stopped.exception.code, 0)
+                self.assertIn('Exit status:', stream.getvalue())
+                self.assertIn('relative', stream.getvalue())
+
+    def test_cli_invalid_arguments_do_not_start_jobs(self):
+        invalid = [[], ['--limit', '0'], ['--limit', '-1'],
+                   ['--older-versions', 'unknown'],
+                   ['--designs-only', '--tool-libraries-only'],
+                   ['--no-tool-libraries', '--tool-libraries-only']]
+        for flags in invalid:
+            argv = ['export'] if not flags else ['export', str(self.root / 'out')] + flags
+            with self.subTest(flags=flags), patch.object(launcher, 'start') as start, \
+                    contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit) as stopped:
+                    launcher.main(argv)
+                self.assertEqual(stopped.exception.code, 2)
+                start.assert_not_called()
+
+    def test_cli_export_flags_reach_start(self):
+        flags = ['--project', 'p', '--project', 'q', '--folder', 'r:Parts',
+                 '--folder', 's:id=folder-id', '--limit', '3', '--designs-only',
+                 '--no-step', '--older-versions', 'keep', '--no-tool-libraries',
+                 '--f3z', '--drawings', '--restart-fusion', '--max-restarts', '2']
+        with patch.object(launcher, 'start', return_value=0) as start:
+            self.assertEqual(launcher.main(['export', str(self.root / 'out')] + flags), 0)
+        args = start.call_args[0][0]
+        self.assertEqual(args.project, ['p', 'q'])
+        self.assertEqual(launcher.folder_map(args.folder), {'r': ['Parts'], 's': [{'id': 'folder-id'}]})
+        self.assertEqual(args.limit, 3)
+        self.assertEqual(args.older_versions, 'keep')
+        self.assertEqual(args.restart_fusion, 'polite')
+        self.assertEqual(args.max_restarts, 2)
+        for flag in ('designs_only', 'no_step', 'no_tool_libraries', 'f3z', 'drawings'):
+            self.assertTrue(getattr(args, flag))
+
+    def test_cli_relative_and_home_output_paths(self):
+        with patch.object(launcher, 'start', return_value=0) as start:
+            launcher.main(['inventory', 'relative-output'])
+            self.assertEqual(start.call_args[0][0].output, str(Path.cwd() / 'relative-output'))
+            launcher.main(['inventory', '~/export-output'])
+            self.assertEqual(start.call_args[0][0].output, str(Path.home() / 'export-output'))
+
     def test_addins_dir_per_os(self):
         mac = launcher.addins_dir('Darwin', {'HOME': '/Users/u'})
         self.assertEqual(mac.as_posix(), '/Users/u/Library/Application Support/Autodesk/Autodesk Fusion 360/API/AddIns')

@@ -46,7 +46,8 @@ Below, `python3` means `py` on Windows and `OUT` is the output folder.
 2. **Get the code.** `git clone` this repository, or download and unzip it. Work from
    its root folder.
 3. **Pick OUT**, an absolute path: `~/FusionExport` on macOS, `C:\FusionExport` on
-   Windows. On Windows OUT may be at most 200 UTF-16 code units. Use the same OUT for every run.
+   Windows. Relative OUT paths use the current folder; a leading `~` expands to home; OUT cannot be a file.
+   On Windows OUT may be at most 200 UTF-16 code units. Use the same OUT for every run.
 4. **Inventory** (opens no design): `python3 scripts/autorun.py inventory OUT`. It prints
    hub, project, file and design counts; tell the person the counts only. If it says the
    add-in has not started, ask the person to switch it on (above); the command keeps
