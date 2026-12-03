@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Harden job readers with bounded reads, duplicate-key rejection, BOM support and file identity checks; unsafe job files receive failed statuses, and output paths with parent steps are refused.
+
 - Report wording: retry hints name failed items with singular and plural counts, empty sections describe their own list, and slow-item notes no longer promise a successful export.
 - `scripts/autorun.py`: an OUT that is an existing file is refused in one line by every command (`stop` crashed with a traceback), and each command's `--help` explains OUT (relative to the current folder, `~` expanded) and its exit codes.
 

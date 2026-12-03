@@ -32,7 +32,7 @@ design list.
 - The add-in creates `~/.cad-export`, `agents` and `jobs` if missing, owner-only (mode 0700 on
   macOS). `~` is the home of the person running Fusion (`Path.home()`; on Windows
   `%USERPROFILE%`).
-- All JSON is UTF-8 without a byte-order mark. Times are ISO 8601 with a UTC offset.
+- All JSON is UTF-8; incoming jobs may start with a byte-order mark. Duplicate keys are refused. Times are ISO 8601 with a UTC offset.
 - **JSON updates are written atomically, by both sides** (the exclusive-create fallback
   for a new status file is the exception described below): write the whole content to a temporary
   file in the same folder whose name starts with a dot (`.<job id>.json.<random>.tmp`), flush it,
@@ -394,18 +394,18 @@ minus reading `autorun.json`).
 | queue | one `autorun.json` at a time; refused with "busy" while the button export runs | **New**: queued instead of refused. |
 | agent file | `autorun.alive` beside the add-in (time, busy) | **New** place and fields; `autorun.alive` stays for the launcher. |
 
-`autorun.json` keeps working unchanged for the command-line launcher.
+`autorun.json` keeps working for the command-line launcher; it uses the same bounded UTF-8/BOM and duplicate-key checks.
 
 ## Security
 
 - The add-in reads jobs only from `~/.cad-export/jobs` of the user running Fusion, and writes only
   there, in `~/.cad-export/agents`, and inside each job's `output_dir`.
-- It skips (and never claims) a job file that is a symbolic link, is not a regular file, is
-  larger than 1 MB, or (macOS, Linux) is not owned by the user running Fusion. It creates its folders
-  owner-only.
+- It answers with a failed status when a job file is a symbolic link, is not a regular file, is
+  larger than 1 MB, changes during reading, or (macOS, Linux) is not owned by the user running Fusion.
+  Reads are capped at 1 MB plus one byte. It creates its folders owner-only.
 - A job can only ask for this add-in's own export or inventory. No field is ever run as a
   command, loaded as code or used as a URL; paths in a job are used only as the export folder.
-- `output_dir` must be absolute; the existing checks on the export folder apply (on Windows at
+- `output_dir` must be absolute and contain no `..` steps (network shares and linked output folders are allowed); the existing checks on the export folder apply (on Windows at
   most 200 characters; a folder Fusion cannot use is refused).
 - It never uploads, changes or deletes anything in the Fusion account. The only deleting a job
   can cause is `older_versions: "delete"` of files this export wrote earlier in `output_dir`.

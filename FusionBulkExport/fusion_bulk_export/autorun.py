@@ -62,7 +62,6 @@ autorun-result.json in autorun-output beside the add-in (never in the job's outp
 may be the running export's) says busy (true) with the reason, and the command can simply be run
 again.
 """
-import json
 from pathlib import Path
 import re
 import time
@@ -107,10 +106,17 @@ class Log:
 
 
 def read_config(config_path):
-    text = config_path.read_text(encoding='utf-8')
+    from .jobs import read_request_file, request_object
+    data, _ = read_request_file(config_path)
     # One-shot: later Fusion launches start normally instead of exporting again.
     config_path.replace(config_path.with_name(config_path.name + '.last'))
-    config = json.loads(text)
+    config = request_object(data)
+    if not isinstance(config, dict):
+        raise ValueError('The job must be a JSON object')
+    if not isinstance(config.get('output'), str) or not config['output'] or '\x00' in config['output']:
+        raise ValueError('output must be a path')
+    if '..' in config['output'].replace('\\', '/').split('/'):
+        raise ValueError('output must not contain parent steps')
     output = Path(config['output']).expanduser()
     if not output.is_absolute():
         raise ValueError('output must be an absolute path')

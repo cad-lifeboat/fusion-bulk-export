@@ -81,6 +81,14 @@ def check_source(source, filename='<source>'):
         scope = tree if table is symbols else scopes.get((table.get_name(), table.get_lineno()))
         scope_loads = {node.id for node in ast.walk(scope) if isinstance(node, ast.Name)
                        and isinstance(node.ctx, (ast.Load, ast.Del))} if scope is not None else set()
+        # Where each name is first bound in this scope, so findings point at that line.
+        bound = {}
+        for node in (ast.walk(scope) if scope is not None else ()):
+            if isinstance(node, (ast.Import, ast.ImportFrom)):
+                for alias in node.names:
+                    bound.setdefault(alias.asname or alias.name.split('.')[0], node.lineno)
+            elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
+                bound.setdefault(node.id, node.lineno)
         for symbol in table.get_symbols():
             name = symbol.get_name()
             used = symbol.is_referenced() or name in free_uses or name in scope_loads
@@ -96,7 +104,7 @@ def check_source(source, filename='<source>'):
                   and not symbol.is_namespace()):
                 rule = 'unused-local'
             if rule:
-                findings.append((table.get_lineno() or 1, rule, name))
+                findings.append((bound.get(name) or table.get_lineno() or 1, rule, name))
     return sorted(findings)
 
 
