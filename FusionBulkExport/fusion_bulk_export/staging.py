@@ -65,26 +65,57 @@ class Staging:
         os.makedirs(long_path(path))
         return path
 
+    def ready(self, staged):
+        """Return readable nonempty output immediately, retrying briefly if unavailable.
+
+        Only accept an alternate spelling tied to this unique request, never an unrelated
+        staging file. The normal path does not scan the folder or wait.
+        """
+        requested = Path(staged)
+        for attempt in range(20):
+            try:
+                path = requested
+                if not os.path.isfile(long_path(path)):
+                    candidates = [p for p in requested.parent.iterdir()
+                                  if p.name.lower().startswith(requested.stem.lower())
+                                  and p.suffix.lower() == requested.suffix.lower()]
+                    if len(candidates) == 1:
+                        path = candidates[0]
+                with open(long_path(path), 'rb') as stream:
+                    if stream.read(1):
+                        return str(path)
+            except OSError as error:
+                if error.errno not in (errno.ENOENT, errno.EACCES, errno.EPERM):
+                    raise
+            if attempt < 19:
+                time.sleep(0.05)
+        raise OSError(errno.EIO, 'Fusion output is missing, empty or locked')
+
     def place(self, staged, final):
-        """Move a staged file to its final path (replacing a file there)."""
+        """Move output into place, replacing the destination selected by resume."""
+        staged = self.ready(staged)
         try:
             replace_file(staged, final)
         except OSError as error:
             if error.errno != errno.EXDEV and getattr(error, 'winerror', None) != 17:
                 raise
-            # The temporary folder is on another disk or a network share: copy beside the final
-            # file, rename it into place, then remove the staged one.
-            partial = str(final) + '.partial'
+            # A short unique name beside the destination also avoids extending an already
+            # maximum-length filename with '.partial'. Never reuse another run's partial.
+            partial = str(Path(final).parent / (uuid.uuid4().hex + '.partial'))
             try:
                 shutil.copyfile(long_path(staged), long_path(partial))
+                with open(long_path(partial), 'r+b') as stream:  # Windows: fsync needs write access
+                    os.fsync(stream.fileno())
                 replace_file(partial, final)
-            except BaseException:
+            finally:
                 try:
                     os.unlink(long_path(partial))
                 except OSError:
                     pass
-                raise
-            os.unlink(long_path(staged))
+            try:
+                os.unlink(long_path(staged))
+            except OSError:
+                pass  # publication succeeded; a locked staging leftover is cleaned next run
         return str(final)
 
     def clean(self):
