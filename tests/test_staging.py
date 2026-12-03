@@ -149,7 +149,7 @@ class StagingSafetyTests(unittest.TestCase):
         replace = staging.os.replace
         events = []
         def move(source, target):
-            if Path(source) == self.source:
+            if Path(source).name == self.source.name:  # long_path may add a prefix
                 raise OSError(errno.EXDEV, 'cross-device')
             events.append('publish')
             self.assertEqual(self.target.read_bytes(), b'previous')
@@ -178,11 +178,11 @@ class StagingSafetyTests(unittest.TestCase):
         self.source.write_bytes(b'complete')
         replace, unlink = staging.os.replace, staging.os.unlink
         def move(source, target):
-            if Path(source) == self.source:
+            if Path(source).name == self.source.name:  # long_path may add a prefix
                 raise OSError(errno.EXDEV, 'cross-device')
             replace(source, target)
         def remove(path):
-            if Path(path) == self.source:
+            if Path(path).name == self.source.name:
                 raise PermissionError(errno.EACCES, 'locked')
             unlink(path)
         with patch.object(staging.os, 'replace', side_effect=move), \
@@ -197,7 +197,7 @@ class StagingSafetyTests(unittest.TestCase):
         error.winerror = 17
         replace = staging.os.replace
         def move(source, target):
-            if Path(source) == self.source:
+            if Path(source).name == self.source.name:  # long_path may add a prefix
                 raise error
             replace(source, target)
         with patch.object(staging.os, 'replace', side_effect=move):
