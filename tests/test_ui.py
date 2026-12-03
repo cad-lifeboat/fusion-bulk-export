@@ -1394,6 +1394,20 @@ class ResultsPageTests(unittest.TestCase):
         body = re.sub(r'<style>.*?</style>', '', body, flags=re.S)
         return ' '.join(markup.unescape(re.sub(r'<[^>]+>', ' ', body)).split())
 
+    def test_cleanup_keeps_current_page_and_unrelated_files(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            keep = root / (self.results.PAGE_PREFIX + 'current.html')
+            old = root / (self.results.PAGE_PREFIX + 'old.html')
+            unrelated = root / 'settings.json'
+            keep.write_bytes(b'current')
+            old.write_bytes(b'old')
+            unrelated.write_bytes(b'{}')
+            self.results.remove_pages(root, keep=keep)
+            self.assertEqual(keep.read_bytes(), b'current')
+            self.assertEqual(unrelated.read_bytes(), b'{}')
+            self.assertFalse(old.exists())
+
     def test_the_summary_reads_without_scripts(self):
         html = self.results.page_html(self.data)
         text = self.text(html)

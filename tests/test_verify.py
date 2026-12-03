@@ -249,5 +249,35 @@ class CheckFolderTests(unittest.TestCase):
         self.assertNotIn('Empty', stream.getvalue())
 
 
+class ReadOnlyVerificationTests(unittest.TestCase):
+    setUp = CheckFolderTests.setUp
+
+    def test_check_replays_latest_failure_without_consuming_journal(self):
+        from fusion_bulk_export import checks
+        from fusion_bulk_export.journal import Journal
+        entry = dict(self.manifest['entries'][0], status='failed', error='interrupted')
+        path = self.root / 'manifest.journal'
+        Journal(path).append(entry)
+        before = path.read_bytes()
+        manifest = (self.root / 'manifest.json').read_bytes()
+        totals = checks.check_folder(self.root)
+        self.assertEqual(totals['failed'], 1)
+        self.assertEqual(totals['failed_checks'], 1)
+        self.assertEqual(path.read_bytes(), before)
+        self.assertEqual((self.root / 'manifest.json').read_bytes(), manifest)
+
+    def test_same_size_changed_upload_is_not_reported_as_good(self):
+        import hashlib
+        from fusion_bulk_export import checks
+        path = self.root / 'upload.bin'
+        path.write_bytes(b'new!')
+        entry = dict(key='upload', kind='file', status='done', files=[dict(
+            path=path.name, bytes=4, sha256=hashlib.sha256(b'old!').hexdigest())])
+        (self.root / 'manifest.json').write_text(json.dumps(dict(entries=[entry])))
+        totals = checks.check_folder(self.root)
+        self.assertEqual((totals['changed'], totals['failed_checks']), (1, 1))
+        self.assertEqual(path.read_bytes(), b'new!')
+
+
 if __name__ == '__main__':
     unittest.main()
