@@ -19,7 +19,7 @@ from . import checks, memory
 from .journal import Journal, replay
 from .lock import FolderBusy, FolderLock  # noqa: F401 (FolderBusy: raised by run)
 from .names import (LINKED_SUFFIX, NAME_LIMIT, OLDER_FOLDER, WINDOWS_LIMIT, WINDOWS_NAME_LIMIT, Names, absolute_path,
-                    clean, design_suffixes, long_path, output_root_problem, too_long, windows_length)
+                    clean, design_suffixes, fold, long_path, output_root_problem, too_long, windows_length)
 from .power import inside_fusion, keep_awake
 from .staging import Staging
 from .words import plural
@@ -943,6 +943,7 @@ class Exporter:
         # the manifest, or claimed by an item in this run). A file on disk that no item holds
         # (the user's own, or left by a run that stopped before recording it) is never written over.
         self.holders = {}
+        self.disk_names = {}  # portable aliases present before allocating in each directory
         for entry in self.manifest['entries']:
             self.names.remember(entry)
             self.hold(entry)
@@ -1160,6 +1161,19 @@ class Exporter:
         """Whether the item with this cloud id may write location/name: nothing is there, or what
         is there is its own (an earlier version, an earlier attempt, its record before this run)."""
         relative = location + '/' + name if location else name
+        if location not in self.disk_names:
+            try:
+                existing = os.listdir(long_path(self.root / location))
+            except OSError:  # missing, or a path the system cannot list (too long): as lexists below
+                existing = []
+            aliases = {}
+            for existing_name in existing:
+                aliases.setdefault(fold(existing_name), []).append(existing_name)
+            self.disk_names[location] = aliases
+        for existing_name in self.disk_names[location].get(fold(name), ()):
+            existing = location + '/' + existing_name if location else existing_name
+            if existing not in owned and str(file_id) not in self.holders.get(existing, ()):
+                return False
         if relative in owned or str(file_id) in self.holders.get(relative, ()):
             return True
         return not os.path.lexists(long_path(self.root / relative))

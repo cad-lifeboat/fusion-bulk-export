@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Avoid existing file aliases that differ only in case or Unicode normalization, and escape Windows superscript-digit device names.
+
 - Harden job readers with bounded reads, duplicate-key rejection, BOM support and file identity checks; unsafe job files receive failed statuses, and output paths with parent steps are refused.
 
 - Report wording: retry hints name failed items with singular and plural counts, empty sections describe their own list, and slow-item notes no longer promise a successful export.

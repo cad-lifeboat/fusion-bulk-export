@@ -9,6 +9,28 @@ from fusion_bulk_export.core import Exporter
 
 
 class NamesTests(unittest.TestCase):
+    def test_superscript_device_names(self):
+        for prefix in ('COM', 'LPT'):
+            for digit in '¹²³':
+                for suffix in ('', '.txt'):
+                    with self.subTest(prefix=prefix, digit=digit, suffix=suffix):
+                        self.assertTrue(names.clean(prefix + digit + suffix).startswith('_'))
+
+    def test_disk_aliases_are_not_available_to_another_item(self):
+        for existing in ('PART v3.f3d', 'Cafe\u0301 v3.f3d'):
+            with self.subTest(existing=existing), tempfile.TemporaryDirectory() as root:
+                exporter = Exporter(Path(root), None)
+                directory = Path(root) / 'Hub' / 'Project'
+                directory.mkdir(parents=True)
+                original = directory / existing
+                original.write_bytes(b'earlier item')
+                file = fake.File('part' if existing.startswith('PART') else 'Café', 'new')
+                from fusion_bulk_export.core import walk
+                hub, project, folders, file = next(iter(walk(fake.data([file]))))
+                stem, _ = exporter.destination(hub, project, folders, file)
+                self.assertNotEqual(names.fold(stem.name + '.f3d'), names.fold(existing))
+                self.assertEqual(original.read_bytes(), b'earlier item')
+
     def test_leading_dots_are_visible(self):
         self.assertEqual(names.clean('.part'), '_part')
 
@@ -38,7 +60,8 @@ class NamesTests(unittest.TestCase):
 
     def test_cleaned_collisions_are_order_independent_and_resume(self):
         pairs = [('Part', 'part'), ('Café', 'Cafe\u0301'), ('a:b', 'a?b'),
-                 ('😀', '😀'), ('///', '???'), ('ß' * 50, 'SS' * 50)]
+                 ('😀', '😀'), ('///', '???'), ('ß' * 50, 'SS' * 50),
+                 ('Part.', 'Part '), ('CON', '_CON'), ('x' * 110, 'x' * 111)]
         for pair in pairs:
             with self.subTest(pair=pair):
                 mappings = []
@@ -87,6 +110,20 @@ class NamesTests(unittest.TestCase):
                     self.assertEqual(len({names.fold(p) for p in paths.values()}), 2)
                     results.append(paths)
             self.assertEqual(*results)
+
+    def test_later_item_and_rename_cannot_take_recorded_paths(self):
+        allocator = names.Names()
+        allocator.remember(dict(id='a', kind='design', version=3, base='Part',
+                                location='Hub/Project', identities=['hub:h', 'project:p']))
+        # A later item, or an existing item renamed to the first item's name.
+        for identity in ('file:new', 'file:renamed'):
+            base = allocator.claim_group('Hub/Project', 'part',
+                                         names.design_suffixes(3), identity)
+            self.assertNotEqual(names.fold(base), names.fold('Part'))
+        # A new version must still avoid the other item's recorded version paths.
+        base = allocator.claim_group('Hub/Project', 'part', names.design_suffixes(4), 'file:new')
+        allocator.claim_group('Hub/Project', 'Part', names.design_suffixes(4), 'file:a')
+        self.assertEqual(allocator.taken['Hub/Project'][names.fold(base + ' v4.f3d')], 'file:new')
 
     def test_tagged_name_survives_new_version_before_other_design(self):
         allocator = names.Names()
