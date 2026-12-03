@@ -640,3 +640,16 @@ class RegressionTests(Base):
         members = f3z.plan(f3z.Archives(self.folder.manifest), a)
         self.assertEqual([m['version'] for m in members], [1, 1, 2])
         self.assertEqual(len(set(m['name'] for m in members)), 3)
+
+
+class BundleSourceSafetyTests(Base):
+    def test_missing_source_keeps_previous_bundle_unchanged(self):
+        self.bracket()
+        self.assertEqual(self.build()['built'], 1)
+        path = self.root / self.asm['f3z']['path']
+        before = path.read_bytes()
+        (self.root / self.pin['files'][0]['path']).unlink()
+        builder = f3z.Builder(self.root, self.folder.manifest)
+        self.assertEqual(builder.one(self.asm), 'not_built')
+        self.assertEqual(path.read_bytes(), before)
+        self.assertFalse(list(self.root.rglob('.f3z-*.tmp')))

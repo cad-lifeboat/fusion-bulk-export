@@ -170,3 +170,83 @@ class AdditionalRecoveryTests(Base):
         finally:
             for lock in winners:
                 lock.release()
+
+
+class JournalDurabilityTests(unittest.TestCase):
+    def test_replay_last_record_wins_and_is_idempotent(self):
+        from fusion_bulk_export.journal import replay
+        manifest = dict(entries=[dict(key='a', status='failed'), dict(key='b', status='done')])
+        records = [dict(key='a', status='done'), dict(key='a', status='failed'),
+                   dict(key='c', status='done')]
+        for _ in range(2):
+            self.assertEqual(replay(manifest, records), 3)
+            self.assertEqual(manifest['entries'], [dict(key='b', status='done'),
+                             dict(key='a', status='failed'), dict(key='c', status='done')])
+
+    def test_malformed_records_do_not_hide_later_finished_items(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'manifest.journal'
+            path.write_bytes(b'null\n[]\n{"entry":null}\n{"entry":{}}\ninvalid\n'
+                             b'{"entry":{"key":"kept","status":"done"}}\n')
+            self.assertEqual(Journal(path).read(), [dict(key='kept', status='done')])
+
+    def test_sync_failure_is_reported_and_record_remains_readable(self):
+        with tempfile.TemporaryDirectory() as folder:
+            journal = Journal(Path(folder) / 'manifest.journal')
+            with patch('fusion_bulk_export.journal.os.fsync', side_effect=OSError('sync failed')):
+                with self.assertRaises(OSError):
+                    journal.append(dict(key='a'))
+            self.assertEqual(journal.read(), [dict(key='a')])
+
+
+class LockFallbackTests(unittest.TestCase):
+    def test_exclusive_create_fallback_preserves_existing_lock(self):
+        from fusion_bulk_export.lock import FolderLock
+        with tempfile.TemporaryDirectory() as folder:
+            lock = FolderLock(folder)
+            path = Path(lock.path)
+            path.write_bytes(b'existing owner')
+            with patch('fusion_bulk_export.lock.os.link', side_effect=NotImplementedError):
+                with self.assertRaises(FileExistsError):
+                    lock.create(b'contender')
+            self.assertEqual(path.read_bytes(), b'existing owner')
+            self.assertEqual(list(Path(folder).iterdir()), [path])
+
+    def test_exclusive_create_fallback_writes_complete_facts(self):
+        from fusion_bulk_export.lock import FolderLock
+        with tempfile.TemporaryDirectory() as folder:
+            lock = FolderLock(folder)
+            with patch('fusion_bulk_export.lock.os.link', side_effect=OSError('unsupported')):
+                lock.create(b'{"pid":123}')
+            self.assertEqual(lock.facts(), dict(pid=123))
+            self.assertEqual(list(Path(folder).iterdir()), [Path(lock.path)])
+
+    def test_unknown_process_identity_does_not_steal_live_lock(self):
+        import json
+        import socket
+        from fusion_bulk_export.lock import FolderLock
+        with tempfile.TemporaryDirectory() as folder:
+            lock = FolderLock(folder, clock=lambda: 101)
+            Path(lock.path).write_text(json.dumps(dict(pid=os.getpid() + 1,
+                                      host=socket.gethostname(), started=100, identity='old')))
+            with patch('fusion_bulk_export.lock.process_identity', return_value=None), patch(
+                    'fusion_bulk_export.lock.process_alive', return_value=True):
+                self.assertFalse(lock.stale())
+
+
+class RecoverySaveOrderingTests(Base):
+    def test_failed_recovery_copy_keeps_journal_for_next_run(self):
+        from fusion_bulk_export.core import Exporter
+        data = fake.data([fake.File('Part', 'part')])
+        self.run_export(data)
+        entry = self.manifest['entries'][0]
+        journal = Journal(self.root / 'manifest.journal')
+        journal.append(entry)
+        exporter = Exporter(self.root, self.adapter)
+        with patch('fusion_bulk_export.core.shutil.copyfile', side_effect=OSError('copy failed')):
+            with self.assertRaises(OSError):
+                exporter.save()
+        self.assertEqual(journal.read(), [entry])
+        _, counts = self.run_export(data)
+        self.assertEqual(counts['up_to_date'], 1)
+        self.assertEqual(counts['exported'], 0)
