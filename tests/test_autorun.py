@@ -525,7 +525,7 @@ class TerminalResultTests(unittest.TestCase):
                 def complete(_):
                     result.write_text(json.dumps(dict(mode='export', counts={})), encoding='utf-8')
                 with contextlib.redirect_stdout(io.StringIO()):
-                    self.assertEqual(self.launcher.wait(self.root, self.root, 60, sleep=complete), 0)
+                    self.assertEqual(self.launcher.wait(self.root, self.root, 60, sleep=complete, clock=lambda: 0), 0)
 
     def test_non_memory_stops_return_failure(self):
         import contextlib

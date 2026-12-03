@@ -14,6 +14,7 @@ import tempfile
 from types import SimpleNamespace as NS
 import unittest
 from unittest.mock import patch
+from datetime import datetime, timedelta, timezone
 
 from tests import fake_adsk as fake
 
@@ -285,7 +286,12 @@ class HeartbeatTests(JobTestCase):
             original(hooks, state)
             times.append(json.loads(path.read_bytes())['updated'])
         self.submit()
-        with patch.object(jobs.JobHooks, 'progress', progress):
+        # Scheduling and serialized timestamps must advance together even when the host's
+        # wall clock has not ticked between writes.
+        epoch = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        def timestamp():
+            return (epoch + timedelta(seconds=clock[0])).isoformat()
+        with patch.object(jobs.JobHooks, 'progress', progress), patch.object(jobs, 'now', timestamp):
             self.handle()
         self.assertGreater(len(set(times)), 1)
 
@@ -690,10 +696,13 @@ class EntryFileTests(JobTestCase):
         service = module._jobs['service']
         service.beaten -= jobs.HEARTBEAT_SECONDS + 1
         before = json.loads(agent.read_bytes())['updated']
-        import time
-        time.sleep(0.002)
-        module._watcher.poll()
-        self.assertNotEqual(json.loads(agent.read_bytes())['updated'], before)
+        # No sleep can guarantee that a host's wall clock advances. Supply the next
+        # serialized timestamp and still require poll() to rewrite the agent file.
+        after = (datetime.fromisoformat(before) + timedelta(seconds=1)).isoformat()
+        with patch.object(jobs, 'now', return_value=after):
+            module._watcher.poll()
+        self.assertEqual(json.loads(agent.read_bytes())['updated'], after)
+        self.assertNotEqual(after, before)
         module.stop(None)
         self.assertFalse(agent.exists())
         self.assertNotIn('FusionBulkExportJobs', events)

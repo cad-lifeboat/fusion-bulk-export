@@ -262,7 +262,8 @@ class ToolLibraryTests(unittest.TestCase):
         self.run_export(older_versions=older_versions)
         return before, self.entry('Mills')
 
-    def test_a_changed_library_moves_its_previous_copy_to_older_versions_by_default(self):
+    @patch.object(core, 'now', return_value='2026-01-01T12:00:00+00:00')
+    def test_a_changed_library_moves_its_previous_copy_to_older_versions_by_default(self, timestamp):
         self.run_export()
         before = self.entry('Mills')
         self.locations['LocalLibraryLocation']['Mills'].tools = 4

@@ -1267,14 +1267,15 @@ class ExportTests(unittest.TestCase):
         # half-written .staging are left behind. The next run clears both by itself.
         import socket
         import time
-        dead = subprocess.Popen([sys.executable, '-c', 'pass'])
-        dead.wait()
-        (self.root / 'export.lock').write_text(json.dumps(dict(pid=dead.pid, host=socket.gethostname(),
+        # Model a dead process without letting the host reuse a reaped child's PID.
+        dead = os.getpid() + 1
+        (self.root / 'export.lock').write_text(json.dumps(dict(pid=dead, host=socket.gethostname(),
                                                                started=time.time() - 60)))
         (self.root / '.staging').mkdir()
         (self.root / '.staging' / 'a1b2c3.f3d').write_bytes(b'half written')
         (self.root / 'manifest.journal').write_text('{"entry": {"key": "cut sho')  # cut short by the crash
-        _, counts = self.run_export(fake.data([fake.File()]))
+        with patch('fusion_bulk_export.lock.process_alive', return_value=False):
+            _, counts = self.run_export(fake.data([fake.File()]))
         self.assertEqual(counts['exported'], 1)
         self.assertFalse((self.root / 'export.lock').exists())
         self.assertFalse((self.root / '.staging').exists())

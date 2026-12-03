@@ -304,14 +304,15 @@ class FolderLockTests(Base):
         import os
         import socket
         import time
-        value = dict(pid=os.getppid(), host=socket.gethostname(), started=time.time())
+        value = dict(pid=os.getpid() + 1, host=socket.gethostname(), started=time.time())
         value.update(facts)
         (self.root / 'export.lock').write_text(json.dumps(value))
 
-    def test_a_folder_in_use_by_another_process_is_refused_untouched(self):
+    @patch('fusion_bulk_export.lock.process_alive', return_value=True)
+    def test_a_folder_in_use_by_another_process_is_refused_untouched(self, alive):
         from fusion_bulk_export.lock import FolderBusy
         from fusion_bulk_export import errors
-        self.lock_file()  # the parent process: alive
+        self.lock_file()  # another process, whose liveness is controlled above
         staged = self.root / '.staging' / 'theirs.f3d'
         staged.parent.mkdir()
         staged.write_bytes(b'being written')
@@ -326,29 +327,33 @@ class FolderLockTests(Base):
 
     def test_stale_locks_are_taken_over_and_the_lock_is_released(self):
         import os
-        import subprocess
-        import sys
         import time
-        gone = subprocess.Popen([sys.executable, '-c', 'pass'])
-        gone.wait()
-        for facts in (dict(pid=gone.pid), dict(started=time.time() - 13 * 3600), dict(pid=os.getpid()), None):
+        # A reaped child's PID can already belong to another process on a busy runner.
+        gone = os.getpid() + 2
+        for facts in (dict(pid=gone), dict(started=time.time() - 13 * 3600), dict(pid=os.getpid()), None):
             if facts is None:  # unreadable and not made a moment ago
                 (self.root / 'export.lock').write_bytes(b'{half')
                 old = time.time() - 60
                 os.utime(str(self.root / 'export.lock'), (old, old))
             else:
                 self.lock_file(**facts)
-            self.run_export(fake.data([fake.File('Part', 'part')]))
+            # The age-only case still models a live process: age must win on its own.
+            with patch('fusion_bulk_export.lock.process_alive',
+                       return_value=(facts or {}).get('pid') != gone):
+                self.run_export(fake.data([fake.File('Part', 'part')]))
             self.assertFalse((self.root / 'export.lock').exists())
 
     def test_a_lock_being_written_is_not_taken_over(self):
         # An empty or half-written lock made a moment ago belongs to an export starting now
         # (where the lock cannot be written in one step): busy, not stale.
         from fusion_bulk_export.lock import FolderBusy
-        (self.root / 'export.lock').write_bytes(b'')
+        path = self.root / 'export.lock'
+        path.write_bytes(b'')
         part = fake.File('Part', 'part')
-        with self.assertRaises(FolderBusy):
-            Exporter(self.root, self.adapter).run(fake.data([part]))
+        # A scheduler pause must not age the just-created fixture past WRITING_SECONDS.
+        with patch('fusion_bulk_export.lock.time.time', return_value=path.stat().st_mtime):
+            with self.assertRaises(FolderBusy):
+                Exporter(self.root, self.adapter).run(fake.data([part]))
         self.assertEqual(part.calls, 0)
 
     def test_the_lock_is_created_with_its_contents_in_one_step(self):

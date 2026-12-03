@@ -189,12 +189,15 @@ class OlderVersionsTests(unittest.TestCase):
         # The user's own file, named like an older version, and a file outside the export folder
         # that a damaged manifest points at.
         (location / 'Part v2.f3d').write_bytes(b'mine')
-        outside = Path(self.temp.name).resolve().parent / ('outside-%s.f3d' % os.getpid())
+        # A private sibling folder keeps this outside the export without sharing a PID-based
+        # filename with another fixture in this process or a previous run.
+        sibling = tempfile.TemporaryDirectory(dir=self.root.parent)
+        self.addCleanup(sibling.cleanup)
+        outside = Path(sibling.name) / 'outside.f3d'
         outside.write_bytes(b'not the export\'s')
-        self.addCleanup(lambda: outside.exists() and outside.unlink())
         manifest = json.loads((self.root / 'manifest.json').read_text(encoding='utf-8'))
         stray = dict(manifest['entries'][0], key='["stray"]', version=1, thumbnail=None,
-                     files=[dict(path='../' + outside.name, role='archive', bytes=len(b'not the export\'s'),
+                     files=[dict(path='../' + outside.parent.name + '/' + outside.name, role='archive', bytes=len(b'not the export\'s'),
                                  sha256=checks.file_sha256(outside))])
         manifest['entries'].append(stray)
         (self.root / 'manifest.json').write_text(json.dumps(manifest), encoding='utf-8')
