@@ -26,6 +26,17 @@ jobs:
         exclude:
           - os: ubuntu-latest
             python: '3.9'
+        # Terminal scripts also run on newer Python installations. Keep these to Linux
+        # and Windows so each version/platform pair gets one full-suite job.
+        include:
+          - os: ubuntu-latest
+            python: '3.13'
+          - os: windows-latest
+            python: '3.13'
+          - os: ubuntu-latest
+            python: '3.14'
+          - os: windows-latest
+            python: '3.14'
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -35,6 +46,9 @@ jobs:
         with:
           node-version: '24'
       - name: Unit tests (the tree test runs through node)
+        # Verbose output records each skipped test and its reason for this OS/Python.
+        # test_real_zstandard_manifest needs 3.14's compression.zstd; it skips on
+        # 3.9, 3.12 and 3.13. Other skips depend on OS, permissions or symlink support.
         run: python -m unittest discover -s tests -v
       - name: Tree logic test
         run: node tests/tree_logic_test.js
