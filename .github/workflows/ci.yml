@@ -34,6 +34,8 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
+      - name: Check Python code
+        run: python scripts/check_code.py
       - name: Unit tests (the tree test runs through node)
         run: python -m unittest discover -s tests -v
       - name: Tree logic test

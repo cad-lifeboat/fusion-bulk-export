@@ -105,7 +105,7 @@ class ItemCleanupTests(Base):
         child = assembly.childReferences.item(0)
         child.modified_on_open = True
         assembly.lazy_references = fusion.SETTLE_DOCUMENTS + 1
-        _, counts = self.run_export([assembly, child])
+        _, _counts = self.run_export([assembly, child])
         self.assertEqual(self.statuses(), ['done', 'done'], self.manifest['entries'])
         self.assertEqual(self.documents.items, [])
 

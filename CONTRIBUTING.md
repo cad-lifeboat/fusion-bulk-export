@@ -7,3 +7,5 @@ Fusion with `python3 scripts/install.py`.
 
 **Privacy:** never put real hub, project, design or user names in issues, pull requests, tests,
 screenshots or commit messages. Use made-up names, and replace your user name in paths with `X`.
+
+Run `python3 scripts/check_code.py` for lexical code checks (standard library only); CI checks the add-in, scripts and tests, excluding the simulated API.

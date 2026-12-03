@@ -155,7 +155,7 @@ class OpenDocumentTests(Base):
 
     def test_linked_document_closed_with_its_design_is_neither_an_error_nor_left_open(self):
         assembly = fake.File('Assembly', 'assembly', references=2)
-        _, counts = self.run_export(fake.data([assembly]))
+        _, _counts = self.run_export(fake.data([assembly]))
         entry = self.manifest['entries'][0]
         self.assertEqual(entry['status'], 'done')
         self.assertNotIn('documents_left_open', entry)

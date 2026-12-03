@@ -260,7 +260,6 @@ class InterruptedInstallTests(unittest.TestCase):
 
 class BusyInstallTests(unittest.TestCase):
     def test_direct_install_does_not_replace_running_export(self):
-        import time
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             source = fake_addin(root / 'source')

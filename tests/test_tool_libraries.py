@@ -473,7 +473,7 @@ class ToolLibraryJobTests(unittest.TestCase):
         installed = self.root / 'installed'
         installed.mkdir()
         job = lambda: json.loads((installed / 'autorun.json').read_text(encoding='utf-8'))
-        with patch.object(launcher.shutil, 'copytree'):
+        with patch('shutil.copytree'):
             launcher.install(installed, self.output, 'export')
             self.assertNotIn('tool_libraries', job())  # the add-in's default: on
             launcher.install(installed, self.output, 'export', tool_libraries=False)

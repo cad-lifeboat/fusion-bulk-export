@@ -67,7 +67,6 @@ class ResumeIntegrityTests(Base):
 
 class ManifestRecoveryTests(Base):
     def test_damaged_manifest_replays_journal_and_preserves_original(self):
-        import json
         for damaged in (b'', b'{', b'not json', b'[]', b'{"schema":2,"entries":{},"runs":[]}'):
             with self.subTest(damaged=damaged):
                 self.run_export(fake.data([fake.File('Part', 'part')]))
