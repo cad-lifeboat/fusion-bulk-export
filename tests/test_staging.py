@@ -138,3 +138,133 @@ class StagingTests(unittest.TestCase):
         self.assertEqual(self.source.read_bytes(), b'complete')
         self.assertFalse(self.target.exists())
         self.assertEqual(list(self.root.glob('*.partial')), [])
+
+
+class StagingSafetyTests(unittest.TestCase):
+    setUp = StagingTests.setUp
+
+    def test_cross_volume_success_flushes_before_publication(self):
+        self.source.write_bytes(b'complete')
+        self.target.write_bytes(b'previous')
+        replace = staging.os.replace
+        events = []
+        def move(source, target):
+            if Path(source).name == self.source.name:  # long_path may add a prefix
+                raise OSError(errno.EXDEV, 'cross-device')
+            events.append('publish')
+            self.assertEqual(self.target.read_bytes(), b'previous')
+            replace(source, target)
+        with patch.object(staging.os, 'replace', side_effect=move), \
+                patch.object(staging.os, 'fsync', side_effect=lambda _: events.append('flush')):
+            self.assertEqual(self.stage.place(self.source, self.target), str(self.target))
+        self.assertEqual(events, ['flush', 'publish'])
+        self.assertEqual(self.target.read_bytes(), b'complete')
+        self.assertFalse(self.source.exists())
+        self.assertEqual(list(self.root.glob('*.partial')), [])
+
+    def test_cross_volume_flush_failure_preserves_previous_export(self):
+        self.source.write_bytes(b'complete')
+        self.target.write_bytes(b'previous')
+        with patch.object(staging.os, 'replace', side_effect=OSError(errno.EXDEV, 'cross-device')), \
+                patch.object(staging.os, 'fsync', side_effect=OSError(errno.EIO, 'flush')):
+            with self.assertRaises(OSError) as raised:
+                self.stage.place(self.source, self.target)
+        self.assertEqual(raised.exception.errno, errno.EIO)
+        self.assertEqual(self.target.read_bytes(), b'previous')
+        self.assertEqual(self.source.read_bytes(), b'complete')
+        self.assertEqual(list(self.root.glob('*.partial')), [])
+
+    def test_published_copy_survives_locked_staging_leftover(self):
+        self.source.write_bytes(b'complete')
+        replace, unlink = staging.os.replace, staging.os.unlink
+        def move(source, target):
+            if Path(source).name == self.source.name:  # long_path may add a prefix
+                raise OSError(errno.EXDEV, 'cross-device')
+            replace(source, target)
+        def remove(path):
+            if Path(path).name == self.source.name:
+                raise PermissionError(errno.EACCES, 'locked')
+            unlink(path)
+        with patch.object(staging.os, 'replace', side_effect=move), \
+                patch.object(staging.os, 'unlink', side_effect=remove):
+            self.stage.place(self.source, self.target)
+        self.assertEqual(self.target.read_bytes(), b'complete')
+        self.assertEqual(self.source.read_bytes(), b'complete')
+
+    def test_windows_cross_volume_error_uses_copy(self):
+        self.source.write_bytes(b'complete')
+        error = OSError(errno.EACCES, 'different volume')
+        error.winerror = 17
+        replace = staging.os.replace
+        def move(source, target):
+            if Path(source).name == self.source.name:  # long_path may add a prefix
+                raise error
+            replace(source, target)
+        with patch.object(staging.os, 'replace', side_effect=move):
+            self.stage.place(self.source, self.target)
+        self.assertEqual(self.target.read_bytes(), b'complete')
+        self.assertFalse(self.source.exists())
+
+    def test_permanent_publication_lock_preserves_both_files(self):
+        self.source.write_bytes(b'complete')
+        self.target.write_bytes(b'previous')
+        with patch.object(staging.os, 'replace', side_effect=PermissionError(errno.EACCES, 'locked')) as move, \
+                patch.object(staging.time, 'sleep') as sleep:
+            with self.assertRaises(PermissionError):
+                self.stage.place(self.source, self.target)
+        self.assertEqual(move.call_count, 6)
+        self.assertEqual([call.args[0] for call in sleep.call_args_list],
+                         [0.05 * n for n in range(1, 6)])
+        self.assertEqual(self.target.read_bytes(), b'previous')
+        self.assertEqual(self.source.read_bytes(), b'complete')
+
+    def test_ambiguous_alternates_never_replace_previous_export(self):
+        self.target.write_bytes(b'previous')
+        alternatives = [self.source.with_name(self.source.stem + suffix)
+                        for suffix in ('_1.f3d', '_2.f3d')]
+        for path in alternatives:
+            path.write_bytes(b'other')
+        with patch.object(staging.time, 'sleep'), self.assertRaises(OSError):
+            self.stage.place(self.source, self.target)
+        self.assertEqual(self.target.read_bytes(), b'previous')
+        self.assertTrue(all(path.read_bytes() == b'other' for path in alternatives))
+
+    def test_unrelated_output_never_replaces_previous_export(self):
+        other = self.source.parent / 'unrelated.f3d'
+        other.write_bytes(b'other')
+        self.target.write_bytes(b'previous')
+        with patch.object(staging.time, 'sleep'), self.assertRaises(OSError):
+            self.stage.place(self.source, self.target)
+        self.assertEqual(self.target.read_bytes(), b'previous')
+        self.assertEqual(other.read_bytes(), b'other')
+
+    def test_read_io_error_propagates_without_retry(self):
+        self.source.write_bytes(b'complete')
+        self.target.write_bytes(b'previous')
+        with patch('builtins.open', side_effect=OSError(errno.EIO, 'read')), \
+                patch.object(staging.time, 'sleep') as sleep:
+            with self.assertRaises(OSError) as raised:
+                self.stage.place(self.source, self.target)
+        self.assertEqual(raised.exception.errno, errno.EIO)
+        sleep.assert_not_called()
+        self.assertEqual(self.target.read_bytes(), b'previous')
+        self.assertEqual(self.source.read_bytes(), b'complete')
+
+    def test_empty_output_preserves_previous_export(self):
+        self.source.touch()
+        self.target.write_bytes(b'previous')
+        with patch.object(staging.time, 'sleep'), self.assertRaises(OSError):
+            self.stage.place(self.source, self.target)
+        self.assertEqual(self.target.read_bytes(), b'previous')
+        self.assertTrue(self.source.exists())
+
+    def test_partial_from_another_run_is_never_removed(self):
+        other = self.root / 'other.partial'
+        other.write_bytes(b'other run')
+        self.source.write_bytes(b'complete')
+        with patch.object(staging.os, 'replace', side_effect=OSError(errno.EXDEV, 'cross-device')), \
+                patch.object(staging.shutil, 'copyfile', side_effect=OSError(errno.ENOSPC, 'full')):
+            with self.assertRaises(OSError):
+                self.stage.place(self.source, self.target)
+        self.assertEqual(other.read_bytes(), b'other run')
+        self.assertEqual(self.source.read_bytes(), b'complete')
