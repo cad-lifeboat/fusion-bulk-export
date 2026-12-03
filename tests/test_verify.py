@@ -198,7 +198,6 @@ class VerifyTests(unittest.TestCase):
 class CheckFolderTests(unittest.TestCase):
     """Check this folder on a real (synthetic) export: hashes, journal, no Fusion needed."""
     def setUp(self):
-        import sys
         from tests import fake_adsk as fake
         fake.install()
         from types import SimpleNamespace as NS

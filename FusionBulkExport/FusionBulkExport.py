@@ -550,7 +550,7 @@ class ResultsClosed(adsk.core.CommandEventHandler):
     """The results dialog closed: its page is deleted. Never a message box here."""
     def notify(self, args):
         trace('results dialog closed')
-        view, _results['view'] = _results['view'], None
+        _results['view'] = None
         run = _results['run']
         if run is not None and run['state'] == 'shown':
             run['state'] = 'closed'

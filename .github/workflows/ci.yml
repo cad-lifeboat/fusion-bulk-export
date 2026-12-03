@@ -45,6 +45,8 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
+      - name: Check Python code
+        run: python scripts/check_code.py
       - name: Unit tests (the tree test runs through node)
         # Verbose output records each skipped test and its reason for this OS/Python.
         # test_real_zstandard_manifest needs 3.14's compression.zstd; it skips on

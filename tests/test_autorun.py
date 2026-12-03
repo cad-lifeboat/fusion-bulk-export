@@ -419,7 +419,7 @@ class AutorunTests(unittest.TestCase):
 
     def test_no_job_still_watches_and_shows_button(self):
         (self.root / 'autorun.watch').write_text('')  # left over from an earlier version: ignored
-        module, events = self.start_add_in()
+        _module, events = self.start_add_in()
         self.assertEqual(self.buttons, ['FusionBulkExport', 'FusionBulkExportResults'])  # results: no toolbar
         self.assertIn('FusionBulkExportAutorun', events)
 
@@ -488,7 +488,6 @@ class AutorunTests(unittest.TestCase):
 
     def test_startup_failure_with_pending_job_goes_to_file_not_dialog(self):
         self.config.write_text(json.dumps(dict(output=str(self.output))))
-        import adsk
         module = importlib.import_module('FusionBulkExport')
         here = patch.object(module, '_HERE', self.root)
         here.start()

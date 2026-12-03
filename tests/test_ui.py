@@ -356,7 +356,7 @@ class UItests(UIBase):
         self.assertEqual(len(self.custom.queue), 1)
         self.end(command)
         self.assertEqual(results.commands, [])  # the event starts it, not the destroy handler
-        dialog, data, text = self.results()
+        dialog, data, _text = self.results()
         self.assertEqual(self.plain, [])
         self.assertEqual(data['headline'], 'Finished')
         self.assertEqual(data['rows'], [['Exported now', 1]])
@@ -952,7 +952,7 @@ class UItests(UIBase):
     def test_an_entry_file_loaded_before_the_update_still_exports(self):
         # Fusion keeps the entry file it loaded until the add-in restarts; it still passes drawings=.
         from fusion_bulk_export import command as package
-        command = self.open_dialog()
+        self.open_dialog()
         picker = self.module._picker
         self.assertIs(picker.drawings, False)
         counts = package.export(self.app, picker.selection(), picker.output, show=lambda data: None,
@@ -1039,7 +1039,7 @@ class FriendlyErrorTests(UIBase):
         self.module._code['export'] = lambda *args, **kwargs: {}['boom']
         command.execute.handlers[0].notify(None)
         self.assertEqual(self.errors, [])
-        prompt, title, details = self.details[-1]
+        prompt, _title, details = self.details[-1]
         log = self.log / 'errors.log'
         self.assertIn(str(log), prompt)
         self.assertIn('nothing is sent anywhere', prompt)
@@ -1061,7 +1061,7 @@ class FriendlyErrorTests(UIBase):
                 raise RuntimeError('could not move %s to "Secret Design"' % secret) from error
         self.module._code['export'] = failing
         command.execute.handlers[0].notify(None)
-        prompt, title, details = self.details[-1]
+        _prompt, _title, details = self.details[-1]
         logged = (self.log / 'errors.log').read_text(encoding='utf-8')
         for text in (details, logged):
             self.assertNotIn('Secret', text)
@@ -1311,7 +1311,7 @@ class TreeLayoutContractTests(UIBase):
         self.assertEqual(shown, ['fbx_version', 'fbx_browse', 'fbx_folder', 'fbx_note', 'fbx_step', 'fbx_files',
                                  'fbx_tools', 'fbx_tools_note', 'fbx_f3z', 'fbx_f3z_note', 'fbx_older', 'fbx_older_note',
                                  'fbx_mode', 'fbx_summary', 'fbx_tree'])
-        width, height = picker.DIALOG_SIZE
+        _width, height = picker.DIALOG_SIZE
         self.assertLessEqual(height, 1080 - 200)  # menu bar, dock or taskbar, title bar, margins
         # Rows above the tree at about 30 units each, the OK/Cancel row about 60: the tree's
         # minimum still fits in the first size, also with the STEP box unchecked, when its note

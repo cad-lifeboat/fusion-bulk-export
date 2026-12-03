@@ -222,7 +222,7 @@ class LinkedRootTests(unittest.TestCase):
         exporter = Exporter(self.link, FusionAdapter(NS(documents=fake.Documents())))
         self.assertEqual(exporter.root, self.link)
         counts = exporter.run(fake.data([fake.File()]))
-        page, table = report.write(exporter, counts)
+        page, _table = report.write(exporter, counts)
         self.assertEqual(page, self.link / 'index.html')
         data = report.summary(counts, exporter.run_info, exporter.manifest, str(self.link), page)
         self.assertTrue(data['report'].startswith(str(self.link)))

@@ -15,7 +15,7 @@ from urllib.parse import quote
 
 from . import toollibs
 from .checks import bundle_info, entry_step, file_role, inserted_designs, inserted_note
-from .core import (ARCHIVE_NOT_REQUESTED, ARCHIVE_OFF, ARCHIVE_OFF_NOTE, DRAWING_REASON, LEGACY_NATIVE_REASON,
+from .core import (ARCHIVE_NOT_REQUESTED, ARCHIVE_OFF, ARCHIVE_OFF_NOTE, LEGACY_NATIVE_REASON,
                    LINKS_UNREADABLE, LOW_MEMORY_NOTE, MOVED, OLDER_FOLDER, REMOVED, STEP_FAILED,
                    STEP_OFF, STEP_NOT_REQUESTED, STEP_OFF_NOTE, was_canceled)
 from .names import long_path

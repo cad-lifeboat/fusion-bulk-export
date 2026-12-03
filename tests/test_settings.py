@@ -1,6 +1,5 @@
 """Remembered dialog settings: where they live, reading and merging, folder facts."""
 import json
-import os
 from pathlib import Path
 import tempfile
 import unittest

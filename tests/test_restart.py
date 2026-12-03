@@ -204,7 +204,7 @@ class LoopTests(unittest.TestCase):
 
     def test_the_cap_ends_the_loop(self):
         run, remaining = self.runs([MEMORY] * 5)
-        status, out = quiet(launcher.with_restarts, run, FakeFusion(), self.output, limit=2)
+        status, _out = quiet(launcher.with_restarts, run, FakeFusion(), self.output, limit=2)
         self.assertEqual(status, MEMORY)
         self.assertEqual(len(remaining), 2)  # three runs: the first and two restarts
 

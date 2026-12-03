@@ -503,7 +503,7 @@ class LauncherTests(unittest.TestCase):
         job = lambda: json.loads((installed / 'autorun.json').read_text(encoding='utf-8'))
         name = launcher.LINKED_COPIES_ENV
         self.assertEqual(name, 'FUSION_BULK_EXPORT_EXPERIMENT_LINKED_COPIES')
-        with patch.object(launcher.shutil, 'copytree'):
+        with patch('shutil.copytree'):
             with patch.dict(os.environ, {}, clear=False):
                 os.environ.pop(name, None)
                 launcher.install(installed, out, 'export')
@@ -522,7 +522,7 @@ class LauncherTests(unittest.TestCase):
         installed, out = self.root / 'installed', self.root / 'out'
         installed.mkdir()
         job = lambda: json.loads((installed / 'autorun.json').read_text(encoding='utf-8'))
-        with patch.object(launcher.shutil, 'copytree'):
+        with patch('shutil.copytree'):
             launcher.install(installed, out, 'export', step=False)
             self.assertIs(job()['step'], False)
             launcher.install(installed, out, 'export')
@@ -549,7 +549,7 @@ class LauncherTests(unittest.TestCase):
         installed, out = self.root / 'installed', self.root / 'out'
         installed.mkdir()
         job = lambda: json.loads((installed / 'autorun.json').read_text(encoding='utf-8'))
-        with patch.object(launcher.shutil, 'copytree'):
+        with patch('shutil.copytree'):
             launcher.install(installed, out, 'export', older_versions='delete')
             self.assertEqual(job()['older_versions'], 'delete')
             launcher.install(installed, out, 'export', older_versions='keep')
@@ -597,7 +597,7 @@ class LauncherTests(unittest.TestCase):
     def test_designs_only_flag_reaches_the_job(self):
         installed, out = self.root / 'installed', self.root / 'out'
         installed.mkdir()
-        with patch.object(launcher.shutil, 'copytree'):
+        with patch('shutil.copytree'):
             launcher.install(installed, out, 'export', designs_only=True)
             self.assertTrue(json.loads((installed / 'autorun.json').read_text(encoding='utf-8'))['designs_only'])
             launcher.install(installed, out, 'export')
