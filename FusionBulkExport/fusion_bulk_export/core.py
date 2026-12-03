@@ -1164,7 +1164,7 @@ class Exporter:
         if location not in self.disk_names:
             try:
                 existing = os.listdir(long_path(self.root / location))
-            except FileNotFoundError:
+            except OSError:  # missing, or a path the system cannot list (too long): as lexists below
                 existing = []
             aliases = {}
             for existing_name in existing:
