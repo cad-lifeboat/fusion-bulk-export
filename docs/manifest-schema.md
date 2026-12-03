@@ -626,7 +626,7 @@ are required on bundles as on file records. The narrative above explains stable 
 | `kept` | integer | optional | Kept bundle count. |
 | `removed` | integer | optional | Removed bundle count. |
 | `error` | string | optional | Unexpected build error. |
-| `cancelled` | boolean | optional | Bundle building canceled on request. |
+| `cancelled` | boolean | optional | Bundle building canceled on request (this tally keeps the older spelling that 0.4.2 and earlier wrote everywhere). |
 <!-- /contract -->
 
 ### libraryTally fields
