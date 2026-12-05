@@ -231,7 +231,7 @@ class ReportTests(unittest.TestCase):
         self.assertIn('<td class="unsupported">Not supported</td>', text)
         self.assertIn('use File &gt; Export', text)
         self.assertIn('1 other file saved, 0 not saved; 1 file can&#x27;t be exported by an add-in '
-                      '(drawings, electronics)', text)
+                      '(electronics)', text)
         rows = list(csv.DictReader(io.StringIO(table.read_text(encoding='utf-8-sig'))))
         spec = next(r for r in rows if r['design'] == 'Spec')
         self.assertEqual((spec['kind'], spec['file'], spec['archive']), ('file', 'Hub/Proj/Spec.pdf', ''))
@@ -253,7 +253,7 @@ class ReportTests(unittest.TestCase):
         counts = dict(exported=1, up_to_date=0, files=0, files_up_to_date=0, skipped=0, unsupported=6, failed=0)
         data = report.summary(counts, self.run_info, self.manifest, '/out')
         text = report.text_of(data)
-        self.assertIn("6 files can't be exported by an add-in (drawings, electronics). They are not failures; "
+        self.assertIn("6 files can't be exported by an add-in (electronics). They are not failures; "
                       "the report lists them.", text)
         self.assertNotIn('could not be saved', text)
         self.assertNotIn('Failed', text)

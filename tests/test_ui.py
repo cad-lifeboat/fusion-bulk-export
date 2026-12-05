@@ -757,7 +757,7 @@ class UItests(UIBase):
         self.page(command, 'selection', {'project-2': None})
         command.execute.handlers[0].notify(None)
         self.assertEqual(json.loads(self.settings.read_text(encoding='utf-8')),
-                         dict(output=self.temp.name, mode='Choose projects or folders', other_files=True, step=True,
+                         dict(output=self.temp.name, mode='Choose projects or folders', drawings=True, drawing_formats=['dxf', 'dwg', 'pdf'], other_files=True, step=True,
                               older_versions='move', tool_libraries=True, f3z_bundles=False))
         inputs = self.open_dialog().commandInputs
         self.assertEqual(inputs.find('fbx_mode').selectedItem.name, 'Choose projects or folders')
@@ -933,28 +933,22 @@ class UItests(UIBase):
                        linked_copies=True)
         self.assertFalse(assembly.documents[0].isModified)
 
-    def test_no_drawings_checkbox_and_drawings_are_not_supported(self):
-        drawing = fake.File('Sheet', 'sheet', extension='f2d')
-        self.app.data = fake.data([self.file, drawing])
-        self.settings.write_text(json.dumps(dict(drawings=True)))  # remembered by an earlier version
+    def test_drawings_checkbox_is_on_and_remembered(self):
         command = self.open_dialog()
-        self.assertIsNone(command.commandInputs.find('fbx_drawings'))
-        self.assertIsNone(command.commandInputs.find('fbx_drawings_note'))
-        self.assertFalse(any('drawing' in (getattr(c, 'name', '') or '').lower() for c in command.commandInputs.added))
+        box = command.commandInputs.find('fbx_drawings')
+        self.assertTrue(box.value)
+        self.assertIsNotNone(command.commandInputs.find('fbx_drawings_note'))
+        box.value = False
         command.execute.handlers[0].notify(None)
-        self.assertEqual(drawing.calls, 0)  # never opened
-        data = self.results()[1]
-        self.assertIn("1 file can't be exported by an add-in (drawings, electronics). It is not a failure; the report lists it.",
-                      data['notes'])
-        self.assertNotIn('Failed', [label for label, _ in data['rows']])
-        self.assertNotIn('drawings', json.loads(self.settings.read_text(encoding='utf-8')))  # the old setting is dropped
+        self.assertFalse(json.loads(self.settings.read_text(encoding='utf-8'))['drawings'])
+
 
     def test_an_entry_file_loaded_before_the_update_still_exports(self):
         # Fusion keeps the entry file it loaded until the add-in restarts; it still passes drawings=.
         from fusion_bulk_export import command as package
         self.open_dialog()
         picker = self.module._picker
-        self.assertIs(picker.drawings, False)
+        self.assertIs(picker.drawings, True)
         counts = package.export(self.app, picker.selection(), picker.output, show=lambda data: None,
                                 other_files=True, drawings=True)
         self.assertEqual(counts['exported'], 1)
@@ -1098,7 +1092,7 @@ class FriendlyErrorTests(UIBase):
         # The tree comes last: nothing but tree rows can be pushed below the fold.
         order = [control.id for control in inputs.added]
         self.assertEqual(order, ['fbx_version', 'fbx_browse', 'fbx_folder', 'fbx_note', 'fbx_step', 'fbx_step_note',
-                                 'fbx_files', 'fbx_tools', 'fbx_tools_note', 'fbx_f3z', 'fbx_f3z_note', 'fbx_older',
+                                 'fbx_files', 'fbx_drawings', 'fbx_drawings_note', 'fbx_retry_drawings', 'fbx_tools', 'fbx_tools_note', 'fbx_f3z', 'fbx_f3z_note', 'fbx_older',
                                  'fbx_older_note', 'fbx_mode',
                                  'fbx_tip', 'fbx_summary', 'fbx_tree'])
 
@@ -1168,7 +1162,7 @@ class ProgressTextTests(unittest.TestCase):
         state.update(kind='file', name='Spec.pdf')
         self.assertTrue(describe(state).startswith('Project 3 of 17, file 41: Spec.pdf\n'))
         state.update(kind='drawing', name='Sheet')  # from no current code: shown as a design, never "opening"
-        self.assertNotIn('drawing', describe(state).lower())
+        self.assertIn('Opening the drawing', describe(state))
 
     def test_the_engine_says_which_items_are_other_files(self):
         from fusion_bulk_export.core import Exporter
@@ -1183,7 +1177,7 @@ class ProgressTextTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as out:
             Exporter(out, FusionAdapter(NS(documents=fake.Documents()))).run(
                 fake.data([fake.File('Sheet', 'sheet', extension='f2d')]), progress=states.append)
-        self.assertEqual([s['kind'] for s in states if s['phase'] == 'design'], ['file'])
+        self.assertEqual([s['kind'] for s in states if s['phase'] == 'design'], ['drawing'])
 
     def test_bar_moves_within_a_folder_of_a_single_project(self):
         from fusion_bulk_export.command import bar
@@ -1308,7 +1302,7 @@ class TreeLayoutContractTests(UIBase):
         command = self.open_dialog()
         self.choose(command)
         shown = [control.id for control in command.commandInputs.added if control.isVisible]
-        self.assertEqual(shown, ['fbx_version', 'fbx_browse', 'fbx_folder', 'fbx_note', 'fbx_step', 'fbx_files',
+        self.assertEqual(shown, ['fbx_version', 'fbx_browse', 'fbx_folder', 'fbx_note', 'fbx_step', 'fbx_files', 'fbx_drawings', 'fbx_drawings_note',
                                  'fbx_tools', 'fbx_tools_note', 'fbx_f3z', 'fbx_f3z_note', 'fbx_older', 'fbx_older_note',
                                  'fbx_mode', 'fbx_summary', 'fbx_tree'])
         _width, height = picker.DIALOG_SIZE

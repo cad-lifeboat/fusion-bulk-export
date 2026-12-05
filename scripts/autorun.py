@@ -300,8 +300,7 @@ def folder_map(values):
     return folders or None
 
 
-DRAWINGS_REMOVED = ('--drawings does nothing now: drawing export was removed because it can crash Fusion '
-                    '(drawings are listed as not supported; export them with File > Export in Fusion).')
+
 
 
 def make_output(output):
@@ -335,7 +334,7 @@ def root_problem(output, name=None):
 
 
 def install(installed, output, mode, projects=None, limit=None, folders=None, designs_only=False, step=True,
-            older_versions='move', tool_libraries=True, f3z_bundles=False):
+            older_versions='move', tool_libraries=True, f3z_bundles=False, drawings=True, drawing_formats=None, retry_drawings=False):
     """Put the job in place (after updating the add-in when needed); True when the output folder
     was created for it."""
     created = make_output(output)
@@ -360,6 +359,7 @@ def install(installed, output, mode, projects=None, limit=None, folders=None, de
         config['folders'] = folders
     if limit:
         config['limit'] = limit
+    config.update(drawings=drawings, drawing_formats=drawing_formats or ['dxf', 'dwg', 'pdf'], retry_drawings=retry_drawings)
     if designs_only:
         config['designs_only'] = True
     if not step:
@@ -460,8 +460,8 @@ def count_line(counts):
                 % (counts.get('exported', 0), counts.get('up_to_date', 0), plural(counts.get('files', 0), 'other file'),
                    ', %s already up to date' % plural(unchanged, 'other file') if unchanged else '',
                    counts.get('skipped', 0), counts.get('failed', 0),
-                   ("; %s can't be exported by an add-in (drawings, electronics)" % plural(unsupported, 'file')
-                    if unsupported else '')))
+                   ("; %s can't be exported by an add-in (electronics)" % plural(unsupported, 'file')
+                    if unsupported else ''))) + ('; Exported %d drawings (DXF, DWG, PDF).' % counts['drawings'] if counts.get('drawings') else '')
     return 'Counts: ' + json.dumps(counts, sort_keys=True)
 
 
@@ -589,7 +589,7 @@ def summary(output):
                 plural(len(done), 'tool library'), plural(sum(e.get('tools') or 0 for e in done), 'tool'),
                 ', %d failed' % failed if failed else ''))
         size = sum(f.get('bytes', 0) for e in entries if e.get('status') == 'done' for f in e.get('files', []))
-        for label, kind in (('Manifest', None), ('Designs', 'design'), ('Other files', 'file')):
+        for label, kind in (('Manifest', None), ('Designs', 'design'), ('Drawings', 'drawing'), ('Other files', 'file')):
             chosen = [e for e in entries if kind is None or (e.get('kind') or 'design') == kind]
             if kind is not None and not chosen:
                 continue
@@ -608,7 +608,7 @@ def summary(output):
             e.get('status') == 'skipped' and e.get('kind') == 'file'
             and str(e.get('error') or '').startswith('Fusion cannot export this file type')))
         if unsupported:
-            lines.append("Not supported: %s can't be exported by an add-in (drawings, electronics); %s not %s"
+            lines.append("Not supported: %s can't be exported by an add-in (electronics); %s not %s"
                          % (plural(unsupported, 'file'), form(unsupported, 'it is', 'they are'),
                             form(unsupported, 'a failure', 'failures')))
         steps = [package_checks().entry_step(e) for e in entries if e.get('status') == 'done']
@@ -752,6 +752,13 @@ def wait(installed, output, timeout, hint_after=MANUAL_HINT_SECONDS, sleep=time.
     return 0
 
 
+def drawing_formats(value):
+    formats = value.lower().split(',')
+    if not formats or any(f not in ('dxf', 'dwg', 'pdf') for f in formats):
+        raise argparse.ArgumentTypeError('Choose dxf,dwg,pdf')
+    return list(dict.fromkeys(formats))
+
+
 def start(args):
     name = system()
     output = check_output(args.output)
@@ -759,8 +766,6 @@ def start(args):
     if problem:
         raise SystemExit(problem)
     installed = addins_dir(name) / 'FusionBulkExport'
-    if getattr(args, 'drawings', False):
-        print(DRAWINGS_REMOVED, flush=True)
     mode = getattr(args, 'restart_fusion', None) if args.command == 'export' else None
     if not mode:
         return run_job(args, name, output, installed)
@@ -783,7 +788,8 @@ def _run_job(args, name, output, installed):
     created = install(installed, output, args.command, getattr(args, 'project', None), getattr(args, 'limit', None),
                       folder_map(getattr(args, 'folder', None)), getattr(args, 'designs_only', False),
                       not getattr(args, 'no_step', False), getattr(args, 'older_versions', 'move'),
-                      tool_libraries_choice(args), getattr(args, 'f3z', False))
+                      tool_libraries_choice(args), getattr(args, 'f3z', False), not getattr(args, 'no_drawings', False),
+                      getattr(args, 'drawing_formats', None), getattr(args, 'retry_drawings', False))
     try:
         status = send(args, name, output, installed, watching)
     except KeyboardInterrupt:
@@ -1165,7 +1171,10 @@ def main(argv=None):
                                 'design inserted into it, in one file, from the .f3d files of this export (the .f3d '
                                 'files Fusion wrote are never changed)')
             # Kept for one release so older instructions still run; it only prints DRAWINGS_REMOVED.
-            p.add_argument('--drawings', action='store_true', help=argparse.SUPPRESS)
+            p.add_argument('--drawings', action='store_true', help='Export drawings (default)')
+            p.add_argument('--no-drawings', action='store_true', help='Leave out drawings')
+            p.add_argument('--drawing-formats', type=drawing_formats, help='Comma-separated dxf,dwg,pdf')
+            p.add_argument('--retry-drawings', action='store_true', help='Retry drawings that closed Fusion')
     sub.add_parser('reset', help='clear stale job files (the button is always available)')
     args = parser.parse_args(argv)
     if args.command == 'reset':

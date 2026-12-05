@@ -180,20 +180,16 @@ class AutorunTests(unittest.TestCase):
         manifest = json.loads((self.output / 'manifest.json').read_text(encoding='utf-8'))
         self.assertEqual([e['id'] for e in manifest['entries']], ['two'])
 
-    def test_drawings_are_never_opened_even_when_a_job_asks(self):
+    def test_job_can_leave_drawings_out(self):
         drawing = fake.File('Drawing', 'drawing', extension='f2d')
         self.data.dataHubs.item(0).dataProjects.item(1).rootFolder.dataFiles.items.append(drawing)
-        for asked in (None, True, 'yes'):  # "drawings" from older launchers is accepted and ignored
-            result = self.run_with(**({} if asked is None else dict(drawings=asked)))
-            self.assertEqual(result['errors'], [])
-            self.assertNotIn('drawings', result)
-            self.assertEqual((result['counts']['unsupported'], result['counts']['skipped'], drawing.calls), (1, 0, 0))
+        result = self.run_with(drawings=False)
+        self.assertEqual(result['errors'], [])
+        self.assertEqual(drawing.calls, 0)
         manifest = json.loads((self.output / 'manifest.json').read_text(encoding='utf-8'))
         entry = next(e for e in manifest['entries'] if e['id'] == 'drawing')
-        self.assertEqual(entry['status'], 'unsupported')
-        page = (self.output / 'index.html').read_text(encoding='utf-8')
-        self.assertIn('open the drawing in Fusion and use File &gt; Export (PDF)', page)
-        self.assertNotIn('Also export drawings', page)
+        self.assertEqual((entry['kind'], entry['status']), ('drawing', 'skipped'))
+
 
     def test_linked_copies_are_off_by_default_and_a_job_can_switch_the_experiment_on(self):
         assembly = fake.linked_assembly(fake.File('Assembly', 'assembly', references=1), parts=1)

@@ -41,6 +41,8 @@ def duration(seconds):
 
 
 def describe(state):
+    if state.get('kind') == 'drawing':
+        return 'Opening the drawing: this can take minutes.'
     """Progress text: where it is, what it is doing, and time, rate and failures so far."""
     if state['phase'] == 'tool_libraries':  # at the start of the run, before any design
         where = ' / '.join([state.get('location') or ''] + list(state['path']))
@@ -111,7 +113,7 @@ def show_results(ui, data):
 
 
 def export(app, selection, output, show=None, other_files=True, drawings=None, linked_copies=None, step=None,
-           older_versions=None, tool_libraries=None, f3z_bundles=None):
+           older_versions=None, tool_libraries=None, f3z_bundles=None, retry_drawings=False):
     """Export into output with progress, then write the report and hand the summary to show
     (report.summary() data plus its plain "text"; the add-in shows it in the results dialog).
     other_files: also save the files that are not designs (the dialog's checkbox). step: also
@@ -122,8 +124,8 @@ def export(app, selection, output, show=None, other_files=True, drawings=None, l
     the CAM tool libraries first (the dialog's box); None takes the remembered choice (on unless
     switched off), as for step. f3z_bundles: at the end, build an .f3z beside each assembly's .f3d
     (the dialog's "Also build .f3z for assemblies", f3z.py); None takes the remembered choice (off
-    unless switched on). drawings and
-    linked_copies are ignored: drawings are never exported, and the copies with linked parts are
+    unless switched on). drawings enables DXF, DWG and PDF drawing export.
+    linked_copies is ignored: the copies with linked parts are
     a testing-only experiment switched on in Fusion's environment (core.LINKED_COPIES_ENV), never
     from the dialog (both are still accepted from an entry file loaded before an update, until
     Fusion restarts the add-in)."""
@@ -163,6 +165,8 @@ def export(app, selection, output, show=None, other_files=True, drawings=None, l
                 progress.show('Fusion Bulk Export', 'Carrying on…', 0, 1, 0)
             return answer
 
+        exporter.retry_drawings = retry_drawings
+        exporter.drawings = drawings is not False
         try:
             counts = exporter.run(app.data, cancelled, update, selection=selection, on_trouble=trouble,
                                   other_files=other_files, step=step, older_versions=older_versions,

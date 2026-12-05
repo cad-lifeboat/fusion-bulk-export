@@ -259,13 +259,57 @@ def thumbnail(state='finished', data=PNG):
     return NS(state=states[state], dataObject=NS(saveToFile=save) if state == 'finished' else None)
 
 
+DRAWING_EVENTS = [0]
 PENDING = []  # writes the synthetic Fusion does a little later (on doEvents)
 
 
 def do_events():
     """adsk.doEvents for tests that need Fusion's late work done: runs one pending write."""
+    DRAWING_EVENTS[0] += 1
     if PENDING:
         PENDING.pop(0)()
+
+
+class Drawing:
+    def __init__(self, file):
+        self.file = file
+        self.ready_at = DRAWING_EVENTS[0] + getattr(file, 'drawing_delay', 0)
+        self.exportManager = DrawingManager(self)
+
+    @property
+    def sheets(self):
+        if DRAWING_EVENTS[0] < self.ready_at:
+            raise RuntimeError('Drawing sheets are loading')
+        return NS(count=1)
+
+
+class DrawingManager:
+    def __init__(self, drawing):
+        self.drawing = drawing
+        self.executions = {}
+        if getattr(drawing.file, 'old_drawing_api', False):
+            self.createDXFExportOptions = None
+            self.createDWGExportOptions = None
+
+    def createPDFExportOptions(self, path):
+        return NS(path=path, format='pdf', openPDF=True)
+
+    def createDXFExportOptions(self, path):
+        return NS(path=path, format='dxf')
+
+    def createDWGExportOptions(self, path):
+        return NS(path=path, format='dwg')
+
+    def execute(self, options):
+        if DRAWING_EVENTS[0] < self.drawing.ready_at or getattr(self.drawing.file, 'drawing_crash', False):
+            raise FusionCrashed('Drawing export crashed')
+        fmt = options.format
+        self.executions[fmt] = self.executions.get(fmt, 0) + 1
+        if self.executions[fmt] == 1:
+            return True
+        content = {'pdf': b'%PDF-1.7\n%%EOF', 'dxf': b'0\nSECTION\n0\nENDSEC\n0\nEOF\n', 'dwg': b'AC1032drawing'}[fmt]
+        Path(options.path).write_bytes(content)
+        return True
 
 
 class FusionCrashed(BaseException):
@@ -561,9 +605,7 @@ class Document:
         self._products = NS(itemByProductType=lambda product: design_product(file, me(), root, components)
                             if file.design else None)
         if str(file.fileExtension).lower() == 'f2d':
-            # A drawing the user opened: anything the add-in reads from it is a crash on export.
-            self._products = Collection(NS(exportManager=NS(
-                createPDFExportOptions=lambda path: path, execute=crashed)))
+            self._products = Collection(Drawing(file))
 
     @property
     def products(self):
@@ -654,10 +696,6 @@ class Documents(Collection):
         assert visible is False
         file.calls += 1
         CLOCK[0] += file.open_seconds
-        # On real Fusion, a drawing opened through the API took minutes and its PDF export then
-        # crashed Fusion itself: opening one is a test failure, not a modeled behavior.
-        if str(file.fileExtension).lower() == 'f2d':
-            raise FusionCrashed(DRAWING_CRASH)
         if file.open_error:
             raise RuntimeError(file.open_error)
         for open_ in self.items:
@@ -724,7 +762,7 @@ def install():
         return
     adsk = ModuleType('adsk')
     adsk._synthetic = True
-    adsk.doEvents = lambda: None
+    adsk.doEvents = do_events
     adsk.core = ModuleType('adsk.core')
     adsk.fusion = ModuleType('adsk.fusion')
     adsk.fusion.Design = NS(cast=lambda value: value)

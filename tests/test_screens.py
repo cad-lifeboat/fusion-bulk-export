@@ -28,7 +28,7 @@ class ScreensTests(unittest.TestCase):
         self.assertEqual(screens.OLDER, picker.OLDER)
         self.assertEqual(('move', screens.OLDER_CHOICE), picker.OLDER_CHOICES[0])  # the default, first
         self.assertEqual(screens.OLDER_NOTE, picker.OLDER_NOTES['move'])
-        self.assertFalse(hasattr(screens, 'DRAWINGS'))  # drawing export was removed
+        self.assertEqual(screens.DRAWINGS, 'Drawings (DXF, DWG and PDF)')
         self.assertEqual(screens.CHOOSE, picker.CHOOSE)
         self.assertTrue(screens.VERSION.startswith('Fusion Bulk Export '))
         page = (ROOT / 'FusionBulkExport' / 'ui' / 'tree.html').read_text(encoding='utf-8')
