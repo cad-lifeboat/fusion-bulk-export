@@ -22,18 +22,18 @@ from .core import (ARCHIVE_NOT_REQUESTED, ARCHIVE_OFF, ARCHIVE_OFF_NOTE, LEGACY_
 from .names import long_path
 from .words import form, plural
 
-ORDER = {'failed': 0, 'unreadable': 1, 'skipped': 2, 'unsupported': 3, 'warning': 4, 'done': 5}
-LABEL = {'failed': 'Failed', 'unreadable': 'Not read', 'skipped': 'Skipped', 'unsupported': 'Not supported',
+ORDER = {'crashed': 0, 'failed': 0, 'unreadable': 1, 'skipped': 2, 'unsupported': 3, 'warning': 4, 'done': 5}
+LABEL = {'crashed': 'Fusion closed', 'failed': 'Failed', 'unreadable': 'Not read', 'skipped': 'Skipped', 'unsupported': 'Not supported',
          'done': 'Exported'}
-# Files Fusion's API cannot export (electronics, drawings): neither failures nor left out by the
+# Files Fusion's API cannot export (electronics): neither failures nor left out by the
 # user, so they are counted and named apart from both.
 UNSUPPORTED_NEXT = 'To keep a copy, open it in Fusion and use File > Export.'
 DRAWING_NEXT = 'To keep a copy, open the drawing in Fusion and use File > Export (PDF).'
 
 
 def unsupported_text(count):
-    """'7 files can't be exported by an add-in (drawings, electronics)'."""
-    return "%s can't be exported by an add-in (drawings, electronics)" % plural(count, 'file')
+    """'7 files can't be exported by an add-in (electronics)'."""
+    return "%s can't be exported by an add-in (electronics)" % plural(count, 'file')
 
 
 def unsupported_note(count):
@@ -46,7 +46,7 @@ LINKS_OUT_OF_DATE = ('Some of its links are out of date: a linked design has a n
                      'if you want the newer ones.')
 # The file roles of a design (checks.file_role). The experimental copy with linked parts exists only
 # in folders exported with the testing switch core.LINKED_COPIES_ENV on.
-ROLE_LABEL = {'archive': 'F3D', 'step': 'STEP', 'archive_with_linked_parts': 'F3D with linked parts (experimental)',
+ROLE_LABEL = {'dxf': 'DXF', 'dwg': 'DWG', 'pdf': 'PDF', 'thumbnail': 'Picture', 'archive': 'F3D', 'step': 'STEP', 'archive_with_linked_parts': 'F3D with linked parts (experimental)',
               'f3z_bundle': 'F3Z'}
 ACCOUNT_CHANGED_NOTE = ("This design's version or date in the Fusion account changed while it was exported "
                         "with its linked parts; the export stopped. Check its version history in Fusion.")
@@ -103,10 +103,10 @@ def items(manifest, run_info=None):
         roles = [file_role(f) for f in entry.get('files', []) if f.get('path')]
         step = entry_step(entry) if status == 'done' else dict(warnings=[], note=None)
         warnings = step['warnings']
-        picture = (entry.get('thumbnail') or {}).get('path') if status == 'done' else None
+        picture = (entry.get('thumbnail') or next((f for f in entry.get('files', []) if f.get('role') == 'thumbnail'), {})).get('path') if status == 'done' else None
         links = entry.get('references')
         bundle = bundle_info(entry)
-        result.append(dict(status=status, kind='file' if entry.get('kind') == 'file' else 'design',
+        result.append(dict(status=status, kind=entry.get('kind') if entry.get('kind') in ('file', 'drawing') else 'design',
                            position=position, path=[str(part) for part in entry.get('path') or []],
                            bundle=bundle['path'] if bundle else '',
                            hub=entry.get('hub') or '', project=entry.get('project') or '',
@@ -339,7 +339,7 @@ def table_html(rows, heading, column):
         if row.get('archive_off'):
             files += (' ' if files else '') + '<span class="muted">%s</span>' % esc(ARCHIVE_NOT_REQUESTED)
         version = ' v%s' % row['version'] if row['version'] is not None and row['kind'] == 'design' else ''
-        name = esc(row['name'] + version)
+        name = ('Drawing: ' if row['kind'] == 'drawing' else '') + esc(row['name'] + version)
         if row['kind'] == 'file' and row['version'] is not None:
             name += ' <span class="muted">(version %s)</span>' % esc(str(row['version']))
         if row.get('up_axis') == 'y':
@@ -382,7 +382,7 @@ def file_links(row):
     """The links to an item's files, labeled as the report labels them."""
     esc = html.escape
     roles = row.get('roles') or [None] * len(row['files'])
-    return ' '.join('<a href="%s">%s</a>' % (esc(link(path)), esc(ROLE_LABEL.get(role) if row['kind'] == 'design'
+    return ' '.join('<a href="%s">%s</a>' % (esc(link(path)), esc(ROLE_LABEL.get(role) if row['kind'] in ('design', 'drawing')
                                                                   and role in ROLE_LABEL else (
                                                                       path.rsplit('.', 1)[-1].upper()
                                                                       if '.' in path.rsplit('/', 1)[-1] else 'File')))
@@ -425,7 +425,7 @@ def card_html(row):
                    'loading="lazy" decoding="async"></a>' % (url, url))
     else:
         picture = '<span class="pic">F3D</span>'
-    name = esc(row['name'] + (' v%s' % row['version'] if row['version'] is not None else ''))
+    name = ('Drawing: ' if row['kind'] == 'drawing' else '') + esc(row['name'] + (' v%s' % row['version'] if row['version'] is not None else ''))
     files = file_links(row)
     if row['bundle']:
         files += (' ' if files else '') + '<a href="%s">%s</a>' % (esc(link(row['bundle'])), ROLE_LABEL['f3z_bundle'])
@@ -444,10 +444,12 @@ def pictures_html(rows):
     return out
 
 
-def designs_html(rows):
-    """The "Designs" part of the page: the list and, when there are designs, the same designs as
-    pictures, with the toggle between them. The toggle stays hidden without JavaScript."""
-    pictured = [row for row in rows if row['kind'] == 'design']
+def designs_html(rows, drawings=()):
+    """The "Designs" part of the page: the list (designs, then a "Drawings" table when there are
+    drawings) and, when there are designs or drawings, the same as pictures, with the toggle
+    between them. The toggle stays hidden without JavaScript."""
+    drawings = list(drawings)
+    pictured = [row for row in list(rows) + drawings if row['kind'] in ('design', 'drawing')]
     if not pictured:
         return table_html(rows, 'Designs', 'Design')
     out = ['<h2>Designs</h2>',
@@ -456,6 +458,8 @@ def designs_html(rows):
            '<button type="button" data-view="pictures" aria-pressed="false">Pictures</button></div>',
            '<div id="list-view">']
     out += table_html(rows, None, 'Design')
+    if drawings:
+        out += table_html(drawings, 'Drawings', 'Drawing')
     out.append('</div>')
     out.append('<div id="picture-view" hidden>')
     out += pictures_html(pictured)
@@ -489,7 +493,8 @@ def render_html(manifest, run_info, counts):
         then = (NEXT_STEP.get(run_info.get('stopped_code'))
                 if run_info.get('stopped_code') in ('memory', 'account_changed') else None)
         out.append('<p class="stop">The run stopped itself: %s</p>' % esc(reason + (' ' + then if then else '')))
-    designs = [row for row in rows if row['kind'] != 'file']
+    designs = [row for row in rows if row['kind'] not in ('file', 'drawing')]
+    drawings = [row for row in rows if row['kind'] == 'drawing']
     others = [row for row in rows if row['kind'] == 'file']
     totals = {}
     for row in designs:
@@ -532,7 +537,7 @@ def render_html(manifest, run_info, counts):
         out.append('<p class="muted">Note: %s</p>' % esc(OLDER_LAYOUT))
     out += slow_html(rows)
     out += assemblies_html(assemblies, manifest, run_info)
-    out += designs_html(designs)
+    out += designs_html(designs, drawings)
     if others:
         out += table_html(others, 'Other files', 'File')
     out += tool_libraries_html(manifest, run_info)
@@ -879,6 +884,8 @@ def summary(counts, run_info, manifest, output, page=None):
     else:
         headline = 'Finished'
     rows = [['Exported now', counts.get('exported', 0)]]
+    if counts.get('drawings'):
+        rows.append(['Drawings exported (DXF, DWG, PDF)', counts['drawings']])
     for label, value in (('Already up to date', counts.get('up_to_date', 0)),
                          ('Other files saved', counts.get('files', 0)),
                          ('Other files up to date', counts.get('files_up_to_date', 0)),
@@ -889,6 +896,8 @@ def summary(counts, run_info, manifest, output, page=None):
             rows.append([label, value])
     failed = failures(manifest, run_info)
     notes = []
+    if counts.get('drawings'):
+        notes.append('Exported %s (DXF, DWG, PDF).' % plural(counts['drawings'], 'drawing'))
     if was_canceled(run_info):
         notes.append('Run again to carry on where it stopped.')
     if run_info.get('stopped_code'):

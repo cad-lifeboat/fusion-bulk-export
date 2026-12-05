@@ -17,7 +17,10 @@ class Journal:
         self.path = path
 
     def append(self, entry):
-        line = json.dumps(dict(entry=entry), ensure_ascii=False, separators=(',', ':'))
+        record = dict(entry=entry)
+        if entry.get('kind') == 'drawing' and entry.get('status') == 'crashed':
+            record.update(event='drawing-start', key=entry['key'])
+        line = json.dumps(record, ensure_ascii=False, separators=(',', ':'))
         with open(long_path(self.path), 'a+b') as stream:
             # Separate a previous torn record before appending a complete one.
             stream.seek(0, os.SEEK_END)

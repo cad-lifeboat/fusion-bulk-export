@@ -298,7 +298,8 @@ class Execute(adsk.core.CommandEventHandler):
             _busy['by'] = 'button'
             try:
                 _code['export'](app, selection, _picker.output, show=show_results,
-                                other_files=_picker.other_files, step=getattr(_picker, 'step', None),
+                                other_files=_picker.other_files, drawings=getattr(_picker, 'drawings', True),
+                                retry_drawings=getattr(_picker, 'retry_drawings', False), step=getattr(_picker, 'step', None),
                                 older_versions=getattr(_picker, 'older_versions', None),
                                 tool_libraries=getattr(_picker, 'tool_libraries', None),
                                 f3z_bundles=getattr(_picker, 'f3z_bundles', None))

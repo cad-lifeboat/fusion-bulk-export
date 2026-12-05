@@ -96,7 +96,7 @@ exported (`v3`, then `v4`); older versions stay in the list with status `done` (
 | Field | Type | Stable | Meaning |
 |---|---|---|---|
 | `key` | string | yes | Unique within the manifest. A JSON-encoded array `[hub id, project id, item id, version]`. Treat it as opaque. |
-| `kind` | string | yes | `"design"` (a Fusion design, `.f3d`) or `"file"` (anything else: PDF, image, drawing, electronics, upload). Entries from version 0.2 may lack it: read as `"design"`. |
+| `kind` | string | yes | `"design"` (a Fusion design, `.f3d`) `"drawing"` or `"file"` (anything else: PDF, image, electronics, upload). Entries from version 0.2 may lack it: read as `"design"`. |
 | `id` | string | yes | The item's cloud id. For a design this is its **lineage URN** (`urn:adsk.wipprod:dm.lineage:...`): the same for all its versions. |
 | `version` | integer | yes | The version number exported (`3` for v3). |
 | `name` | string | yes | The item's name in Fusion. |
@@ -121,6 +121,9 @@ exported (`v3`, then `v4`); older versions stay in the list with status `done` (
 | `removed` / `removed_files` | string / array | yes | For status `removed`: when, and what was deleted. |
 | `warnings` | array of strings | yes | Plain-language warnings (STEP with fewer solids than expected...). |
 | `step_note` | string | yes | A note that is not a warning (`No solid bodies (sketches only): its STEP is empty.`). |
+| `open_seconds` | number | no | Time spent opening a drawing. |
+| `unavailable_formats` | array | no | Formats absent from this Fusion API. |
+| `format_note` | string | no | Explanation of unavailable drawing formats. |
 | `fusion_error` | string | yes | Fusion's own error text beside a plain-language `error`. |
 | `long_path` | boolean | yes | A file's full path is over 260 characters. |
 | `slow_seconds` | integer | yes | Fusion took this long (over a minute) on the item. |
@@ -138,7 +141,7 @@ exported (`v3`, then `v4`); older versions stay in the list with status `done` (
 | `done` | Exported and checked. **Also used for an item found up to date on a later run**: "up to date" is a run count, never a status. | `files` (and `thumbnail`, `f3z`) are in the folder with the recorded size and SHA-256. |
 | `failed` | Tried (twice) and did not work; `error` says why. The next run tries again. | None recorded. |
 | `skipped` | Deliberately not saved: other files when only designs were asked for, a design without a design product, a file Fusion would not hand out. `error` says why. | None. |
-| `unsupported` | A type an add-in cannot export: drawings, electronics. Neither failure nor skip. | None. |
+| `unsupported` | A type an add-in cannot export: electronics. Neither failure nor skip. | None. |
 | `moved` | An older version of a design whose files were moved into `Older versions/` once the newest version was saved. | `moved_files[].moved_to`. `files` holds any file that could not be moved. |
 | `removed` | An older version whose files were deleted (the person chose Delete). | None (`removed_files` lists what was). |
 
@@ -255,6 +258,8 @@ One object per CAM tool library ever exported into the folder:
 | `path` | string | yes | Relative path of its `.json` (under `Tool libraries/`). |
 | `tools` | integer or null | yes | Number of tools. |
 | `bytes`, `sha256` | | yes | As for files. |
+| `drawings` | integer | no | Drawings exported this run. |
+| `drawings_up_to_date` | integer | no | Drawings already exported. |
 | `exported` | string | yes | When the file was written. |
 | `status` | string | yes | `done` or `failed`. |
 | `error` | string or null | yes | Why it failed. |
@@ -332,7 +337,7 @@ How the usual questions of another program map onto the fields above.
 | The link's role (neutronRole) | Not in `manifest.json`; only in the `.f3z`'s `DesignDescription.json` when `f3z.roles` is true. |
 | Top-level assemblies | Assemblies whose `id` is in no other newest design's `references`. |
 | Which failed, and why | Entries with `status == "failed"`: `error` (plain words), `fusion_error` (Fusion's text). |
-| Not exportable | `status == "unsupported"` (drawings, electronics), with `error`. |
+| Not exportable | `status == "unsupported"` (electronics), with `error`. |
 | Integrity | `bytes` and `sha256` on every file record. |
 | Which way is up? | `entry.up_axis`: `"z"` or `"y"`; `null` or absent means unknown (`up_axis_error` says why). |
 | Who wrote it | `exporter.name`, `exporter.version` (new); the folder's runs in `runs[]`. |
@@ -442,6 +447,9 @@ are required on bundles as on file records. The narrative above explains stable 
 | `date` | any JSON value | optional | seconds since 1970 UTC (Fusion dateModified); tolerate other values |
 | `status` | string | required | done, failed, skipped, unsupported, moved, removed; treat others as unknown |
 | `error` | string or null | optional | See error in the narrative above or its referenced object table. |
+| `open_seconds` | number | optional | Time spent opening a drawing. |
+| `unavailable_formats` | array | optional | Formats absent from this Fusion API. |
+| `format_note` | string | optional | Explanation of unavailable drawing formats. |
 | `fusion_error` | string | optional | See fusion_error in the narrative above or its referenced object table. |
 | `files` | array | required | See files in the narrative above or its referenced object table. |
 | `thumbnail` | union | optional | See thumbnail in the narrative above or its referenced object table. |
@@ -694,6 +702,8 @@ are required on bundles as on file records. The narrative above explains stable 
 <!-- contract: counts -->
 | Field | Type | Presence | Meaning |
 |---|---|---|---|
+| `drawings` | integer | optional | Drawings exported this run. |
+| `drawings_up_to_date` | integer | optional | Drawings already exported. |
 | `exported` | integer | optional | See exported in the narrative above or its referenced object table. |
 | `up_to_date` | integer | optional | See up_to_date in the narrative above or its referenced object table. |
 | `files` | integer | optional | See files in the narrative above or its referenced object table. |
@@ -703,3 +713,8 @@ are required on bundles as on file records. The narrative above explains stable 
 | `failed` | integer | optional | See failed in the narrative above or its referenced object table. |
 | `linked_copies` | integer | optional | Experimental copies saved. |
 <!-- /contract -->
+
+Drawings are exported after designs as DXF, DWG and PDF by default. Opening can take minutes.
+Jobs accept `drawings` (boolean), `drawing_formats` (a nonempty list of `dxf`, `dwg`, `pdf`)
+and `retry_drawings` (boolean, default false). Drawing records have kind `drawing`,
+format file roles and `open_seconds`. A `crashed` drawing is skipped until explicitly retried.

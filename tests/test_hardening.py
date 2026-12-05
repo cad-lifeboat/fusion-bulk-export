@@ -177,14 +177,15 @@ class OpenDocumentTests(Base):
         self.assertTrue(self.adapter.close(document))
         self.assertNotIn('part', fusion.LEFT_OPEN)
 
-    def test_a_drawing_the_user_has_open_is_left_alone_and_not_supported(self):
+    def test_an_unsaved_drawing_is_skipped_and_left_open(self):
         drawing = fake.File('Sheet', 'sheet', extension='f2d')
         mine = self.user_has_open(drawing, modified=True)
         _, counts = self.run_export(fake.data([drawing]))
         self.assertFalse(mine.closed)
-        self.assertEqual(counts['unsupported'], 1)
-        self.assertEqual(self.manifest['entries'][0]['status'], 'unsupported')
+        self.assertEqual(counts['skipped'], 1)
+        self.assertEqual(self.manifest['entries'][0]['status'], 'skipped')
         self.assertEqual((drawing.calls, self.app.documents.items), (0, [mine]))
+
 
     def test_a_linked_design_marked_modified_on_open_is_closed_and_exports_later(self):
         assembly = fake.File('Assembly', 'assembly', references=1)

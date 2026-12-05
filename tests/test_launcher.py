@@ -269,7 +269,7 @@ class LauncherTests(unittest.TestCase):
         installed.mkdir(parents=True)
         launcher.install(installed, out, 'export', ['p1'], 5)
         self.assertEqual(json.loads((installed / 'autorun.json').read_text(encoding='utf-8')),
-                         dict(output=str(out), mode='export', projects=['p1'], limit=5))
+                         dict(output=str(out), mode='export', projects=['p1'], limit=5, drawings=True, drawing_formats=['dxf', 'dwg', 'pdf'], retry_drawings=False))
         self.assertTrue((installed / 'FusionBulkExport.py').exists())
         # Every module of the add-in package is installed (a broad "autorun*" ignore once dropped one).
         source = Path(launcher.__file__).resolve().parents[1] / 'FusionBulkExport' / 'fusion_bulk_export'
@@ -608,7 +608,7 @@ class LauncherTests(unittest.TestCase):
             launcher.main(['export', str(out)])
         self.assertEqual(seen, [True, False])
 
-    def test_drawings_flag_is_accepted_and_only_says_drawing_export_was_removed(self):
+    def test_drawings_flag_is_accepted_and_enables_exports(self):
         installed = self.root / 'AddIns' / 'FusionBulkExport'
         args = launcher.argparse.Namespace(output=str(self.root / 'out'), command='export', project=None,
                                            limit=None, folder=None, designs_only=False, drawings=True, timeout=10)
@@ -621,9 +621,8 @@ class LauncherTests(unittest.TestCase):
                 contextlib.redirect_stdout(stream), contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(launcher.start(args), 0)
         lines = [line for line in stream.getvalue().splitlines() if 'drawing' in line.lower()]
-        self.assertEqual(lines, [launcher.DRAWINGS_REMOVED])
-        self.assertIn('can crash Fusion', lines[0])
-        self.assertNotIn('drawings', jobs[0])
+        self.assertEqual(lines, [])
+        self.assertTrue(jobs[0]['drawings'])
         seen = []
         with patch.object(launcher, 'start', side_effect=lambda args: seen.append(args.drawings) or 0):
             launcher.main(['export', str(self.root / 'out'), '--drawings'])
@@ -631,7 +630,7 @@ class LauncherTests(unittest.TestCase):
         help_text = io.StringIO()
         with contextlib.redirect_stdout(help_text), self.assertRaises(SystemExit):
             launcher.main(['export', '--help'])
-        self.assertNotIn('--drawings', help_text.getvalue())
+        self.assertIn('--drawing-formats', help_text.getvalue())
 
     def test_limit_rule_is_in_the_help(self):
         stream = io.StringIO()
@@ -726,12 +725,12 @@ class LauncherTests(unittest.TestCase):
             dict(name='Secret Old', kind='file', status='skipped', files=[],
                  error='Fusion cannot export this file type through its API (.fsch)')])))
         text = '\n'.join(launcher.summary(out))
-        self.assertIn("Not supported: 2 files can't be exported by an add-in (drawings, electronics); they are not failures", text)
+        self.assertIn("Not supported: 2 files can't be exported by an add-in (electronics); they are not failures", text)
         self.assertNotIn('Secret', text)
         self.assertEqual(launcher.count_line(dict(exported=1, up_to_date=0, files=0, skipped=0, unsupported=6,
                                                   failed=0)),
                          "Counts: 1 exported now, 0 already up to date, 0 other files saved, 0 skipped, 0 failed; "
-                         "6 files can't be exported by an add-in (drawings, electronics)")
+                         "6 files can't be exported by an add-in (electronics)")
 
     def test_run_time_files_come_from_the_installer_list(self):
         source = Path(launcher.__file__).resolve().parents[1] / 'FusionBulkExport'

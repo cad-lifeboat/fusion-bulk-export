@@ -3,8 +3,8 @@ Fusion Bulk Export {version}
 
 Saves your Autodesk Fusion designs to your own computer, as Fusion archives (.f3d)
 and STEP files under their real names, in your project and folder layout, together
-with your other files (PDFs, uploads). Drawings and electronics are not supported
-(export those from Fusion with File > Export). It only reads: nothing in your Fusion
+with your other files (PDFs, uploads). Drawings are saved as DXF, DWG and PDF.
+Electronics are not supported (export those from Fusion with File > Export). It only reads: nothing in your Fusion
 account is changed.
 
 You need Fusion installed and signed in, on macOS or Windows. Nothing else.
@@ -56,8 +56,11 @@ changed); Fusion's own File > Export .f3z re-saves each design and may differ.
 Fusion cannot be used while it exports:
 leave it open and signed in until the summary appears. It gives the counts and the
 paths of the output folder and of index.html, a report of everything saved and
-anything that failed. Drawings and electronics are counted as "can't be exported
+anything that failed. Electronics are counted as "can't be exported
 by an add-in": not failures.
+Drawings come last in each export: Fusion can take minutes to open one. If Fusion
+closes while it works on a drawing, the next export skips that drawing and the dialog
+offers "Retry drawings that closed Fusion".
 Open index.html in the output folder to browse your designs with their pictures, in
 any web browser, without Fusion and offline. It holds your names: keep it private.
 If the run gets into trouble (designs failing in a row, a full disk) it pauses and

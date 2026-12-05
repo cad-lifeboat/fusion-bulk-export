@@ -56,11 +56,11 @@ BROWSE = 'Browse…'
 OLD_FUSION = ('Choosing projects or folders needs a newer Fusion (update Fusion to get it). '
               'This one can export everything.')
 # Dialog size in Fusion's units: wide enough for project names in the tree beside its boxes.
-# 800 high: on a screen 1080 points high every control is in view at first (the tree is last),
+# 870 high: on a screen 1080 points high every control is in view at first (the tree is last),
 # also the note shown while the STEP box is unchecked, the ones under the tool libraries and .f3z boxes
 # and the one under the older-versions choice (each row about 30 units: the controls above the tree
 # come to about 480, with the tree's 260 and the OK row below them).
-DIALOG_SIZE = (520, 800)
+DIALOG_SIZE = (520, 870)
 DIALOG_MINIMUM = (380, 460)
 # The tree's height in Fusion's units, set explicitly on the HTML input when it is made and again
 # each time it is shown (on macOS, test builds showed the tree collapsed to a ~40-unit strip when
@@ -186,6 +186,11 @@ class Picker:
                                               remembered.get('other_files') is not False)
         describe(self.files, OTHER_FILES_WHY, trace)
         # On unless the user switched it off last time.
+        self.drawings_box = inputs.addBoolValueInput('fbx_drawings', 'Drawings (DXF, DWG and PDF)', True, '', remembered.get('drawings') is not False)
+        self.drawings_note = inputs.addTextBoxCommandInput('fbx_drawings_note', '', 'Opening a drawing can take minutes.', 1, True)
+        full_width(self.drawings_note, trace)
+        self.retry_drawings_box = inputs.addBoolValueInput('fbx_retry_drawings', 'Retry drawings that closed Fusion', True, '', False)
+        self.refresh_drawing_retry()
         self.tools_box = inputs.addBoolValueInput('fbx_tools', TOOL_LIBRARIES, True, '',
                                                   remembered.get('tool_libraries') is not False)
         describe(self.tools_box, TOOL_LIBRARIES_WHY, trace)
@@ -241,6 +246,21 @@ class Picker:
             self.show_mode()
         trace('picker built')
 
+    def refresh_drawing_retry(self):
+        from pathlib import Path
+        from .journal import Journal, replay
+        root = Path(self.output)
+        try:
+            saved = json.loads((root / 'manifest.json').read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            saved = {'entries': []}
+        try:
+            replay(saved, Journal(root / 'manifest.journal').read())
+            self.retry_drawings_box.isVisible = any(e.get('status') == 'crashed' for e in saved.get('entries', []))
+        except (OSError, ValueError, TypeError, AttributeError, KeyError):
+            self.retry_drawings_box.isVisible = False
+        self.retry_drawings_box.value = False
+
     @property
     def other_files(self):
         """Whether files that are not designs are saved too (the checkbox)."""
@@ -270,9 +290,11 @@ class Picker:
 
     @property
     def drawings(self):
-        """Always False: drawings are never exported. Kept for an entry file loaded before an
-        update, which still asks for it until Fusion restarts the add-in."""
-        return False
+        return self.drawings_box.value
+
+    @property
+    def retry_drawings(self):
+        return bool(self.retry_drawings_box.isVisible and self.retry_drawings_box.value)
 
     @property
     def choosing(self):
@@ -306,6 +328,7 @@ class Picker:
         if dialog.showDialog() != adsk.core.DialogResults.DialogOK:
             return False
         self.output = os.path.normpath(dialog.folder)  # Fusion returns C:/x on Windows; show C:\x
+        self.refresh_drawing_retry()
         self.refresh_folder()
         self.tell_page_exported()
         return True
@@ -334,10 +357,10 @@ class Picker:
 
     def remember(self):
         settings.store(dict(output=self.output, mode=self.mode.selectedItem.name if self.mode.selectedItem
-                            else EVERYTHING, other_files=self.other_files, step=self.step,
+                            else EVERYTHING, drawings=self.drawings, drawing_formats=['dxf', 'dwg', 'pdf'], other_files=self.other_files, step=self.step,
                             older_versions=self.older_versions, tool_libraries=self.tool_libraries,
                             f3z_bundles=self.f3z_bundles),
-                       drop=('drawings', 'linked_copies', 'keep_latest_only'))
+                       drop=('linked_copies', 'keep_latest_only'))
 
     def incoming(self, action, data):
         """Answer the page; the returned string is handed back to its JavaScript. A request that

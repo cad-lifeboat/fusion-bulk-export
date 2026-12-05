@@ -274,7 +274,9 @@ def count_key(entry, status):
             return FILES_SAVED
         if status == 'verified':
             return FILES_UP_TO_DATE
-    return COUNT_OF_STATUS[status]
+    if entry is not None and entry.get('kind') == 'drawing' and status in ('done', 'verified'):
+        return 'drawings' if status == 'done' else 'drawings_up_to_date'
+    return COUNT_OF_STATUS.get(status, 'skipped')
 
 
 def new_counts():
@@ -525,10 +527,8 @@ def sanitize(value, limit=42):
 
 
 DRAWING = 'f2d'
-# Drawings are never opened or exported: on real Fusion, exporting a drawing's PDF through the API
-# crashed Fusion itself (inside its sheet export, after minutes of opening the drawing). They are
-# recorded as unsupported with this reason.
-DRAWING_REASON = "Drawing not exported: Fusion's drawing export crashes when an add-in runs it."
+# Drawings use their export manager, rather than DataFile.download.
+DRAWING_REASON = 'Drawings must be exported as DXF, DWG or PDF.'
 
 
 def is_drawing(file):
@@ -538,7 +538,7 @@ def is_drawing(file):
 # Fusion's own types other than designs: DataFile.download refuses them ("file type not available
 # for download", seen on real Fusion for .f2d, .fsch, .fbrd and .flbr) and the API has no export
 # for them, so they are recorded as unsupported (status "unsupported") without asking Fusion.
-UNSUPPORTED = {'f2d', 'f2t', 'fsch', 'fbrd', 'flbr', 'fprj', 'cam360'}
+UNSUPPORTED = { 'f2t', 'fsch', 'fbrd', 'flbr', 'fprj', 'cam360'}
 # Fusion's electronics types; the other types in UNSUPPORTED get the general reason.
 ELECTRONICS = {'fsch', 'fbrd', 'flbr', 'fprj'}
 ELECTRONICS_REASON = 'Electronics file (.%s) not exported: Fusion offers no export for it to add-ins.'
@@ -562,8 +562,6 @@ def extension_of(file):
 def unsupported_reason(file):
     """Why Fusion's API cannot export this file, or None when it can (or may)."""
     extension = extension_of(file)
-    if extension == DRAWING:
-        return DRAWING_REASON
     if extension in UNSUPPORTED:
         return native_reason(extension)
     return None
@@ -729,6 +727,8 @@ def complete(entry):
     with linked parts. By role, and for entries written before roles existed by extension
     (checks.file_role), in any order."""
     files = entry.get('files') or []
+    if entry.get('kind') == 'drawing':
+        return any(f.get('role') in ('dxf', 'dwg', 'pdf') for f in files)
     if entry.get('kind') == 'file':
         return len(files) == 1
     roles = [checks.file_role(info) for info in files]
@@ -952,6 +952,9 @@ class Exporter:
         self.saved_at = time.monotonic()
         self.clock = time.monotonic
         self.refreshed = False  # set by valid(): an entry's file times were just recorded
+        self.drawings = True
+        self.drawing_formats = ['dxf', 'dwg', 'pdf']
+        self.retry_drawings = False
         self.other_files = True
         # Also write each design's STEP (the dialog's box, the job's "step"); set by run().
         self.step = True
@@ -1048,11 +1051,13 @@ class Exporter:
         the entry changed. Full hashing of everything is checks.check_folder ("Check this
         folder")."""
         self.refreshed = False
+        if entry.get('kind') == 'drawing' and not set(self.drawing_formats).issubset({f.get('role') for f in entry.get('files', [])}):
+            return False
         if entry.get('status') != 'done' or not complete(entry):
             return False
-        if self.step and entry.get('kind') != 'file' and not has_step(entry):
+        if self.step and entry.get('kind', 'design') == 'design' and not has_step(entry):
             return False  # its STEP is wanted now (not requested then, or Fusion would not write it)
-        if self.archive and entry.get('kind') != 'file' and not has_archive(entry):
+        if self.archive and entry.get('kind', 'design') == 'design' and not has_archive(entry):
             return False  # its .f3d is wanted now (only its STEP was requested then)
         copy = entry.get('linked_copy') or {}
         if self.linked_copies and copy.get('retry'):
@@ -1217,7 +1222,7 @@ class Exporter:
         if not short:
             segments = self.segments(hub, project, folders)
             parts, base = self.claim_names(segments, clean(file.name, self.name_limit),
-                                           design_suffixes(file.versionNumber),
+                                           ([version + '.' + fmt for fmt in ('dxf', 'dwg', 'pdf', 'png')] if is_drawing(file) else design_suffixes(file.versionNumber)),
                                            file, owned)
             directory = self.root.joinpath(*parts)
             stem = directory / (base + version)
@@ -1348,6 +1353,7 @@ class Exporter:
              step=True, older_versions=OLDER_MOVE, tool_libraries=False, designs=True, f3z_bundles=False):
         self._older_index = None
         self._older_resolved = {}
+        self.drawing_cancelled = cancelled
         self.other_files = bool(other_files)
         self.run_info['f3z_bundles'] = bool(f3z_bundles) and bool(designs)
         self.step = bool(step)
@@ -1443,8 +1449,8 @@ class Exporter:
                     self.run_info['memory_guard'] = 'off'
                     self.log('memory guard: off')
                 finishing = None  # the folder in which the limit was reached: only its other files go on
-                for hub, project, folders, file in walk(data, unreadable, None if selection.everything else selection,
-                                                        visiting, self.prepare_names, self.name_limit):
+                for hub, project, folders, file in drawings_last(walk(data, unreadable, None if selection.everything else selection,
+                                                        visiting, self.prepare_names, self.name_limit)):
                     if cancelled():
                         self.run_info.update(cancelled=True, canceled=True)
                         break
@@ -1645,7 +1651,7 @@ class Exporter:
 
     def item_kind(self, file):
         """What the progress text calls an item: 'design' or 'file'."""
-        return 'design' if str(file.fileExtension).lower() == 'f3d' else 'file'
+        return 'drawing' if is_drawing(file) else ('design' if str(file.fileExtension).lower() == 'f3d' else 'file')
 
     @staticmethod
     def item_key(hub, project, file):
@@ -1666,10 +1672,14 @@ class Exporter:
         self.last_error = None
         began = self.clock()
         key = self.item_key(hub, project, file)
-        kind = 'design' if str(file.fileExtension).lower() == 'f3d' else 'file'
+        kind = 'drawing' if is_drawing(file) else ('design' if str(file.fileExtension).lower() == 'f3d' else 'file')
         entry = entries.get(key)
+        if entry and entry.get('status') == 'crashed' and not self.retry_drawings:
+            counts['skipped'] += 1
+            return 'crashed'
         if entry and self.valid(entry):
-            counts[count_key(entry, 'verified')] += 1
+            count = count_key(entry, 'verified')
+            counts[count] = counts.get(count, 0) + 1
             self.log('verified ' + key)
             if self.links_without_versions(entry):
                 # Recorded by an earlier version, without the version each link uses (an .f3z
@@ -1680,6 +1690,7 @@ class Exporter:
                 self.record(entry)  # its files' times were recorded now; else nothing to save
             self.tidy_older_versions(entry)
             return 'verified'
+        previous_drawing = entry if kind == 'drawing' else None
         entry = {'key': key, 'kind': kind, 'hub': hub.name, 'project': project.name, 'path': list(folders),
                  'name': file.name, 'id': str(file.id), 'version': int(file.versionNumber),
                  'date': file.dateModified, 'files': [], 'status': 'skipped', 'error': None,
@@ -1702,7 +1713,9 @@ class Exporter:
         # Written before Fusion is asked (opening can block it for minutes): the log then shows
         # which item is slow.
         self.log('exporting ' + key)
-        if kind == 'file' and unsupported_reason(file) is not None:
+        if kind == 'drawing':
+            trouble = self.export_drawing(hub, project, folders, file, entry, owned, previous_drawing)
+        elif kind == 'file' and unsupported_reason(file) is not None:
             # Never handed to Fusion: neither a failure nor something the user left out.
             entry.update(status='unsupported', error=unsupported_reason(file))
         elif kind == 'file':
@@ -1719,7 +1732,8 @@ class Exporter:
             entry['slow_seconds'] = int(round(took))
             self.run_info['slow'] = self.run_info.get('slow', 0) + 1
             self.log('slow (%d s) %s' % (entry['slow_seconds'], key))
-        counts[count_key(entry, entry['status'])] += 1
+        count = count_key(entry, entry['status'])
+        counts[count] = counts.get(count, 0) + 1
         if entry['status'] == 'done' and (entry.get('linked_copy') or {}).get('status') == 'saved':
             counts['linked_copies'] = counts.get('linked_copies', 0) + 1
         self.log(entry['status'] + ' ' + key)
@@ -1728,6 +1742,47 @@ class Exporter:
         self.record(entry)  # recorded before anything older is moved or removed
         self.tidy_older_versions(entry)
         return entry['status']
+
+    def export_drawing(self, hub, project, folders, file, entry, owned, previous=None):
+        if not self.drawings:
+            entry.update(status='skipped', error='Drawing export is switched off')
+            return
+        kept = []
+        self.adapter.drawing_paths = []
+        try:
+            stem, facts = self.destination(hub, project, folders, file, owned=owned)
+            entry.update(facts)
+            # A synced pending result survives a process crash and is replaced on success.
+            pending = dict(entry, status='crashed', error='Fusion closed while exporting this drawing, so it is skipped. Export it in Fusion with File > Export, or run again with Retry drawings that closed Fusion.')
+            entry.update(pending)
+            self.journal.append(pending)
+            kept = []
+            if previous:
+                for info in previous.get('files', []):
+                    path = self.root / info['path']
+                    try:
+                        if path.is_file() and path.stat().st_size == info.get('bytes') and checks.file_sha256(path) == info.get('sha256'):
+                            kept.append(info)
+                    except OSError:
+                        pass
+            formats = [fmt for fmt in self.drawing_formats if fmt not in {f.get('role') for f in kept}]
+            written = self.adapter.export_drawing(file, stem, formats, getattr(self, 'drawing_cancelled', lambda: False))
+            replaced = {str(Path(path).relative_to(self.root).as_posix()) for path in written}
+            kept = [info for info in kept if info['path'] not in replaced]
+            entry['files'] = kept + [dict(file_info(Path(path), self.root), role=('thumbnail' if str(path).endswith('.png') else Path(path).suffix[1:])) for path in written]
+            entry.update(getattr(self.adapter, 'details', {}) or {})
+            has_format = any(info.get('role') in ('dxf', 'dwg', 'pdf') for info in entry['files'])
+            entry.update(status='done' if has_format else 'failed', error=None if has_format else 'No drawing formats available. Update Fusion to export drawings as DXF/DWG')
+        except OpenInFusion as error:
+            entry.update(status='skipped', error=str(error))
+        except Exception as error:
+            partial = getattr(self.adapter, 'drawing_paths', [])
+            entry['files'] = kept + [dict(file_info(Path(path), self.root), role=Path(path).suffix[1:]) for path in partial]
+            entry.update(status='failed', error=str(error))
+            if self.drawing_cancelled():
+                entry['status'] = 'skipped'
+                self.run_info.update(cancelled=True, canceled=True)
+            return self.trouble(error)
 
     def tidy_older_versions(self, newest):
         """Unless older_versions is OLDER_KEEP, after newest (a design's entry for the version in
@@ -2237,3 +2292,12 @@ class StepNotWritten(RuntimeError):
 
 class NotSaved(Exception):
     """Fusion did not hand out another file (not a design); the message says why."""
+
+def drawings_last(items):
+    drawings = []
+    for item in items:
+        if is_drawing(item[3]):
+            drawings.append(item)
+        else:
+            yield item
+    yield from drawings

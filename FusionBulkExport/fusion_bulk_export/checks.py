@@ -517,7 +517,10 @@ def check_folder(root, strict=False, show=None):
                 problems.append('file changed since export: ' + info.get('path', ''))
                 totals['changed'] += 1
         line = ''
-        if entry.get('kind') == 'file':
+        if entry.get('kind') == 'drawing':
+            totals['drawings'] = totals.get('drawings', 0) + 1
+            line = 'drawing, ' + plural(len(files), 'file')
+        elif entry.get('kind') == 'file':
             totals['other_files'] += 1
             line = 'other file, ' + plural(len(files), 'file')
         else:

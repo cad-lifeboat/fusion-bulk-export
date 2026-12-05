@@ -37,6 +37,7 @@ SAVE_TO = 'Save to'
 BROWSE = 'Browse…'
 STEP = 'Also save a STEP file for each design'
 OTHER_FILES = 'Also save other files (PDFs, uploads)'
+DRAWINGS = 'Drawings (DXF, DWG and PDF)'
 TOOL_LIBRARIES = 'Tool libraries'
 TOOL_LIBRARIES_NOTE = 'Your CAM tool libraries, one .json file each.'
 F3Z = 'Also build .f3z for assemblies'  # off by default
@@ -271,7 +272,7 @@ def dialog_svg():
     row += 22
     parts.append(text(x + 16, row + 12, folder_note(), 12, MUTED))
     row += 26
-    for label, ticked in ((STEP, 1), (OTHER_FILES, 1), (TOOL_LIBRARIES, 1)):
+    for label, ticked in ((STEP, 1), (OTHER_FILES, 1), (DRAWINGS, 1), (TOOL_LIBRARIES, 1)):
         parts.append(text(x + 16, row + 12, label, 12, MUTED))
         parts.append(checkbox(cx, row + 2, ticked))
         row += 26

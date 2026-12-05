@@ -1,4 +1,5 @@
 """Adapter using Autodesk's public Fusion API. Imported only inside Fusion."""
+import importlib
 import os
 from pathlib import Path
 import shutil
@@ -15,6 +16,11 @@ from .upaxis import up_axis
 # Fusion's own types other than designs (core.UNSUPPORTED): the exporter records them without
 # asking Fusion; download() refuses them too, in case it is ever handed one.
 FUSION_NATIVE = UNSUPPORTED | {'f2d'}
+DRAWING_OPEN_VISIBLE = False
+DRAWING_OPEN_TIMEOUT = 30 * 60
+DRAWING_SETTLE_SECONDS = 10
+POLL_SECONDS = 0.25
+STABLE_POLLS = 4
 PRODUCT_TRIES = 5         # a just-opened document's products can fail to read the first time
 
 
@@ -277,10 +283,8 @@ class FusionAdapter:
         the same version (else blocked(plain reason) is raised, default failure). One this
         add-in left open, or a hidden one opened during this run (a linked design an earlier
         assembly pulled in), is closed and opened again. Otherwise the file is opened hidden
-        (opened True); failure(reason) when Fusion hands back nothing. A drawing is never
-        opened: exporting one crashed Fusion (see core.DRAWING_REASON)."""
-        if is_drawing(data_file):
-            raise failure(DRAWING_REASON)
+        (opened True); failure(reason) when Fusion hands back nothing. A drawing is
+        opened through this method only by the drawing exporter after it records a crash marker."""
         blocked = blocked or failure
         identity = str(data_file.id)
         candidate = None
@@ -311,7 +315,7 @@ class FusionAdapter:
             return candidate, False
         existing = None
         before = self.snapshot()
-        document = self.app.documents.open(data_file, False)
+        document = self.app.documents.open(data_file, DRAWING_OPEN_VISIBLE if is_drawing(data_file) else False)
         if not document:
             raise failure('Fusion could not open the %s' % what)
         # Fusion may hand back a document that was open already: that one is not closed.
@@ -354,6 +358,72 @@ class FusionAdapter:
             return staging.place(staged, target)
         finally:
             shutil.rmtree(long_path(folder), ignore_errors=True)
+
+    def export_drawing(self, data_file, stem, formats, cancelled=lambda: False):
+        before = self.open_ids()
+        document, opened = None, False
+        paths, unavailable = [], []
+        self.drawing_paths = paths
+        began = time.monotonic()
+        future = thumbnail_future(data_file)
+        try:
+            document, opened = self.acquire(data_file, 'drawing', NotSaved, OpenInFusion)
+            deadline = time.monotonic() + DRAWING_OPEN_TIMEOUT
+            while True:
+                if cancelled():
+                    raise NotSaved('Drawing export canceled')
+                drawing = drawing_product(document)
+                ready = False
+                if drawing is not None:
+                    try:
+                        ready = drawing.sheets.count > 0
+                    except AttributeError:
+                        ready = True
+                    except Exception:
+                        pass
+                if ready:
+                    break
+                if time.monotonic() >= deadline:
+                    raise NotSaved('Timed out waiting for the drawing to open')
+                adsk.doEvents()
+                time.sleep(POLL_SECONDS)
+            settle = time.monotonic() + DRAWING_SETTLE_SECONDS
+            while time.monotonic() < settle:
+                if cancelled():
+                    raise NotSaved('Drawing export canceled')
+                adsk.doEvents()
+                time.sleep(POLL_SECONDS)
+            self.details = {'open_seconds': round(time.monotonic() - began, 3)}
+            staging = self.stage()
+            manager = drawing.exportManager
+            for fmt in formats:
+                create = getattr(manager, 'create%sExportOptions' % fmt.upper(), None)
+                if create is None:
+                    unavailable.append(fmt)
+                    continue
+                staged = staging.path('.' + fmt)
+                for seconds in (3, 10):
+                    options = create(fusion_path(staged))
+                    if fmt == 'pdf':
+                        options.openPDF = False
+                    manager.execute(options)
+                    state = wait_for_pdf(staged, seconds)
+                    if state != 'missing':
+                        break
+                if state != 'ok':
+                    raise NotSaved('Fusion did not write a complete drawing ' + fmt.upper())
+                paths.append(staging.place(staged, str(stem) + '.' + fmt))
+            self.details['unavailable_formats'] = unavailable
+            if unavailable:
+                self.details['format_note'] = 'Update Fusion to export drawings as DXF/DWG'
+            picture = save_thumbnail(future, str(stem) + '.png', staging)
+            if picture:
+                paths.append(picture)
+            return paths
+        finally:
+            if document is not None and opened:
+                self.close(document)
+            self.close_opened(before)
 
     def export(self, data_file, stem):
         """Write <stem>.f3d and (when self.step) <stem>.step; returns their paths, plus <stem>.png
@@ -959,3 +1029,82 @@ def document_id(document):
         return None if data_file is None else str(data_file.id)
     except Exception:
         return None
+
+def drawing_product(document):
+    """The Drawing product of an opened drawing document, or None. Never reads productType (it
+    raises "InternalValidationError" on a Drawing on real Fusion): each product is tried with
+    adsk.drawing.Drawing.cast, then its class name, then whether it has a PDF export, each
+    guarded. Reading products right after opening can fail once while the drawing loads: tried
+    again."""
+    try:
+        products = list(collection(read_products(document)))
+    except Exception:
+        return None
+    try:
+        cast = importlib.import_module('adsk.drawing').Drawing.cast
+    except Exception:
+        cast = None
+    for product in products:
+        try:
+            drawing = cast(product) if cast else None
+        except Exception:
+            drawing = None
+        if drawing:
+            return drawing
+        try:
+            if type(product).__name__ == 'Drawing':
+                return product
+            manager = getattr(product, 'exportManager', None)
+            if manager is not None and hasattr(manager, 'createPDFExportOptions'):
+                return product
+        except Exception:
+            continue
+    return None
+
+
+def pdf_complete(path):
+    """Whether a file looks like a whole PDF: "%PDF-" at the start and "%%EOF" near the end."""
+    try:
+        with open(long_path(path), 'rb') as stream:
+            head = stream.read(5)
+            stream.seek(0, os.SEEK_END)
+            stream.seek(max(stream.tell() - 1024, 0))
+            tail = stream.read()
+    except OSError:
+        return False
+    return head == b'%PDF-' and b'%%EOF' in tail
+
+
+def wait_for_pdf(path, seconds):
+    """Wait (letting Fusion work) for a PDF Fusion writes after its export returned: 'ok' once
+    the file is a whole PDF whose size held for STABLE_POLLS looks; at the deadline, 'missing'
+    (no file) or 'incomplete'. Counted in looks, not clock time."""
+    looks = max(int(seconds / POLL_SECONDS), 1)
+    size, steady = -1, 0
+    for _ in range(looks):
+        try:
+            now_size = os.path.getsize(long_path(path))
+        except OSError:
+            now_size = -1
+        steady = steady + 1 if now_size == size and now_size > 0 else 0
+        size = now_size
+        if steady >= STABLE_POLLS - 1 and drawing_complete(path):
+            return 'ok'
+        adsk.doEvents()
+        time.sleep(POLL_SECONDS)
+    if size <= 0:
+        return 'missing'
+    return 'ok' if drawing_complete(path) else 'incomplete'
+
+
+
+def drawing_complete(path):
+    if str(path).lower().endswith('.pdf'):
+        return pdf_complete(path)
+    try:
+        data = Path(long_path(path)).read_bytes()
+    except OSError:
+        return False
+    if str(path).lower().endswith('.dxf'):
+        return data.rstrip().endswith(b'EOF')
+    return len(data) > 6 and data.startswith(b'AC10')

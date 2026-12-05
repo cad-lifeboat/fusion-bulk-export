@@ -524,7 +524,7 @@ class ExportTests(unittest.TestCase):
         self.assertEqual(b.calls, 1)
 
     def test_non_design_skipped(self):
-        files = [fake.File(identity='drawing', extension='f2d'), fake.File(identity='cam', design=False),
+        files = [fake.File(identity='electronics', extension='fsch'), fake.File(identity='cam', design=False),
                  fake.File(identity='text', extension='txt')]
         _, counts = self.run_export(fake.data(files), other_files=False)
         self.assertEqual((counts['skipped'], counts['unsupported']), (2, 1))
@@ -605,32 +605,23 @@ class ExportTests(unittest.TestCase):
         _, counts = self.run_export(fake.data(boards), other_files=False)
         self.assertEqual((counts['skipped'], counts['unsupported']), (0, 2))
 
-    def test_drawings_are_never_opened_and_are_not_supported(self):
-        # Exporting a drawing's PDF crashed Fusion on real machines: no code path may open one.
-        drawing = fake.File('Sheet A', 'drawing', extension='f2d', references=2)
+    def test_drawings_export_after_designs(self):
+        from fusion_bulk_export import fusion
+        drawing = fake.File('Sheet A', 'drawing', extension='f2d')
         design = fake.File('Part', 'part')
-        _, counts = self.run_export(fake.data([drawing, design]))
-        entry = next(e for e in self.manifest['entries'] if e['id'] == 'drawing')
-        self.assertEqual((entry['kind'], entry['status'], entry['files']), ('file', 'unsupported', []))
-        self.assertEqual(entry['error'], "Drawing not exported: Fusion's drawing export crashes when an add-in runs it.")
-        self.assertEqual((counts['exported'], counts['unsupported'], counts['skipped'], counts['failed']),
-                         (1, 1, 0, 0))
-        self.assertEqual((drawing.calls, drawing.downloads), (0, []))  # neither opened nor downloaded
-        self.assertEqual(self.app.documents.items, [])
-        # The same with only designs asked for, and on every later run.
-        _, counts = self.run_export(fake.data([drawing]), other_files=False)
-        self.assertEqual((counts['unsupported'], drawing.calls), (1, 0))
+        with patch.object(fusion, 'DRAWING_SETTLE_SECONDS', 0), patch.object(fusion.time, 'sleep', lambda _: None), patch.object(fusion.adsk, 'doEvents', fake.do_events):
+            _, counts = self.run_export(fake.data([drawing, design]))
+        self.assertEqual([e['kind'] for e in self.manifest['entries']], ['design', 'drawing'])
+        self.assertEqual(counts['drawings'], 1)
+        self.assertEqual(counts['unsupported'], 0)
 
-    def test_the_adapter_refuses_to_open_or_download_a_drawing(self):
-        from fusion_bulk_export.core import NotSaved
+
+    def test_drawing_cannot_be_downloaded_as_native_file(self):
         drawing = fake.File('Sheet', 'sheet', extension='f2d')
-        with self.assertRaises(RuntimeError):
-            self.adapter.export(drawing, self.root / 'Sheet v1')
-        with self.assertRaises(NotSaved):
+        with self.assertRaises(core.NotSaved):
             self.adapter.download(drawing, self.root / 'Sheet.pdf')
-        self.assertEqual((drawing.calls, drawing.downloads), (0, []))
-        with self.assertRaises(fake.FusionCrashed):  # what the fake does if anything ever tries
-            self.app.documents.open(drawing, False)
+        self.assertEqual(drawing.downloads, [])
+
 
     def test_full_disk_while_saving_a_file_stops_the_run(self):
         a, b = fake.File('A.pdf', 'a', extension='pdf'), fake.File('B.pdf', 'b', extension='pdf')

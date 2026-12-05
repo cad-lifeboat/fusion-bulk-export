@@ -35,7 +35,7 @@ Configuration (all paths absolute):
                                      Absent: Fusion's own environment decides (off by default)
    "linked_copies": ...,             accepted and ignored (from test builds before the
                                      copies with linked parts became an experiment)
-   "drawings": ...,                  accepted and ignored: drawings are never exported
+   "drawings": true,                 export drawings after designs (default true)
                                      (exporting one crashed Fusion); they are listed as
                                      not supported
    "limit": 25,                      optional; stop after exporting this many designs (those
@@ -182,7 +182,14 @@ def check_settings(config):
         raise ValueError('f3z_bundles must be true or false')
     if f3z_bundles and not archive:
         raise ValueError('f3z_bundles needs the .f3d files: not with archive false')
-    # "drawings" (from launchers before drawing export was removed) and "linked_copies" are ignored.
+    drawings = config.get('drawings', True)
+    formats = config.get('drawing_formats', ['dxf', 'dwg', 'pdf'])
+    retry = config.get('retry_drawings', False)
+    if not isinstance(drawings, bool) or not isinstance(retry, bool):
+        raise ValueError('drawings and retry_drawings must be true or false')
+    if not isinstance(formats, list) or not formats or any(f not in ('dxf', 'dwg', 'pdf') for f in formats):
+        raise ValueError('drawing_formats must contain dxf, dwg or pdf')
+    selection.drawing_options = (drawings, list(dict.fromkeys(formats)), retry)
     return (mode, selection, limit, timeout, not designs_only, linked_copies, step, archive, older_versions,
             tool_libraries, f3z_bundles, memory_guard)
 
@@ -663,6 +670,7 @@ def run_settings(app, settings, beside, hooks=None):
                 hooks.progress(state)
                 adsk.doEvents()
 
+            exporter.drawings, exporter.drawing_formats, exporter.retry_drawings = getattr(selection, 'drawing_options', (True, ['dxf', 'dwg', 'pdf'], False))
             try:
                 log.result['counts'] = exporter.run(
                     data, cancelled=cancelled, progress=progress, limit=limit,
