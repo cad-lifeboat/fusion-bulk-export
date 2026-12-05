@@ -80,6 +80,25 @@ class DesignFormatsTests(unittest.TestCase):
         notes = [row['note'] for row in report.items({'entries': entries}, {})]
         self.assertIn("Not saved as IGES: Your Fusion license doesn't include IGES export.", notes)
 
+    def test_format_that_writes_nothing_is_reported(self):
+        real_execute = fake.Manager.execute
+        for returned in (False, True):  # export returns false / claims success but writes no file
+            with self.subTest(returned=returned):
+                self.setUp()
+                def execute(manager, options):
+                    if str(options).endswith('.usdz'):
+                        return returned
+                    return real_execute(manager, options)
+                with patch.object(fake.Manager, 'createUSDExportOptions', lambda _, path: path, create=True), \
+                        patch.object(fake.Manager, 'execute', execute):
+                    entry = self.run_export(['usd'])
+                self.assertEqual(entry['status'], 'done')
+                self.assertNotIn('usd', {f['role'] for f in entry['files']})
+                self.assertEqual(entry['format_errors'], {'usd': 'Fusion wrote no USD file'})
+                from fusion_bulk_export import report
+                row = report.items({'entries': [entry]}, {})[0]
+                self.assertEqual(row['note'], 'Not saved as USD: Fusion wrote no USD file')
+
     def test_obj_material_file_is_placed_and_named(self):
         def obj_options(_, geometry, path):
             return path
