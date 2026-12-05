@@ -721,4 +721,4 @@ Jobs accept `drawings` (boolean), `drawing_formats` (a nonempty list of `dxf`, `
 and `retry_drawings` (boolean, default false). Drawing records have kind `drawing`,
 format file roles and `open_seconds`. A `crashed` drawing is skipped until explicitly retried.
 
-Extra design file roles are `iges`, `sat`, `smt`, `stl`, `3mf`, `obj`, `usd`. Entry `format_errors` maps formats to failure reasons; `unavailable_formats` lists missing factories.
+Extra design file roles are `iges`, `sat`, `smt`, `stl`, `3mf`, `obj` (with `obj_material`, its `.mtl`), `usd`. Entry `format_errors` maps a format Fusion would not write to the reason (its license refused it, or it wrote nothing); such a format is tried again when the design is next exported, not on every run. `unavailable_formats` lists formats this Fusion has no export for.

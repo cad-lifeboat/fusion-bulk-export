@@ -46,8 +46,17 @@ LINKS_OUT_OF_DATE = ('Some of its links are out of date: a linked design has a n
                      'if you want the newer ones.')
 # The file roles of a design (checks.file_role). The experimental copy with linked parts exists only
 # in folders exported with the testing switch core.LINKED_COPIES_ENV on.
-ROLE_LABEL = {**{f: f.upper() for f in ('iges', 'sat', 'smt', 'stl', '3mf', 'obj', 'usd')}, 'dxf': 'DXF', 'dwg': 'DWG', 'pdf': 'PDF', 'thumbnail': 'Picture', 'archive': 'F3D', 'step': 'STEP', 'archive_with_linked_parts': 'F3D with linked parts (experimental)',
+ROLE_LABEL = {**{f: f.upper() for f in ('iges', 'sat', 'smt', 'stl', '3mf', 'obj', 'usd')}, 'obj_material': 'MTL', 'dxf': 'DXF', 'dwg': 'DWG', 'pdf': 'PDF', 'thumbnail': 'Picture', 'archive': 'F3D', 'step': 'STEP', 'archive_with_linked_parts': 'F3D with linked parts (experimental)',
               'f3z_bundle': 'F3Z'}
+def formats_note(entry):
+    """Which optional formats were not saved for a design, and why, or None."""
+    parts = ['%s: %s' % (fmt.upper(), reason) for fmt, reason in sorted((entry.get('format_errors') or {}).items())]
+    parts += ['%s: this Fusion has no %s export' % (fmt.upper(), fmt.upper()) for fmt in entry.get('unavailable_formats') or []]
+    if not parts:
+        return None
+    return 'Not saved as ' + '; '.join(parts)
+
+
 ACCOUNT_CHANGED_NOTE = ("This design's version or date in the Fusion account changed while it was exported "
                         "with its linked parts; the export stopped. Check its version history in Fusion.")
 
@@ -116,7 +125,8 @@ def items(manifest, run_info=None):
                                       else WARNING_STEP if warnings else next_step(status, entry.get('error'))),
                            step_off=status == 'done' and entry.get('step') == STEP_OFF,
                            archive_off=status == 'done' and entry.get('archive') == ARCHIVE_OFF,
-                           warnings=warnings, note=step['note'] or '', thumbnail=picture or '',
+                           warnings=warnings, note='; '.join(filter(None, (step['note'], formats_note(entry) if status == 'done' else None))),
+                           thumbnail=picture or '',
                            has_links=entry.get('has_references'), links=len(links) if links else 0,
                            links_out_of_date=bool(entry.get('references_out_of_date')),
                            links_unreadable=bool(entry.get('references_unreadable')),
