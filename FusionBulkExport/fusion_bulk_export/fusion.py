@@ -580,11 +580,16 @@ class FusionAdapter:
                     options.isBinaryFormat = True
                     options.meshRefinement = adsk.fusion.MeshRefinementSettings.MeshRefinementMedium
                 if not manager.execute(options):
-                    raise RuntimeError('Fusion did not write the %s file' % format_label(fmt))
+                    raise RuntimeError(WROTE_NOTHING % format_label(fmt))
                 actual = staged
                 if not os.path.isfile(long_path(actual)) and fmt == 'usd':
                     actual = staged + '.usdz'
-                actual = staging.ready(actual)
+                try:
+                    actual = staging.ready(actual)
+                except OSError as error:
+                    if disk_full(error):
+                        raise
+                    raise RuntimeError(WROTE_NOTHING % format_label(fmt))
                 if fmt == 'obj':
                     written.extend(place_obj(staging, actual, str(stem)))
                 else:
@@ -1083,6 +1088,8 @@ EXTRA_FORMATS = {'iges': ('IGES', '.igs'), 'sat': ('SAT', '.sat'), 'smt': ('SMT'
 # Fusion's words when the signed-in license does not include an export (seen for IGES and SAT on
 # Fusion Personal: "... as the user is restricted.").
 LICENSE_REFUSED = "Your Fusion license doesn't include %s export."
+# Fusion's export returned false, or reported success without writing the file (seen for USD).
+WROTE_NOTHING = 'Fusion wrote no %s file'
 
 
 def format_label(fmt):
