@@ -58,6 +58,8 @@ leave it open and signed in until the summary appears. It gives the counts and t
 paths of the output folder and of index.html, a report of everything saved and
 anything that failed. Drawings and electronics are counted as "can't be exported
 by an add-in": not failures.
+Open index.html in the output folder to browse your designs with their pictures, in
+any web browser, without Fusion and offline. It holds your names: keep it private.
 If the run gets into trouble (designs failing in a row, a full disk) it pauses and
 asks "Try again now?": OK carries on, Cancel stops. Run it again on the same folder to
 continue, retry failures or pick up new designs.
