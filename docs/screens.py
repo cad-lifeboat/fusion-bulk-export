@@ -1,7 +1,7 @@
-"""Draw the README's dialog illustrations from made-up data (no Fusion, no real account).
+"""Draw the README's dialog and report illustrations from made-up data (no Fusion, no real account).
 
-    python docs/screens.py          # writes docs/dialog.svg and docs/progress.svg;
-                                    # with cairosvg installed also docs/dialog.png and docs/progress.png
+    python docs/screens.py          # writes docs/dialog.svg, docs/progress.svg and docs/report.svg;
+                                    # with cairosvg installed also the matching .png files
 
 They follow the real dialogs: the inputs picker.py adds, in its order (version line, Save to
 with Browse…, the folder and its note, the Export choice, the tree across the whole dialog, what
@@ -11,6 +11,9 @@ ui/tree.js: hint, filter box, hubs, projects and folders with tri-state boxes, f
 (results.py with ui/summary.html: the data of report.summary(), Open report and Open folder on the
 page, Close below). tests/test_screens.py checks that the words drawn here are the ones the
 add-in uses. Every hub, project, folder and design name is invented.
+
+The report is the top of index.html in its light colors, as report.py lays it out: the rows come
+from report.items() of a made-up manifest, in its order, and the thumbnails are flat drawn shapes.
 
 Fonts: Noto Sans (falls back to the system sans-serif).
 """
@@ -84,6 +87,65 @@ RESULTS_TITLE = 'Fusion Bulk Export results'
 PAGE_BUTTONS = ('Open report', 'Open folder')
 CLOSE = 'Close'
 SAVED_IN = 'Saved in'
+
+
+# The report (index.html) of a made-up export folder.
+REPORT_FILE = 'index.html'
+REPORT_TITLE = 'Fusion Bulk Export report'
+REPORT_FINISHED = '2026-01-15T14:32:05+00:00'
+REPORT_LAST_RUN = "Last run finished %s. This page lists everything in this folder's manifest.json."
+REPORT_COUNTS = dict(exported=6, failed=1)
+REPORT_COUNT_LABELS = (('Exported now', 'exported'), ('Already up to date', 'up_to_date'),
+                       ('Other files saved', 'files'), ('Other files up to date', 'files_up_to_date'),
+                       ('Skipped', 'skipped'), ("Can't be exported by an add-in", 'unsupported'),
+                       ('Failed', 'failed'))
+REPORT_TOTALS = 'In this folder: 6 designs exported, 1 failed, 0 skipped.'
+REPORT_HEADING = 'Designs'
+REPORT_COLUMNS = ('Status', 'Project', 'Folder', 'Design', 'Files', 'Reason and next step')
+# (hub, project, folder, design, version, thumbnail shape; None: the design failed)
+REPORT_DESIGNS = (
+    ('My Hub', 'Desk Lamp', '', 'Lamp arm', 5, 'arm'),
+    ('My Hub', 'Robot Arm', 'Brackets', 'Base plate', 3, 'plate'),
+    ('My Hub', 'Robot Arm', 'Brackets', 'Motor mount', 2, 'mount'),
+    ('My Hub', 'Robot Arm', 'Gripper', 'Gearbox housing', 4, None),
+    ('My Hub', 'Robot Arm', 'Wiring', 'Cable clip', 1, 'clip'),
+    ('Makerspace', 'Go-kart', 'Frame', 'Axle spacer', 2, 'spacer'),
+    ('Makerspace', 'Go-kart', 'Frame', 'Wheel hub', 6, 'wheel'),
+)
+
+# Flat made-up parts for the thumbnails, in a 64 by 64 box.
+PART, SIDE, HOLE = '#9fb3c8', '#6f87a0', '#eef1f5'
+SHAPES = {
+    'arm': (f'<path d="M14,50 L28,22 L50,14" fill="none" stroke="{SIDE}" stroke-width="7" stroke-linecap="round"/>'
+            f'<circle cx="28" cy="22" r="6" fill="{PART}"/><rect x="6" y="48" width="22" height="8" rx="2" fill="{PART}"/>'),
+    'plate': (f'<path d="M8,28 L36,14 L58,28 L30,44 Z" fill="{PART}"/><path d="M8,28 L30,44 v7 L8,35 Z" fill="{SIDE}"/>'
+              f'<path d="M30,44 L58,28 v7 L30,51 Z" fill="#829ab3"/><ellipse cx="33" cy="28" rx="7" ry="4" fill="{HOLE}"/>'),
+    'mount': (f'<path d="M12,10 h14 v32 h26 v12 H12 Z" fill="{PART}"/><path d="M26,24 L44,42 H26 Z" fill="{SIDE}"/>'
+              f'<circle cx="19" cy="21" r="4" fill="{HOLE}"/><circle cx="41" cy="48" r="3" fill="{HOLE}"/>'),
+    'clip': (f'<path d="M20,50 V30 a14,14 0 1 1 28,0 V38" fill="none" stroke="{PART}" stroke-width="8"/>'
+             f'<rect x="8" y="48" width="30" height="8" rx="2" fill="{SIDE}"/>'),
+    'spacer': (f'<path d="M16,20 v24 a16,7 0 0 0 32,0 V20 Z" fill="{SIDE}"/>'
+               f'<ellipse cx="32" cy="20" rx="16" ry="7" fill="{PART}"/><ellipse cx="32" cy="20" rx="7" ry="3" fill="{HOLE}"/>'),
+    'wheel': (f'<circle cx="32" cy="32" r="25" fill="{PART}"/><circle cx="32" cy="32" r="9" fill="{SIDE}"/>'
+              f'<circle cx="32" cy="32" r="3" fill="{HOLE}"/>'
+              + ''.join(f'<circle cx="{x}" cy="{y}" r="4" fill="{HOLE}"/>'
+                        for x, y in ((32, 15), (49, 32), (32, 49), (15, 32)))),
+}
+
+
+def report_manifest():
+    entries = []
+    for hub, project, folder, name, version, shape in REPORT_DESIGNS:
+        entry = dict(status='done' if shape else 'failed', hub=hub, project=project,
+                     path=folder.split('/') if folder else [], name=name, version=version)
+        if shape:
+            stem = '/'.join(part for part in (hub, project, folder, '%s v%d' % (name, version)) if part)
+            entry['files'] = [dict(path=stem + '.f3d', role='archive'), dict(path=stem + '.step', role='step')]
+            entry['thumbnail'] = dict(path=stem + '.png')
+        else:
+            entry['error'] = SUMMARY_MANIFEST['entries'][0]['error']
+        entries.append(entry)
+    return dict(entries=entries)
 
 
 def package():
@@ -332,6 +394,77 @@ def progress_svg():
     return svg(width, height, ''.join(parts))
 
 
+def report_svg():
+    package()
+    from fusion_bulk_export import report
+    manifest = report_manifest()
+    run_info = dict(finished=REPORT_FINISHED)
+    shapes = {design[3]: design[5] for design in REPORT_DESIGNS}
+    # The page's light colors (report.STYLE).
+    paper, rule, link = '#ffffff', '#d8dee4', '#0a5fb4'
+    width, x, y, w = 1140, 30, 30, 1080
+    px, table_w = x + 24, w - 48
+    edges = (0, 90, 206, 298, 528, 628, table_w)  # the columns' left edges, then the right edge
+    top = y + 34
+    parts = [text(px, top + 34, REPORT_TITLE, 20, INK, 700),
+             text(px, top + 55, REPORT_LAST_RUN % REPORT_FINISHED, 12, MUTED),
+             text(px, top + 88, report.summary(REPORT_COUNTS, run_info, manifest, '')['headline'], 16, INK, 700)]
+    # The seven counts, wrapped as the page's spans are.
+    left, line_y = px, top + 112
+    for label, key in REPORT_COUNT_LABELS:
+        value = '%s: %d' % (label, REPORT_COUNTS.get(key, 0))
+        needed = int(len(value) * 6.5)
+        if left + needed > px + table_w:
+            left, line_y = px, line_y + 20
+        parts.append(text(left, line_y, value, 12, INK))
+        left += needed + 22
+    parts.append(text(px, line_y + 24, REPORT_TOTALS, 12, MUTED))
+    parts.append(text(px, line_y + 58, REPORT_HEADING, 16, INK, 700))
+    row_y = line_y + 70
+    for index, label in enumerate(REPORT_COLUMNS):
+        parts.append(text(px + edges[index] + 8, row_y + 18, label, 12, MUTED, 600))
+    row_y += 28
+    parts.append(f'<path d="M{px},{row_y} h{table_w}" stroke="{rule}"/>')
+    for row in report.items(manifest, run_info):
+        at = [px + edge + 8 for edge in edges[:-1]]
+        reason = []
+        for value, fill in ((row['reason'], INK), (row['next_step'], MUTED)):
+            if value:
+                reason += [(line, fill) for line in wrap(value, edges[6] - edges[5] - 12, 12)]
+        height = max(78 if row['thumbnail'] else 34, 16 + 17 * len(reason))
+        done = row['status'] == 'done'
+        parts.append(text(at[0], row_y + 20, report.LABEL[row['status']], 12, GOOD if done else BAD,
+                          400 if done else 600))
+        parts.append(text(at[1], row_y + 20, row['project'], 12, INK))
+        parts.append(text(at[1], row_y + 37, row['hub'], 12, MUTED))
+        if row['folder']:
+            parts.append(text(at[2], row_y + 20, row['folder'], 12, INK))
+        name_x = at[3]
+        if row['thumbnail']:
+            parts.append(f'<g transform="translate({name_x},{row_y + 7})"><rect width="64" height="64" rx="3" '
+                         f'fill="{HOLE}"/>{SHAPES[shapes[row["name"]]]}</g>')
+            name_x += 72
+        parts.append(text(name_x, row_y + 20, '%s v%s' % (row['name'], row['version']), 12, INK))
+        file_x = at[4]
+        for role in row['roles']:
+            label = report.ROLE_LABEL[role]
+            parts.append(text(file_x, row_y + 20, label, 12, link))
+            parts.append(f'<path d="M{file_x},{row_y + 23} h{len(label) * 7.4:.0f}" stroke="{link}"/>')
+            file_x += int(len(label) * 7.4) + 10
+        for number, (line, fill) in enumerate(reason):
+            parts.append(text(at[5], row_y + 20 + number * 17, line, 12, fill))
+        row_y += height
+        parts.append(f'<path d="M{px},{row_y} h{table_w}" stroke="{rule}"/>')
+    h = row_y + 24 - y
+    # A plain browser window around the page.
+    window = (f'<rect x="{x + 3}" y="{y + 6}" width="{w}" height="{h}" rx="8" fill="#000" opacity="0.35"/>'
+              f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="8" fill="{paper}" stroke="{LINE}"/>'
+              f'<path d="M{x},{y + 8} a8,8 0 0 1 8,-8 h{w - 16} a8,8 0 0 1 8,8 v26 h-{w} z" fill="{HEADER}"/>'
+              + ''.join(f'<circle cx="{x + 18 + n * 16}" cy="{y + 17}" r="5" fill="{LINE}"/>' for n in range(3))
+              + text(x + 72, y + 22, REPORT_FILE, 12, INK, 700))
+    return svg(width, y + h + 30, window + ''.join(parts))
+
+
 def svg(width, height, content):
     return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
             f'viewBox="0 0 {width} {height}">\n'
@@ -340,7 +473,7 @@ def svg(width, height, content):
             f'<rect width="{width}" height="{height}" rx="12" fill="url(#g)"/>\n{content}\n</svg>\n')
 
 
-SCREENS = {'dialog': dialog_svg, 'progress': progress_svg}
+SCREENS = {'dialog': dialog_svg, 'progress': progress_svg, 'report': report_svg}
 
 
 def main():

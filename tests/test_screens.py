@@ -1,4 +1,5 @@
-"""docs/screens.py draws the README's dialog illustrations: the words in them are the add-in's."""
+"""docs/screens.py draws the README's dialog and report illustrations: the words in them are the add-in's."""
+from html import unescape
 import importlib.util
 from pathlib import Path
 import re
@@ -8,7 +9,7 @@ from tests import fake_adsk as fake
 
 fake.install()
 
-from fusion_bulk_export import command, picker, results  # noqa: E402
+from fusion_bulk_export import command, picker, report, results  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('screens', ROOT / 'docs' / 'screens.py')
@@ -41,6 +42,29 @@ class ScreensTests(unittest.TestCase):
 
     def test_progress_text_is_what_the_add_in_writes(self):
         self.assertEqual(command.describe(screens.PROGRESS_STATE).replace('%%', '%'), screens.PROGRESS_TEXT)
+
+    def test_report_words_are_what_the_report_writes(self):
+        page = report.render_html(screens.report_manifest(), dict(finished=screens.REPORT_FINISHED),
+                                  screens.REPORT_COUNTS)
+        self.assertIn('<h1>%s</h1>' % screens.REPORT_TITLE, page)
+        self.assertIn('<h2>%s</h2>' % screens.REPORT_HEADING, page)
+        self.assertEqual(tuple(re.findall(r'<th>(.*?)</th>', page)), screens.REPORT_COLUMNS)
+        counts = [(label, screens.REPORT_COUNTS.get(key, 0)) for label, key in screens.REPORT_COUNT_LABELS]
+        self.assertEqual([(unescape(label), int(value)) for label, value in
+                          re.findall(r'<span>([^<]*?): <b>(\d+)</b></span>', page)], counts)
+        self.assertIn('>%s</div>' % screens.REPORT_TOTALS, page)
+        self.assertIn(screens.REPORT_LAST_RUN % screens.REPORT_FINISHED, unescape(page))
+        self.assertEqual(page.count('<img class="thumb"'),
+                         sum(1 for design in screens.REPORT_DESIGNS if design[-1]))
+        # Every line drawn is on the page (the window's title is the file's name).
+        words = ' '.join(unescape(re.sub(r'<[^>]+>', ' ', page)).split())
+        drawn = [unescape(value) for value in re.findall(r'<text [^>]*>([^<]*)</text>', screens.report_svg())]
+        labels = ['%s: %d' % count for count in counts]
+        for value in drawn:
+            if value != screens.REPORT_FILE and value not in labels:
+                self.assertIn(value, words)
+        for value in labels + [screens.REPORT_TITLE, screens.REPORT_HEADING] + list(screens.REPORT_COLUMNS):
+            self.assertIn(value, drawn)
 
     def test_drawings_render_and_name_nothing_real(self):
         for draw in screens.SCREENS.values():

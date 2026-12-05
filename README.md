@@ -6,6 +6,7 @@ Get all of your Fusion designs out, in one go.
 
 - Saves every design in every hub, project and folder you can access as a Fusion archive (`.f3d`) plus a `.step`, under their real names, in the same project and folder layout.
 - Saves the other files too: PDFs, images and uploaded files as they are.
+- Makes a [report page](#the-report) of your designs with thumbnails: opens in any browser, offline, without Fusion.
 - Resumable: run it again on the same folder and it skips what's already done.
 - Everything stays on your computer. Nothing in your account is changed.
 
@@ -108,12 +109,20 @@ FusionExport/
   Tool libraries/Local/Mills.json                 a CAM tool library, ready to import into Fusion again
   Tool libraries/Local/Shop/Lathe.json            one in a library folder, under the same folder
   Older versions/Tool libraries/Local/Mills (2026-11-20).json   a tool library's previous copy, once it changed
-  index.html                                      the report: every item, its status and links to its files
+  index.html                                      the report: browse your designs and their thumbnails
   index.csv                                       the same as a table
   manifest.json                                   every item, its status and checksums
   export.log
   export.lock                                     only while an export runs into this folder
 ```
+
+### The report
+
+![The report, index.html, listing designs with their thumbnails (illustration)](docs/report.png)
+
+Open `index.html` in the export folder to browse your designs in any browser, without Fusion and offline: each is listed with its status, project, hub, folder and links to its files, with its thumbnail beside its name (when Fusion had one ready). Failures come first, then the other designs by status, hub, project, folder and name; other files, tool libraries and the rest have their own sections when there are any. Every export and `autorun.py bundle` writes it again; it holds your names, so [keep it private](#keep-it-private).
+
+### The files
 
 - **`.f3d`** opens in Fusion with **Upload** or **File → Open → Open from my computer**.
 - **Tool libraries:** each of your own CAM tool libraries (Manufacture > Tool Library) is saved once per export, at its start, before any design (they take a second or two, so a long export that stops still has them), as `Tool libraries/<location>/<folders>/<library>.json`: the location is `Local`, `Cloud`, `Hub` or `External`, then the library's folders. The file holds the library exactly as Fusion hands it to add-ins (its `toJson()`: the tools under `"data"`). It is the same format as Fusion's own **Export** as `.json` (that file differs only in small details: an empty `"tool-block"` entry on each tool and the last digits of a few numbers), and Fusion reads it back with every tool. Autodesk's own sample libraries (Fusion's built-in ones, the online samples and the network location, which shows the same samples) are left out. An empty library is saved too. To use one again: in Fusion open **Manufacture > Tool Library**, right-click a library folder (such as **Local**) > **Import**, and pick the `.json` file. Sample libraries are also skipped when a location uses Autodesk's built-in sample URL scheme. The export only reads the libraries; nothing in Fusion is changed.
@@ -159,7 +168,7 @@ A design whose STEP has no bodies, or fewer solids than expected (every distinct
 - **Hidden bodies:** when your Fusion cannot include hidden bodies in a STEP, a design with some is exported with the warning "Its STEP leaves out 3 hidden bodies; they are in the .f3d." (or "All its 3 bodies are hidden, so its STEP is empty; they are in the .f3d."), and the summary, `index.html` and `status` add one note saying how many designs that applies to. Show the bodies in Fusion and export the STEP by hand if you need them in it.
 - **No solid bodies:** a design with only sketches, surfaces or meshes gets an empty STEP (a STEP holds solid bodies). That is not a problem and not a warning: its row in the report has the note "No solid bodies (sketches only): its STEP is empty." (or "surfaces only", "meshes only"), and it is not counted under warnings. Folders exported by earlier versions read the same way.
 
-`manifest.json`, `index.html`, `index.csv` and the logs contain your project and design names. Keep them private, and don't attach them to issues.
+<a id="keep-it-private"></a>`manifest.json`, `index.html`, `index.csv` and the logs contain your project and design names. Keep them private, and don't attach them to issues.
 
 ## If something goes wrong
 
