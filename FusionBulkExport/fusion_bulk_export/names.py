@@ -98,7 +98,7 @@ LINKED_SUFFIX = LINKED_PARTS + '.f3d'
 # A design's files: "<stem> v<version>" plus these. All are claimed together, so an uploaded
 # "Bracket v3.step" or "Bracket v3.png" and a design's export can never share a path. ".f3z" is the
 # file built beside an assembly when asked for (f3z.py).
-DESIGN_SUFFIXES = ('.f3d', '.step', '.png', '.igs', '.sat', '.smt', '.stl', '.3mf', '.obj', '.usdz', LINKED_SUFFIX, '.f3z')
+DESIGN_SUFFIXES = ('.f3d', '.step', '.png', '.igs', '.sat', '.smt', '.stl', '.3mf', '.obj', '.mtl', '.usdz', LINKED_SUFFIX, '.f3z')
 
 
 def design_suffixes(version):

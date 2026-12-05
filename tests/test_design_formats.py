@@ -22,7 +22,7 @@ class DesignFormatsTests(unittest.TestCase):
     def run_export(self, formats=None):
         exporter = core.Exporter(self.root, self.adapter)
         exporter.run(fake.data([self.file]), design_formats=formats or [])
-        return json.loads((self.root / 'manifest.json').read_text())['entries'][0]
+        return max(json.loads((self.root / 'manifest.json').read_text())['entries'], key=lambda e: e['version'])
 
     def test_default_none(self):
         self.assertEqual(core.Exporter(self.root, self.adapter).design_formats, [])
@@ -42,17 +42,64 @@ class DesignFormatsTests(unittest.TestCase):
         for path, stamp in times.items():
             self.assertEqual((self.root / path).stat().st_mtime_ns, stamp)
 
-    def test_failure_retried_with_primary_files_kept(self):
+    def test_failure_kept_until_the_design_is_exported_again(self):
         def fail(*args):
             raise RuntimeError('Synthetic format failure')
         with patch.object(fake.Manager, 'createIGESExportOptions', fail, create=True):
             entry = self.run_export(['iges'])
         self.assertEqual(entry['status'], 'done')
         self.assertIn('iges', entry['format_errors'])
+        # A plain second run does not open the design again only for that format.
+        with patch.object(fake.Manager, 'createIGESExportOptions', lambda _, path: path, create=True):
+            exporter = core.Exporter(self.root, self.adapter)
+            exporter.run(fake.data([self.file]), design_formats=['iges'])
+        self.assertEqual(exporter.run_info['counts']['up_to_date'], 1)
+        # A newer version is exported, and the format with it.
+        self.file.versionNumber += 1
         with patch.object(fake.Manager, 'createIGESExportOptions', lambda _, path: path, create=True):
             entry = self.run_export(['iges'])
         self.assertEqual(entry['format_errors'], {})
         self.assertIn('iges', {f['role'] for f in entry['files']})
+
+    def test_license_refusal_is_plain_and_asked_once_per_run(self):
+        calls = []
+        def refused(_, path):
+            calls.append(path)
+            raise RuntimeError('3 : Cannot execute the export operation to create the file in the format '
+                               'specified by the ExportOptions as the user is restricted.')
+        other = fake.File('Other', 'other')
+        with patch.object(fake.Manager, 'createIGESExportOptions', refused, create=True):
+            exporter = core.Exporter(self.root, fusion.FusionAdapter(NS(documents=fake.Documents())))
+            exporter.run(fake.data([self.file, other]), design_formats=['iges'])
+        self.assertEqual(len(calls), 1)
+        entries = json.loads((self.root / 'manifest.json').read_text())['entries']
+        for entry in entries:
+            self.assertEqual(entry['status'], 'done')
+            self.assertEqual(entry['format_errors'], {'iges': "Your Fusion license doesn't include IGES export."})
+        from fusion_bulk_export import report
+        notes = [row['note'] for row in report.items({'entries': entries}, {})]
+        self.assertIn("Not saved as IGES: Your Fusion license doesn't include IGES export.", notes)
+
+    def test_obj_material_file_is_placed_and_named(self):
+        def obj_options(_, geometry, path):
+            return path
+        real_execute = fake.Manager.execute
+        def execute(manager, options):
+            path = str(options)
+            if path.endswith('.obj'):
+                mtl = path[:-4] + '.mtl'
+                Path(mtl).write_text('newmtl Steel\n')
+                Path(path).write_text('# obj\nmtllib %s\nv 0 0 0\n' % Path(mtl).name)
+                return True
+            return real_execute(manager, options)
+        with patch.object(fake.Manager, 'createOBJExportOptions', obj_options, create=True), \
+                patch.object(fake.Manager, 'execute', execute):
+            entry = self.run_export(['obj'])
+        roles = {f['role']: f['path'] for f in entry['files']}
+        self.assertEqual(roles['obj_material'], roles['obj'][:-4] + '.mtl')
+        text = (self.root / roles['obj']).read_text()
+        self.assertIn('mtllib %s\n' % Path(roles['obj_material']).name, text)
+        self.assertEqual((self.root / roles['obj_material']).read_text(), 'newmtl Steel\n')
 
     def test_second_run_with_same_formats_is_up_to_date(self):
         with patch.object(fake.Manager, 'createIGESExportOptions', lambda _, path: path, create=True):

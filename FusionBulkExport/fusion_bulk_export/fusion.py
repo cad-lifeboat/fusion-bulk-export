@@ -554,17 +554,21 @@ class FusionAdapter:
                 os.unlink(long_path(staged_step))
             except OSError:
                 pass
-        formats = {'iges': ('IGES', '.igs'), 'sat': ('SAT', '.sat'), 'smt': ('SMT', '.smt'),
-                   'stl': ('STL', '.stl'), '3mf': ('C3MF', '.3mf'), 'obj': ('OBJ', '.obj'),
-                   'usd': ('USD', '.usdz')}
         self.details.update(format_errors={}, unavailable_formats=[])
+        refused = getattr(self, 'refused_formats', None)
+        if refused is None:
+            refused = self.refused_formats = {}
         for fmt in self.design_formats:
             if fmt in keep:
                 continue
-            factory, extension = formats[fmt]
+            factory, extension = EXTRA_FORMATS[fmt]
             create = getattr(manager, 'create' + factory + 'ExportOptions', None)
             if create is None:
                 self.details['unavailable_formats'].append(fmt)
+                continue
+            if fmt in refused:
+                # Refused by this Fusion's license earlier in the run: not asked again per design.
+                self.details['format_errors'][fmt] = refused[fmt]
                 continue
             try:
                 staged = staging.path(extension)
@@ -576,16 +580,23 @@ class FusionAdapter:
                     options.isBinaryFormat = True
                     options.meshRefinement = adsk.fusion.MeshRefinementSettings.MeshRefinementMedium
                 if not manager.execute(options):
-                    raise RuntimeError('Fusion export returned false')
+                    raise RuntimeError('Fusion did not write the %s file' % format_label(fmt))
                 actual = staged
                 if not os.path.isfile(long_path(actual)) and fmt == 'usd':
                     actual = staged + '.usdz'
                 actual = staging.ready(actual)
-                written.append(staging.place(actual, str(stem) + extension))
+                if fmt == 'obj':
+                    written.extend(place_obj(staging, actual, str(stem)))
+                else:
+                    written.append(staging.place(actual, str(stem) + extension))
             except Exception as error:
                 if disk_full(error):
                     raise
-                self.details['format_errors'][fmt] = str(error) or type(error).__name__
+                reason = str(error) or type(error).__name__
+                if license_refused(reason):
+                    reason = LICENSE_REFUSED % format_label(fmt)
+                    refused[fmt] = reason
+                self.details['format_errors'][fmt] = reason
         if not with_archive:
             return written  # (the experimental copy with linked parts is an archive too)
         # Only now, after the design's own files are written: from here on the document in memory
@@ -1064,6 +1075,45 @@ def document_id(document):
         return None if data_file is None else str(data_file.id)
     except Exception:
         return None
+
+# The optional design formats: name -> (the export manager's create<Factory>ExportOptions, suffix).
+EXTRA_FORMATS = {'iges': ('IGES', '.igs'), 'sat': ('SAT', '.sat'), 'smt': ('SMT', '.smt'),
+                 'stl': ('STL', '.stl'), '3mf': ('C3MF', '.3mf'), 'obj': ('OBJ', '.obj'),
+                 'usd': ('USD', '.usdz')}
+# Fusion's words when the signed-in license does not include an export (seen for IGES and SAT on
+# Fusion Personal: "... as the user is restricted.").
+LICENSE_REFUSED = "Your Fusion license doesn't include %s export."
+
+
+def format_label(fmt):
+    return fmt.upper()
+
+
+def license_refused(text):
+    return 'user is restricted' in str(text).lower()
+
+
+def place_obj(staging, staged, stem):
+    """Place an OBJ and the material file Fusion writes beside it (<name>.mtl, named in the OBJ's
+    "mtllib" line): as <stem>.obj and <stem>.mtl, the OBJ's line pointing at the new name."""
+    staged_mtl = os.path.splitext(staged)[0] + '.mtl'
+    placed = []
+    if os.path.isfile(long_path(staged_mtl)):
+        mtl_name = os.path.basename(stem) + '.mtl'
+        with open(long_path(staged), 'rb') as stream:
+            data = stream.read()
+        old = os.path.basename(staged_mtl).encode('utf-8')
+        lines = data.split(b'\n')
+        for index, line in enumerate(lines):
+            if line.strip().startswith(b'mtllib ') and line.strip()[7:].strip() == old:
+                lines[index] = b'mtllib ' + mtl_name.encode('utf-8') + (b'\r' if line.endswith(b'\r') else b'')
+        with open(long_path(staged), 'wb') as stream:
+            stream.write(b'\n'.join(lines))
+        placed.append(staging.place(staged, stem + '.obj'))
+        placed.append(staging.place(staged_mtl, stem + '.mtl'))
+        return placed
+    return [staging.place(staged, stem + '.obj')]
+
 
 def drawing_product(document):
     """The Drawing product of an opened drawing document, or None. Never reads productType (it

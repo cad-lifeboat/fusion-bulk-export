@@ -627,7 +627,7 @@ def design_role(path):
 # The optional design formats (the dialog's "Also save designs as", --formats, the job's
 # "design_formats"): file suffix -> role. Each is its own file beside the .f3d and STEP.
 EXTRA_SUFFIX_ROLE = {'.igs': 'iges', '.sat': 'sat', '.smt': 'smt', '.stl': 'stl', '.3mf': '3mf',
-                     '.obj': 'obj', '.usdz': 'usd'}
+                     '.obj': 'obj', '.usdz': 'usd', '.mtl': 'obj_material'}
 EXTRA_ROLES = frozenset(EXTRA_SUFFIX_ROLE.values())
 
 
@@ -1062,8 +1062,13 @@ class Exporter:
         self.refreshed = False
         if entry.get('kind') == 'drawing' and not set(self.drawing_formats).issubset({f.get('role') for f in entry.get('files', [])}):
             return False
+        # A wanted optional format counts as handled when its file is there, when this Fusion has
+        # no such export, or when Fusion would not write it (its license refused it, or it wrote
+        # nothing): such a design is not opened again only for that format; the format is tried
+        # again whenever the design is exported again (a newer version, or another format chosen).
         if entry.get('kind', 'design') == 'design' and not set(self.design_formats).issubset(
-                {f.get('role') for f in entry.get('files', [])} | set(entry.get('unavailable_formats', []))):
+                {f.get('role') for f in entry.get('files', [])} | set(entry.get('unavailable_formats') or [])
+                | set(entry.get('format_errors') or {})):
             return False
         if entry.get('status') != 'done' or not complete(entry):
             return False
@@ -2156,7 +2161,7 @@ class Exporter:
                     if not steps:  # nothing to show for it: the design failed (tried again)
                         raise StepNotWritten('Fusion could not write the STEP file: %s' % step_error)
                     facts['archive'] = ARCHIVE_OFF
-                paths = archives + steps + [p for p, role in roles if role in ('iges', 'sat', 'smt', 'stl', '3mf', 'obj', 'usd')]
+                paths = archives + steps + [p for p, role in roles if role in EXTRA_ROLES]
                 if not self.step:
                     facts['step'] = STEP_OFF
                 elif step_error is not None:

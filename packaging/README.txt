@@ -5,7 +5,8 @@ Saves your Autodesk Fusion designs to your own computer, as Fusion archives (.f3
 and STEP files under their real names, in your project and folder layout, together
 with your other files (PDFs, uploads). Drawings are saved as DXF, DWG and PDF. More formats for each design
 (IGES, SAT, SMT, STL, 3MF, OBJ, USD) are off by default: choose them under
-"Also save designs as".
+"Also save designs as". Fusion for personal use writes SMT, STL, 3MF and OBJ;
+its license refuses IGES and SAT, and the report says so.
 Electronics are not supported (export those from Fusion with File > Export). It only reads: nothing in your Fusion
 account is changed.
 

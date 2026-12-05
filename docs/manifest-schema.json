@@ -27,7 +27,7 @@
       "required": ["path", "bytes", "sha256"],
       "properties": {
         "path": {"$ref": "#/$defs/relativePath"},
-        "role": {"type": "string", "description": "archive, step, iges, sat, smt, stl, 3mf, obj, usd, dxf, dwg, pdf, thumbnail, file, f3z_bundle, archive_with_linked_parts; new values may be added"},
+        "role": {"type": "string", "description": "archive, step, iges, sat, smt, stl, 3mf, obj, obj_material, usd, dxf, dwg, pdf, thumbnail, file, f3z_bundle, archive_with_linked_parts; new values may be added"},
         "bytes": {"type": "integer", "minimum": 0},
         "sha256": {"$ref": "#/$defs/sha256"},
         "mtime_ns": {"type": "integer"},
