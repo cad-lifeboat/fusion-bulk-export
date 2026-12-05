@@ -1,9 +1,10 @@
 """The human side of an export folder: index.html and index.csv, the end-of-run summary, and
 opening the folder or report in the system's file browser.
 
-index.html is self-contained (no scripts, no network), readable in light and dark mode and
-works when opened straight from disk: every item with its status, links to its files (relative
-to the folder) and, for failures (listed first), the reason and what to do next.
+index.html is self-contained (inline style and script, no network), readable in light and dark
+mode and works when opened straight from disk: every item with its status, links to its files
+(relative to the folder) and, for failures (listed first), the reason and what to do next. The
+designs can also be seen as a grid of pictures; without JavaScript the page shows the list only.
 """
 import csv
 import html
@@ -94,7 +95,7 @@ def items(manifest, run_info=None):
     lists them."""
     result = []
     assemblies = {id(item['entry']): item['inserted'] for item in inserted_designs(manifest)}
-    for entry in manifest.get('entries', []):
+    for position, entry in enumerate(manifest.get('entries', [])):
         status = shown_status(entry)
         if status in (REMOVED, MOVED):
             continue
@@ -104,7 +105,10 @@ def items(manifest, run_info=None):
         warnings = step['warnings']
         picture = (entry.get('thumbnail') or {}).get('path') if status == 'done' else None
         links = entry.get('references')
+        bundle = bundle_info(entry)
         result.append(dict(status=status, kind='file' if entry.get('kind') == 'file' else 'design',
+                           position=position, path=[str(part) for part in entry.get('path') or []],
+                           bundle=bundle['path'] if bundle else '',
                            hub=entry.get('hub') or '', project=entry.get('project') or '',
                            folder='/'.join(entry.get('path') or []), name=entry.get('name') or '',
                            version=entry.get('version'), files=files, reason=entry.get('error') or '',
@@ -268,7 +272,48 @@ table { border-collapse: collapse; width: 100%; } th, td { text-align: left; ver
 .failed, .unreadable { color: var(--bad); font-weight: 600; } .skipped { color: var(--warn); }
 .unsupported { color: var(--muted); } .done { color: var(--good); } img.thumb { width: 64px; height: 64px; object-fit: contain;
   float: left; margin-right: 8px; } .warn { color: var(--warn); } .stop { border-left: 4px solid var(--bad); padding: 4px 12px; }
+.views { margin: 0 0 8px; } .views button { font: inherit; color: var(--text); background: var(--bg);
+  border: 1px solid var(--line); padding: 4px 14px; cursor: pointer; }
+.views button[aria-pressed="true"] { background: var(--line); font-weight: 600; }
+.group { margin: 0 0 12px; content-visibility: auto; contain-intrinsic-size: auto 480px; }
+.group:not([open]) { content-visibility: visible; }
+.group summary { cursor: pointer; font-weight: 600; padding: 6px 2px; overflow-wrap: anywhere; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(178px, 1fr)); gap: 12px; padding: 4px 2px; }
+.card { border: 1px solid var(--line); border-radius: 6px; padding: 8px; min-width: 0; text-align: center; }
+.pic { display: flex; align-items: center; justify-content: center; width: 160px; height: 160px; margin: 0 auto 6px; }
+.pic img { width: 160px; height: 160px; object-fit: contain; }
+span.pic { border: 1px dashed var(--line); box-sizing: border-box; color: var(--muted); font-weight: 600; }
+.name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
+  overflow-wrap: anywhere; line-height: 1.45; max-height: 2.9em; }
+.card .failed, .card .skipped, .card .unsupported, .card .warn { font-size: 12px; font-weight: 600; }
 '''
+
+# Shows the List | Pictures toggle and remembers the choice. Storage may be blocked (and for pages
+# opened from disk some browsers refuse it): every access is guarded and the page starts on List.
+VIEW_SCRIPT = '''<script id="view-script">
+(function () {
+  var bar = document.getElementById('views'), list = document.getElementById('list-view');
+  var grid = document.getElementById('picture-view'), key = 'fusion-bulk-export-view';
+  function show(view) {
+    var pictures = view === 'pictures';
+    list.hidden = pictures;
+    grid.hidden = !pictures;
+    Array.prototype.forEach.call(bar.querySelectorAll('button'), function (button) {
+      button.setAttribute('aria-pressed', String((button.getAttribute('data-view') === 'pictures') === pictures));
+    });
+  }
+  bar.addEventListener('click', function (event) {
+    var view = event.target.getAttribute('data-view');
+    if (!view) return;
+    show(view);
+    try { window.localStorage.setItem(key, view); } catch (error) {}
+  });
+  var saved = null;
+  try { saved = window.localStorage.getItem(key); } catch (error) {}
+  show(saved);
+  bar.hidden = false;
+}());
+</script>'''
 
 
 def counts_html(counts):
@@ -282,17 +327,13 @@ def counts_html(counts):
 
 
 def table_html(rows, heading, column):
-    """One table of items (designs, or other files)."""
+    """One table of items (designs, or other files). With heading None, the table only."""
     esc = html.escape
-    out = ['<h2>%s</h2><table><thead><tr><th>Status</th><th>Project</th><th>Folder</th><th>%s</th>'
-           '<th>Files</th><th>Reason and next step</th></tr></thead><tbody>' % (esc(heading), esc(column))]
+    out = ['%s<table><thead><tr><th>Status</th><th>Project</th><th>Folder</th><th>%s</th>'
+           '<th>Files</th><th>Reason and next step</th></tr></thead><tbody>'
+           % ('' if heading is None else '<h2>%s</h2>' % esc(heading), esc(column))]
     for row in rows:
-        roles = row.get('roles') or [None] * len(row['files'])
-        files = ' '.join('<a href="%s">%s</a>' % (esc(link(path)), esc(ROLE_LABEL.get(role) if row['kind'] == 'design'
-                                                                        and role in ROLE_LABEL else (
-                                                                            path.rsplit('.', 1)[-1].upper()
-                                                                            if '.' in path.rsplit('/', 1)[-1] else 'File')))
-                         for path, role in zip(row['files'], roles))
+        files = file_links(row)
         if row.get('step_off'):
             files += (' ' if files else '') + '<span class="muted">%s</span>' % esc(STEP_NOT_REQUESTED)
         if row.get('archive_off'):
@@ -304,7 +345,8 @@ def table_html(rows, heading, column):
         if row.get('up_axis') == 'y':
             name += ' <span class="muted">%s</span>' % esc(Y_UP)  # Z up is the usual: not shown
         if row['thumbnail']:
-            name = '<img class="thumb" src="%s" alt="" loading="lazy">%s' % (esc(link(row['thumbnail'])), name)
+            name = ('<img class="thumb" src="%s" alt="" width="64" height="64" loading="lazy" decoding="async">%s'
+                    % (esc(link(row['thumbnail'])), name))
         why = esc(row['reason'])
         for warning in row['warnings']:
             why += ('<br>' if why else '') + '<span class="warn">Warning: ' + esc(warning) + '</span>'
@@ -333,6 +375,92 @@ def table_html(rows, heading, column):
     if not rows:
         out.append('<tr><td colspan="6" class="muted">No items to list.</td></tr>')
     out.append('</tbody></table>')
+    return out
+
+
+def file_links(row):
+    """The links to an item's files, labeled as the report labels them."""
+    esc = html.escape
+    roles = row.get('roles') or [None] * len(row['files'])
+    return ' '.join('<a href="%s">%s</a>' % (esc(link(path)), esc(ROLE_LABEL.get(role) if row['kind'] == 'design'
+                                                                  and role in ROLE_LABEL else (
+                                                                      path.rsplit('.', 1)[-1].upper()
+                                                                      if '.' in path.rsplit('/', 1)[-1] else 'File')))
+                    for path, role in zip(row['files'], roles))
+
+
+def picture_groups(rows):
+    """[((hub, project, folder, ...), rows)] for the designs, in the order the manifest records
+    them (the export's order). A hub, project or folder stays together, ahead of its subfolders,
+    when a later run adds to it."""
+    first = {}
+    groups = {}
+    for row in sorted(rows, key=lambda row: row['position']):
+        where = (row['hub'], row['project']) + tuple(row['path'])
+        for depth in range(1, len(where) + 1):
+            first.setdefault(where[:depth], row['position'])
+        groups.setdefault(where, []).append(row)
+    return sorted(groups.items(), key=lambda group: [first[group[0][:depth]]
+                                                    for depth in range(1, len(group[0]) + 1)])
+
+
+def card_mark(row):
+    """A card's status mark, or '' for a design exported cleanly."""
+    status = row['status'] or ''
+    if status != 'done':
+        label = LABEL.get(status, status)
+    elif row['warnings'] or row['links_unreadable'] or row['account_changed']:
+        status, label = 'warn', 'Warning'
+    else:
+        return ''
+    return '<div class="%s">%s</div>' % (html.escape(status), html.escape(label))
+
+
+def card_html(row):
+    """One design as a card: its picture (or a placeholder), name, status mark and file links."""
+    esc = html.escape
+    if row['thumbnail']:
+        url = esc(link(row['thumbnail']))
+        picture = ('<a class="pic" href="%s"><img src="%s" alt="Open picture" width="160" height="160" '
+                   'loading="lazy" decoding="async"></a>' % (url, url))
+    else:
+        picture = '<span class="pic">F3D</span>'
+    name = esc(row['name'] + (' v%s' % row['version'] if row['version'] is not None else ''))
+    files = file_links(row)
+    if row['bundle']:
+        files += (' ' if files else '') + '<a href="%s">%s</a>' % (esc(link(row['bundle'])), ROLE_LABEL['f3z_bundle'])
+    return '<div class="card">%s<div class="name" title="%s">%s</div>%s<div>%s</div></div>' % (
+        picture, name, name, card_mark(row), files)
+
+
+def pictures_html(rows):
+    """The designs as pictures, grouped under Hub / Project / Folder."""
+    out = []
+    for where, found in picture_groups(rows):
+        title = ' / '.join(part for part in where if part)
+        out.append('<details class="group" open><summary>%s</summary><div class="grid">' % html.escape(title))
+        out += [card_html(row) for row in found]
+        out.append('</div></details>')
+    return out
+
+
+def designs_html(rows):
+    """The "Designs" part of the page: the list and, when there are designs, the same designs as
+    pictures, with the toggle between them. The toggle stays hidden without JavaScript."""
+    pictured = [row for row in rows if row['kind'] == 'design']
+    if not pictured:
+        return table_html(rows, 'Designs', 'Design')
+    out = ['<h2>Designs</h2>',
+           '<div class="views" id="views" role="group" aria-label="View" hidden>'
+           '<button type="button" data-view="list" aria-pressed="true">List</button>'
+           '<button type="button" data-view="pictures" aria-pressed="false">Pictures</button></div>',
+           '<div id="list-view">']
+    out += table_html(rows, None, 'Design')
+    out.append('</div>')
+    out.append('<div id="picture-view" hidden>')
+    out += pictures_html(pictured)
+    out.append('</div>')
+    out.append(VIEW_SCRIPT)
     return out
 
 
@@ -404,7 +532,7 @@ def render_html(manifest, run_info, counts):
         out.append('<p class="muted">Note: %s</p>' % esc(OLDER_LAYOUT))
     out += slow_html(rows)
     out += assemblies_html(assemblies, manifest, run_info)
-    out += table_html(designs, 'Designs', 'Design')
+    out += designs_html(designs)
     if others:
         out += table_html(others, 'Other files', 'File')
     out += tool_libraries_html(manifest, run_info)
