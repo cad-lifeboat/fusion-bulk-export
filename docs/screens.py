@@ -38,6 +38,8 @@ BROWSE = 'Browse…'
 STEP = 'Also save a STEP file for each design'
 OTHER_FILES = 'Also save other files (PDFs, uploads)'
 DRAWINGS = 'Drawings (DXF, DWG and PDF)'
+DESIGN_FORMATS = 'Also save designs as'
+DESIGN_FORMATS_NONE = 'None (IGES, STL, 3MF and more)'
 TOOL_LIBRARIES = 'Tool libraries'
 TOOL_LIBRARIES_NOTE = 'Your CAM tool libraries, one .json file each.'
 F3Z = 'Also build .f3z for assemblies'  # off by default
@@ -272,7 +274,16 @@ def dialog_svg():
     row += 22
     parts.append(text(x + 16, row + 12, folder_note(), 12, MUTED))
     row += 26
-    for label, ticked in ((STEP, 1), (OTHER_FILES, 1), (DRAWINGS, 1), (TOOL_LIBRARIES, 1)):
+    parts.append(text(x + 16, row + 12, STEP, 12, MUTED))
+    parts.append(checkbox(cx, row + 2, 1))
+    row += 26
+    # The drop-down of checkboxes for the optional formats, none chosen (the default).
+    parts.append(text(x + 16, row + 17, DESIGN_FORMATS, 12, MUTED))
+    parts.append(f'<rect x="{cx}" y="{row}" width="{cw}" height="26" rx="3" fill="{FIELD}" stroke="{LINE}"/>')
+    parts.append(text(cx + 8, row + 17, DESIGN_FORMATS_NONE, 12, MUTED))
+    parts.append(caret(cx + cw - 14, row + 13, True))
+    row += 32
+    for label, ticked in ((OTHER_FILES, 1), (DRAWINGS, 1), (TOOL_LIBRARIES, 1)):
         parts.append(text(x + 16, row + 12, label, 12, MUTED))
         parts.append(checkbox(cx, row + 2, ticked))
         row += 26

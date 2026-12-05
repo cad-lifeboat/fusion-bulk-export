@@ -46,7 +46,7 @@ LINKS_OUT_OF_DATE = ('Some of its links are out of date: a linked design has a n
                      'if you want the newer ones.')
 # The file roles of a design (checks.file_role). The experimental copy with linked parts exists only
 # in folders exported with the testing switch core.LINKED_COPIES_ENV on.
-ROLE_LABEL = {'dxf': 'DXF', 'dwg': 'DWG', 'pdf': 'PDF', 'thumbnail': 'Picture', 'archive': 'F3D', 'step': 'STEP', 'archive_with_linked_parts': 'F3D with linked parts (experimental)',
+ROLE_LABEL = {**{f: f.upper() for f in ('iges', 'sat', 'smt', 'stl', '3mf', 'obj', 'usd')}, 'dxf': 'DXF', 'dwg': 'DWG', 'pdf': 'PDF', 'thumbnail': 'Picture', 'archive': 'F3D', 'step': 'STEP', 'archive_with_linked_parts': 'F3D with linked parts (experimental)',
               'f3z_bundle': 'F3Z'}
 ACCOUNT_CHANGED_NOTE = ("This design's version or date in the Fusion account changed while it was exported "
                         "with its linked parts; the export stopped. Check its version history in Fusion.")
@@ -596,7 +596,7 @@ def assemblies_html(assemblies, manifest=None, run_info=None):
         else:
             where = esc(where)
         own = ' '.join('<a href="%s">%s</a>' % (esc(link(info['path'])), esc(ROLE_LABEL[file_role(info)]))
-                       for info in files if file_role(info) in ('archive', 'step'))
+                       for info in files if file_role(info) in ('archive', 'step', 'iges', 'sat', 'smt', 'stl', '3mf', 'obj', 'usd'))
         bundle = bundle_info(entry)
         if bundle:
             own += (' ' if own else '') + '<a href="%s">%s</a>' % (esc(link(bundle['path'])), ROLE_LABEL['f3z_bundle'])

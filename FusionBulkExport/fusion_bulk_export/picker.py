@@ -17,6 +17,8 @@ CHOOSE = 'Choose projects or folders'
 # left column, sizes that column to its longest label and cuts the label off at its limit, which
 # leaves the right-hand column (and anything in it) a sliver.
 STEP = 'Also save a STEP file for each design'
+DRAWINGS_WHY = ('Each drawing as DXF (with its layers), DWG and PDF, after the designs. '
+                'Fusion can take minutes to open a drawing.')
 STEP_WHY = ('A STEP file opens in almost any CAD program; the .f3d opens only in Fusion. For an assembly the '
             'STEP is the file that holds the geometry of all its linked parts.')
 STEP_OFF_NOTE = 'Without STEP you get only .f3d files, which open only in Fusion.'
@@ -181,14 +183,20 @@ class Picker:
         self.step_note = inputs.addTextBoxCommandInput('fbx_step_note', '', STEP_OFF_NOTE, 1, True)
         full_width(self.step_note, trace)
         self.step_note.isVisible = not self.step_box.value
+        # More formats for each design, all off unless chosen last time: one drop-down of checkboxes.
+        formats = inputs.addDropDownCommandInput(
+            'fbx_design_formats', 'Also save designs as', adsk.core.DropDownStyles.CheckBoxDropDownStyle)
+        self.format_boxes = {}
+        for fmt in ('iges', 'sat', 'smt', 'stl', '3mf', 'obj', 'usd'):
+            self.format_boxes[fmt] = formats.listItems.add(
+                fmt.upper(), fmt in remembered.get('design_formats', []), '')
         # On unless the user switched it off last time.
         self.files = inputs.addBoolValueInput('fbx_files', OTHER_FILES, True, '',
                                               remembered.get('other_files') is not False)
         describe(self.files, OTHER_FILES_WHY, trace)
         # On unless the user switched it off last time.
         self.drawings_box = inputs.addBoolValueInput('fbx_drawings', 'Drawings (DXF, DWG and PDF)', True, '', remembered.get('drawings') is not False)
-        self.drawings_note = inputs.addTextBoxCommandInput('fbx_drawings_note', '', 'Opening a drawing can take minutes.', 1, True)
-        full_width(self.drawings_note, trace)
+        describe(self.drawings_box, DRAWINGS_WHY, trace)
         self.retry_drawings_box = inputs.addBoolValueInput('fbx_retry_drawings', 'Retry drawings that closed Fusion', True, '', False)
         self.refresh_drawing_retry()
         self.tools_box = inputs.addBoolValueInput('fbx_tools', TOOL_LIBRARIES, True, '',
@@ -277,6 +285,10 @@ class Picker:
         return bool(self.f3z_box.value)
 
     @property
+    def design_formats(self):
+        return [fmt for fmt, box in self.format_boxes.items() if box.isSelected]
+
+    @property
     def step(self):
         """Whether each design's STEP is saved too (the checkbox)."""
         return bool(self.step_box.value)
@@ -357,7 +369,7 @@ class Picker:
 
     def remember(self):
         settings.store(dict(output=self.output, mode=self.mode.selectedItem.name if self.mode.selectedItem
-                            else EVERYTHING, drawings=self.drawings, drawing_formats=['dxf', 'dwg', 'pdf'], other_files=self.other_files, step=self.step,
+                            else EVERYTHING, design_formats=self.design_formats, drawings=self.drawings, drawing_formats=['dxf', 'dwg', 'pdf'], other_files=self.other_files, step=self.step,
                             older_versions=self.older_versions, tool_libraries=self.tool_libraries,
                             f3z_bundles=self.f3z_bundles),
                        drop=('linked_copies', 'keep_latest_only'))

@@ -3,7 +3,9 @@ Fusion Bulk Export {version}
 
 Saves your Autodesk Fusion designs to your own computer, as Fusion archives (.f3d)
 and STEP files under their real names, in your project and folder layout, together
-with your other files (PDFs, uploads). Drawings are saved as DXF, DWG and PDF.
+with your other files (PDFs, uploads). Drawings are saved as DXF, DWG and PDF. More formats for each design
+(IGES, SAT, SMT, STL, 3MF, OBJ, USD) are off by default: choose them under
+"Also save designs as".
 Electronics are not supported (export those from Fusion with File > Export). It only reads: nothing in your Fusion
 account is changed.
 
@@ -96,3 +98,4 @@ add-in folder (and the error text the dialog offers to copy) leaves out paths an
 project and design names, so it can be pasted into an issue; read it first anyway.
 
 Not affiliated with Autodesk. Autodesk and Fusion are trademarks of Autodesk, Inc.
+

@@ -269,7 +269,7 @@ class LauncherTests(unittest.TestCase):
         installed.mkdir(parents=True)
         launcher.install(installed, out, 'export', ['p1'], 5)
         self.assertEqual(json.loads((installed / 'autorun.json').read_text(encoding='utf-8')),
-                         dict(output=str(out), mode='export', projects=['p1'], limit=5, drawings=True, drawing_formats=['dxf', 'dwg', 'pdf'], retry_drawings=False))
+                         dict(output=str(out), mode='export', projects=['p1'], limit=5, design_formats=[], drawings=True, drawing_formats=['dxf', 'dwg', 'pdf'], retry_drawings=False))
         self.assertTrue((installed / 'FusionBulkExport.py').exists())
         # Every module of the add-in package is installed (a broad "autorun*" ignore once dropped one).
         source = Path(launcher.__file__).resolve().parents[1] / 'FusionBulkExport' / 'fusion_bulk_export'
