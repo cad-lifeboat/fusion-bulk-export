@@ -120,7 +120,7 @@ FusionExport/
 
 ![The report, index.html, listing designs with their thumbnails (illustration)](docs/report.png)
 
-Open `index.html` in the export folder to browse your designs in any browser, without Fusion and offline: each is listed with its status, project, hub, folder and links to its files, with its thumbnail beside its name (when Fusion had one ready). Failures come first, then the other designs by status, hub, project, folder and name; other files, tool libraries and the rest have their own sections when there are any. Every export and `autorun.py bundle` writes it again; it holds your names, so [keep it private](#keep-it-private).
+Open `index.html` in the export folder to browse your designs in any browser, without Fusion and offline: each is listed with its status, project, hub, folder and links to its files, with its thumbnail beside its name (when Fusion had one ready). Failures come first, then the other designs by status, hub, project, folder and name; other files, tool libraries and the rest have their own sections when there are any. Click **Pictures** above the list to see your designs as a grid of large thumbnails instead, grouped by hub, project and folder, each with its file links; the page remembers your choice. Every export and `autorun.py bundle` writes it again; it holds your names, so [keep it private](#keep-it-private).
 
 ### The files
 

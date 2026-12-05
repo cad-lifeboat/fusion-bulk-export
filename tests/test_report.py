@@ -50,7 +50,7 @@ class ReportTests(unittest.TestCase):
         self.assertIn('Save or close this design in Fusion', text)
         self.assertIn('href="Hub/Proj/Gr%C3%B6%C3%9Fen/Good%20_b_%20v2.f3d"', text)
         self.assertIn('Good &lt;b&gt; v2', text)
-        self.assertNotIn('<script', text)
+        self.assertEqual(text.count('<script'), 1)  # the view toggle's own, inline
         self.assertNotIn('http', text)
         self.assertIn('prefers-color-scheme: dark', text)
         self.assertIn('Failed: <b>2</b>', text)
@@ -99,7 +99,7 @@ class ReportTests(unittest.TestCase):
                 self.links.extend(v for k, v in attrs if k in ('href', 'src'))
         parsed = Links()
         parsed.feed(page)
-        self.assertEqual(len(parsed.links), 2)
+        self.assertEqual(len(parsed.links), 5)  # list: picture, file; pictures: picture twice, file
         for url in parsed.links:
             self.assertEqual(urlsplit(url).scheme, '')
             self.assertEqual(urlsplit(url).fragment, '')

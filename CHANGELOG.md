@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `index.html` can show the designs as pictures: a **List** | **Pictures** toggle switches to a grid of thumbnails grouped by hub, project and folder, with each design's file links. The list stays the default, the choice is remembered, and without JavaScript the page shows the list only.
+
 ## 0.4.5
 
 - Avoid existing file aliases that differ only in case or Unicode normalization, and escape Windows superscript-digit device names.
