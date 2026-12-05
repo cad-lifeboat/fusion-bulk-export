@@ -334,7 +334,7 @@ def root_problem(output, name=None):
 
 
 def install(installed, output, mode, projects=None, limit=None, folders=None, designs_only=False, step=True,
-            older_versions='move', tool_libraries=True, f3z_bundles=False, drawings=True, drawing_formats=None, retry_drawings=False):
+            older_versions='move', tool_libraries=True, f3z_bundles=False, drawings=True, drawing_formats=None, retry_drawings=False, design_formats=None):
     """Put the job in place (after updating the add-in when needed); True when the output folder
     was created for it."""
     created = make_output(output)
@@ -359,6 +359,7 @@ def install(installed, output, mode, projects=None, limit=None, folders=None, de
         config['folders'] = folders
     if limit:
         config['limit'] = limit
+    config['design_formats'] = design_formats or []
     config.update(drawings=drawings, drawing_formats=drawing_formats or ['dxf', 'dwg', 'pdf'], retry_drawings=retry_drawings)
     if designs_only:
         config['designs_only'] = True
@@ -752,6 +753,13 @@ def wait(installed, output, timeout, hint_after=MANUAL_HINT_SECONDS, sleep=time.
     return 0
 
 
+def design_formats(value):
+    formats = value.lower().split(',')
+    if any(f not in ('iges', 'sat', 'smt', 'stl', '3mf', 'obj', 'usd') for f in formats):
+        raise argparse.ArgumentTypeError('Choose iges,sat,smt,stl,3mf,obj,usd')
+    return list(dict.fromkeys(formats))
+
+
 def drawing_formats(value):
     formats = value.lower().split(',')
     if not formats or any(f not in ('dxf', 'dwg', 'pdf') for f in formats):
@@ -789,7 +797,7 @@ def _run_job(args, name, output, installed):
                       folder_map(getattr(args, 'folder', None)), getattr(args, 'designs_only', False),
                       not getattr(args, 'no_step', False), getattr(args, 'older_versions', 'move'),
                       tool_libraries_choice(args), getattr(args, 'f3z', False), not getattr(args, 'no_drawings', False),
-                      getattr(args, 'drawing_formats', None), getattr(args, 'retry_drawings', False))
+                      getattr(args, 'drawing_formats', None), getattr(args, 'retry_drawings', False), getattr(args, 'formats', []))
     try:
         status = send(args, name, output, installed, watching)
     except KeyboardInterrupt:
@@ -1173,6 +1181,7 @@ def main(argv=None):
             # Kept for one release so older instructions still run; it only prints DRAWINGS_REMOVED.
             p.add_argument('--drawings', action='store_true', help='Export drawings (default)')
             p.add_argument('--no-drawings', action='store_true', help='Leave out drawings')
+            p.add_argument('--formats', type=design_formats, default=[], help='Also save designs as iges,sat,smt,stl,3mf,obj,usd')
             p.add_argument('--drawing-formats', type=drawing_formats, help='Comma-separated dxf,dwg,pdf')
             p.add_argument('--retry-drawings', action='store_true', help='Retry drawings that closed Fusion')
     sub.add_parser('reset', help='clear stale job files (the button is always available)')

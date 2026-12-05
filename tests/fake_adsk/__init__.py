@@ -771,7 +771,7 @@ def install():
     adsk.core.InputChangedEventHandler = object
     adsk.core.ValidateInputsEventHandler = object
     adsk.core.HTMLEventHandler = object
-    adsk.core.DropDownStyles = NS(TextListDropDownStyle=1)
+    adsk.core.DropDownStyles = NS(TextListDropDownStyle=1, CheckBoxDropDownStyle=2)
     # Documented enums of messageBox and the dialogs (values here are arbitrary but distinct).
     # Only members a real Fusion was seen to have are defined, so a test cannot pass on a member
     # the real API lacks: DialogResults has no DialogRetry, so a Retry button's answer is unknown.

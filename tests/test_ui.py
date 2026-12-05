@@ -757,7 +757,7 @@ class UItests(UIBase):
         self.page(command, 'selection', {'project-2': None})
         command.execute.handlers[0].notify(None)
         self.assertEqual(json.loads(self.settings.read_text(encoding='utf-8')),
-                         dict(output=self.temp.name, mode='Choose projects or folders', drawings=True, drawing_formats=['dxf', 'dwg', 'pdf'], other_files=True, step=True,
+                         dict(output=self.temp.name, mode='Choose projects or folders', design_formats=[], drawings=True, drawing_formats=['dxf', 'dwg', 'pdf'], other_files=True, step=True,
                               older_versions='move', tool_libraries=True, f3z_bundles=False))
         inputs = self.open_dialog().commandInputs
         self.assertEqual(inputs.find('fbx_mode').selectedItem.name, 'Choose projects or folders')
@@ -782,6 +782,19 @@ class UItests(UIBase):
         self.assertEqual(len(spec.downloads), 1)  # not saved with the box off
         self.assertEqual(self.results()[1]['rows'], [['Exported now', 0], ['Already up to date', 1], ['Skipped', 1]])
         self.assertFalse(self.open_dialog().commandInputs.find('fbx_files').value)
+
+    def test_extra_design_formats_default_unchecked_and_remembered(self):
+        self.app.data = fake.data([fake.File('Part', 'part')])
+        command = self.open_dialog()
+        items = command.commandInputs.find('fbx_design_formats').listItems
+        self.assertEqual(len(items), 7)
+        self.assertFalse(any(item.isSelected for item in items))
+        items[0].isSelected = True
+        command.execute.handlers[0].notify(None)
+        self.assertEqual(json.loads(self.settings.read_text(encoding='utf-8'))['design_formats'], ['iges'])
+        items = self.open_dialog().commandInputs.find('fbx_design_formats').listItems
+        self.assertTrue(items[0].isSelected)
+        self.assertFalse(any(item.isSelected for item in items[1:]))
 
     def test_step_checkbox_is_on_by_default_with_a_note_when_off_and_remembered(self):
         from fusion_bulk_export import picker
@@ -937,7 +950,7 @@ class UItests(UIBase):
         command = self.open_dialog()
         box = command.commandInputs.find('fbx_drawings')
         self.assertTrue(box.value)
-        self.assertIsNotNone(command.commandInputs.find('fbx_drawings_note'))
+        self.assertIn('minutes', box.tooltip)
         box.value = False
         command.execute.handlers[0].notify(None)
         self.assertFalse(json.loads(self.settings.read_text(encoding='utf-8'))['drawings'])
@@ -1091,8 +1104,8 @@ class FriendlyErrorTests(UIBase):
         self.assertGreaterEqual(command.sizes['minimum'][0], 360)
         # The tree comes last: nothing but tree rows can be pushed below the fold.
         order = [control.id for control in inputs.added]
-        self.assertEqual(order, ['fbx_version', 'fbx_browse', 'fbx_folder', 'fbx_note', 'fbx_step', 'fbx_step_note',
-                                 'fbx_files', 'fbx_drawings', 'fbx_drawings_note', 'fbx_retry_drawings', 'fbx_tools', 'fbx_tools_note', 'fbx_f3z', 'fbx_f3z_note', 'fbx_older',
+        self.assertEqual(order, ['fbx_version', 'fbx_browse', 'fbx_folder', 'fbx_note', 'fbx_step', 'fbx_step_note', 'fbx_design_formats',
+                                 'fbx_files', 'fbx_drawings', 'fbx_retry_drawings', 'fbx_tools', 'fbx_tools_note', 'fbx_f3z', 'fbx_f3z_note', 'fbx_older',
                                  'fbx_older_note', 'fbx_mode',
                                  'fbx_tip', 'fbx_summary', 'fbx_tree'])
 
@@ -1302,7 +1315,7 @@ class TreeLayoutContractTests(UIBase):
         command = self.open_dialog()
         self.choose(command)
         shown = [control.id for control in command.commandInputs.added if control.isVisible]
-        self.assertEqual(shown, ['fbx_version', 'fbx_browse', 'fbx_folder', 'fbx_note', 'fbx_step', 'fbx_files', 'fbx_drawings', 'fbx_drawings_note',
+        self.assertEqual(shown, ['fbx_version', 'fbx_browse', 'fbx_folder', 'fbx_note', 'fbx_step', 'fbx_design_formats', 'fbx_files', 'fbx_drawings',
                                  'fbx_tools', 'fbx_tools_note', 'fbx_f3z', 'fbx_f3z_note', 'fbx_older', 'fbx_older_note',
                                  'fbx_mode', 'fbx_summary', 'fbx_tree'])
         _width, height = picker.DIALOG_SIZE

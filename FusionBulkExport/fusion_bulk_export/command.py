@@ -113,7 +113,7 @@ def show_results(ui, data):
 
 
 def export(app, selection, output, show=None, other_files=True, drawings=None, linked_copies=None, step=None,
-           older_versions=None, tool_libraries=None, f3z_bundles=None, retry_drawings=False):
+           older_versions=None, tool_libraries=None, f3z_bundles=None, retry_drawings=False, design_formats=None):
     """Export into output with progress, then write the report and hand the summary to show
     (report.summary() data plus its plain "text"; the add-in shows it in the results dialog).
     other_files: also save the files that are not designs (the dialog's checkbox). step: also
@@ -130,9 +130,11 @@ def export(app, selection, output, show=None, other_files=True, drawings=None, l
     from the dialog (both are still accepted from an entry file loaded before an update, until
     Fusion restarts the add-in)."""
     ui = app.userInterface
-    if step is None or older_versions is None or tool_libraries is None or f3z_bundles is None:
+    if design_formats is None or step is None or older_versions is None or tool_libraries is None or f3z_bundles is None:
         from . import settings
         remembered = settings.load()
+        if design_formats is None:
+            design_formats = remembered.get('design_formats', [])
         if step is None:
             step = remembered.get('step') is not False
         if tool_libraries is None:
@@ -169,7 +171,7 @@ def export(app, selection, output, show=None, other_files=True, drawings=None, l
         exporter.drawings = drawings is not False
         try:
             counts = exporter.run(app.data, cancelled, update, selection=selection, on_trouble=trouble,
-                                  other_files=other_files, step=step, older_versions=older_versions,
+                                  other_files=other_files, step=step, design_formats=design_formats or [], older_versions=older_versions,
                                   tool_libraries=bool(tool_libraries), f3z_bundles=bool(f3z_bundles))
         except Exception as error:
             known = errors.friendly(error)

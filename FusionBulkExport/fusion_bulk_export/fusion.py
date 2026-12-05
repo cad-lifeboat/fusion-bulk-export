@@ -64,6 +64,8 @@ class FusionAdapter:
         self.linked_copies = None
         # Write <stem>.step too (the dialog's STEP box, the job's "step"; set by the Exporter).
         self.step = True
+        self.design_formats = []
+        self.keep_roles = set()
         # Write <stem>.f3d (False: the STEP only, which must then be written; set by the Exporter).
         self.archive = True
         self.clock = time.monotonic
@@ -502,7 +504,8 @@ class FusionAdapter:
         staging = self.stage()
         staged_archive, staged_step = staging.path('.f3d'), staging.path('.step')
         with_archive = self.archive or not self.step
-        if with_archive:
+        keep = getattr(self, 'keep_roles', set())
+        if with_archive and 'archive' not in keep:
             if not manager.execute(manager.createFusionArchiveExportOptions(fusion_path(staged_archive))):
                 raise RuntimeError('Fusion archive export returned false')
             try:
@@ -515,7 +518,7 @@ class FusionAdapter:
         # exporter records why; a STEP that failed is tried again on the next run). A full disk
         # still stops the run.
         problem = None
-        if self.step:
+        if self.step and 'step' not in keep:
             try:
                 options = manager.createSTEPExportOptions(fusion_path(staged_step))
                 self.include_hidden(options)
@@ -539,10 +542,10 @@ class FusionAdapter:
                 pass
             raise StepNotWritten('Fusion could not write the STEP file: ' + problem)  # nothing else was asked for
         written = []
-        if with_archive:
+        if with_archive and 'archive' not in keep:
             staging.place(staged_archive, archive)
             written.append(archive)
-        if self.step and problem is None:
+        if self.step and problem is None and 'step' not in keep:
             staging.place(staged_step, step)
             written.append(step)
         elif problem is not None:
@@ -551,6 +554,38 @@ class FusionAdapter:
                 os.unlink(long_path(staged_step))
             except OSError:
                 pass
+        formats = {'iges': ('IGES', '.igs'), 'sat': ('SAT', '.sat'), 'smt': ('SMT', '.smt'),
+                   'stl': ('STL', '.stl'), '3mf': ('C3MF', '.3mf'), 'obj': ('OBJ', '.obj'),
+                   'usd': ('USD', '.usdz')}
+        self.details.update(format_errors={}, unavailable_formats=[])
+        for fmt in self.design_formats:
+            if fmt in keep:
+                continue
+            factory, extension = formats[fmt]
+            create = getattr(manager, 'create' + factory + 'ExportOptions', None)
+            if create is None:
+                self.details['unavailable_formats'].append(fmt)
+                continue
+            try:
+                staged = staging.path(extension)
+                # Mesh factories take geometry first; solid factories take the filename.
+                options = (create(design.rootComponent, fusion_path(staged))
+                           if fmt in ('stl', '3mf', 'obj') else create(fusion_path(staged)))
+                if fmt == 'stl':
+                    options.isOneFilePerBody = False
+                    options.isBinaryFormat = True
+                    options.meshRefinement = adsk.fusion.MeshRefinementSettings.MeshRefinementMedium
+                if not manager.execute(options):
+                    raise RuntimeError('Fusion export returned false')
+                actual = staged
+                if not os.path.isfile(long_path(actual)) and fmt == 'usd':
+                    actual = staged + '.usdz'
+                actual = staging.ready(actual)
+                written.append(staging.place(actual, str(stem) + extension))
+            except Exception as error:
+                if disk_full(error):
+                    raise
+                self.details['format_errors'][fmt] = str(error) or type(error).__name__
         if not with_archive:
             return written  # (the experimental copy with linked parts is an archive too)
         # Only now, after the design's own files are written: from here on the document in memory

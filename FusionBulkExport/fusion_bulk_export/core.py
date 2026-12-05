@@ -621,7 +621,14 @@ def design_role(path):
         return ROLE_LINKED
     if text.endswith('.png'):
         return ROLE_THUMBNAIL
-    return ROLE_STEP if checks.is_step(text) else ROLE_ARCHIVE
+    return EXTRA_SUFFIX_ROLE.get(Path(text).suffix, ROLE_STEP if checks.is_step(text) else ROLE_ARCHIVE)
+
+
+# The optional design formats (the dialog's "Also save designs as", --formats, the job's
+# "design_formats"): file suffix -> role. Each is its own file beside the .f3d and STEP.
+EXTRA_SUFFIX_ROLE = {'.igs': 'iges', '.sat': 'sat', '.smt': 'smt', '.stl': 'stl', '.3mf': '3mf',
+                     '.obj': 'obj', '.usdz': 'usd'}
+EXTRA_ROLES = frozenset(EXTRA_SUFFIX_ROLE.values())
 
 
 def cloud_state(file):
@@ -724,14 +731,15 @@ def complete(entry):
     """Whether a finished entry records the files its kind needs: another file one file; a
     design its archive (none when only its STEP was requested) and its STEP (none when it was not
     requested or Fusion would not write it; always one without the archive), plus at most a copy
-    with linked parts. By role, and for entries written before roles existed by extension
-    (checks.file_role), in any order."""
+    with linked parts, and any optional formats (EXTRA_ROLES). By role, and for entries written
+    before roles existed by extension (checks.file_role), in any order."""
     files = entry.get('files') or []
     if entry.get('kind') == 'drawing':
         return any(f.get('role') in ('dxf', 'dwg', 'pdf') for f in files)
     if entry.get('kind') == 'file':
         return len(files) == 1
-    roles = [checks.file_role(info) for info in files]
+    # Optional formats do not decide completeness: valid() checks the wanted ones separately.
+    roles = [role for role in (checks.file_role(info) for info in files) if role not in EXTRA_ROLES]
     archives = 1 if has_archive(entry) else 0
     steps = 1 if has_step(entry) else 0
     if not archives and not steps:
@@ -953,6 +961,7 @@ class Exporter:
         self.clock = time.monotonic
         self.refreshed = False  # set by valid(): an entry's file times were just recorded
         self.drawings = True
+        self.design_formats = []
         self.drawing_formats = ['dxf', 'dwg', 'pdf']
         self.retry_drawings = False
         self.other_files = True
@@ -1052,6 +1061,9 @@ class Exporter:
         folder")."""
         self.refreshed = False
         if entry.get('kind') == 'drawing' and not set(self.drawing_formats).issubset({f.get('role') for f in entry.get('files', [])}):
+            return False
+        if entry.get('kind', 'design') == 'design' and not set(self.design_formats).issubset(
+                {f.get('role') for f in entry.get('files', [])} | set(entry.get('unavailable_formats', []))):
             return False
         if entry.get('status') != 'done' or not complete(entry):
             return False
@@ -1272,7 +1284,9 @@ class Exporter:
 
     def run(self, data, cancelled=lambda: False, progress=lambda state: None, limit=None, selection=None,
             on_trouble=None, other_files=True, linked_copies=None, step=True, older_versions=OLDER_MOVE,
-            tool_libraries=False, designs=True, f3z_bundles=False, archive=True):
+            tool_libraries=False, designs=True, f3z_bundles=False, archive=True, design_formats=None):
+        if design_formats is not None:
+            self.design_formats = list(design_formats)
         """Export as designs are found: each folder is listed, its designs exported, then the next.
 
         tool_libraries: first, before any design, save the user's CAM tool libraries (toollibs.py:
@@ -1699,6 +1713,8 @@ class Exporter:
         owned = set()  # paths this item's earlier record held: it may write over them
         had_archive = False  # its earlier record holds an .f3d: written again, even in a STEP-only run
         if key in entries:
+            if kind == 'design' and entries[key].get('status') == 'done':
+                entry['files'] = list(entries[key].get('files', []))
             owned = {info.get('path') for info in recorded_files(entries[key]) if info.get('path')}
             had_archive = any(checks.file_role(info) == ROLE_ARCHIVE for info in entries[key].get('files') or [])
             # The .f3z built beside this version (f3z.py) stays its own: rebuilt, or found up to
@@ -2140,7 +2156,7 @@ class Exporter:
                     if not steps:  # nothing to show for it: the design failed (tried again)
                         raise StepNotWritten('Fusion could not write the STEP file: %s' % step_error)
                     facts['archive'] = ARCHIVE_OFF
-                paths = archives + steps
+                paths = archives + steps + [p for p, role in roles if role in ('iges', 'sat', 'smt', 'stl', '3mf', 'obj', 'usd')]
                 if not self.step:
                     facts['step'] = STEP_OFF
                 elif step_error is not None:
@@ -2206,9 +2222,20 @@ class Exporter:
                 setattr(self.adapter, name, value)
             except AttributeError:
                 pass
+        kept = []
+        if entry.get('files'):
+            for info in entry.get('files', []):
+                try:
+                    path = self.root / info['path']
+                    if path.resolve().is_relative_to(self.root) and file_info(path, self.root)['sha256'] == info.get('sha256') and path.stat().st_size == info.get('bytes'):
+                        kept.append(str(path))
+                except OSError:
+                    pass
+        self.adapter.keep_roles = {design_role(p) for p in kept}
+        self.adapter.design_formats = self.design_formats
         before = cloud_state(file)
         try:
-            return self.adapter.export(file, stem)
+            return kept + self.adapter.export(file, stem)
         finally:
             details = getattr(self.adapter, 'details', None) or {}
             if details.get('links_broken'):

@@ -122,7 +122,8 @@ exported (`v3`, then `v4`); older versions stay in the list with status `done` (
 | `warnings` | array of strings | yes | Plain-language warnings (STEP with fewer solids than expected...). |
 | `step_note` | string | yes | A note that is not a warning (`No solid bodies (sketches only): its STEP is empty.`). |
 | `open_seconds` | number | no | Time spent opening a drawing. |
-| `unavailable_formats` | array | no | Formats absent from this Fusion API. |
+| `unavailable_formats` | array | no | Drawing or design formats this Fusion cannot export (its API has no export for them). |
+| `format_errors` | object | no | Optional design formats Fusion would not write: format -> reason. Tried again next run. |
 | `format_note` | string | no | Explanation of unavailable drawing formats. |
 | `fusion_error` | string | yes | Fusion's own error text beside a plain-language `error`. |
 | `long_path` | boolean | yes | A file's full path is over 260 characters. |
@@ -448,7 +449,8 @@ are required on bundles as on file records. The narrative above explains stable 
 | `status` | string | required | done, failed, skipped, unsupported, moved, removed; treat others as unknown |
 | `error` | string or null | optional | See error in the narrative above or its referenced object table. |
 | `open_seconds` | number | optional | Time spent opening a drawing. |
-| `unavailable_formats` | array | optional | Formats absent from this Fusion API. |
+| `unavailable_formats` | array | optional | Drawing or design formats this Fusion cannot export (its API has no export for them). |
+| `format_errors` | object | optional | Optional design formats Fusion would not write: format -> reason. Tried again next run. |
 | `format_note` | string | optional | Explanation of unavailable drawing formats. |
 | `fusion_error` | string | optional | See fusion_error in the narrative above or its referenced object table. |
 | `files` | array | required | See files in the narrative above or its referenced object table. |
@@ -718,3 +720,5 @@ Drawings are exported after designs as DXF, DWG and PDF by default. Opening can 
 Jobs accept `drawings` (boolean), `drawing_formats` (a nonempty list of `dxf`, `dwg`, `pdf`)
 and `retry_drawings` (boolean, default false). Drawing records have kind `drawing`,
 format file roles and `open_seconds`. A `crashed` drawing is skipped until explicitly retried.
+
+Extra design file roles are `iges`, `sat`, `smt`, `stl`, `3mf`, `obj`, `usd`. Entry `format_errors` maps formats to failure reasons; `unavailable_formats` lists missing factories.

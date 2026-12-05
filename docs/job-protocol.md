@@ -485,3 +485,5 @@ Drawings are exported after designs as DXF, DWG and PDF by default. Opening can 
 Jobs accept `drawings` (boolean), `drawing_formats` (a nonempty list of `dxf`, `dwg`, `pdf`)
 and `retry_drawings` (boolean, default false). Drawing records have kind `drawing`,
 format file roles and `open_seconds`. A `crashed` drawing is skipped until explicitly retried.
+
+The optional job key `design_formats` is a list of `iges`, `sat`, `smt`, `stl`, `3mf`, `obj`, `usd` (default empty). Missing factories are recorded as unavailable; failed formats are retried without rewriting verified files.
