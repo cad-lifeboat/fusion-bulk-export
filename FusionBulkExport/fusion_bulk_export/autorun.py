@@ -688,7 +688,7 @@ def run_settings(app, settings, beside, hooks=None):
                 except OSError as error:
                     log.write('report not written: ' + type(error).__name__)
             info = exporter.run_info
-            log.result.update(found=info.get('found'),
+            log.result.update(found=info.get('found'), drawing_formats=info.get('drawing_formats'),
                               canceled=info['canceled'], cancelled=info['cancelled'],
                               stopped_reason=info.get('stopped_reason'), stopped_code=info.get('stopped_code'),
                               low_space=info.get('low_space'), free_bytes=info.get('free_bytes'),

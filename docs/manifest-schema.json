@@ -183,6 +183,7 @@
         "archive": {"type": "boolean"},
         "other_files": {"type": "boolean"},
         "f3z_bundles": {"type": "boolean"},
+        "drawing_formats": {"type": "array", "items": {"enum": ["dxf", "dwg", "pdf"]}},
         "older_versions": {"enum": ["move", "keep", "delete"]},
         "limit_reached": {"type": "boolean"},
         "discovery_errors": {"type": "array", "items": {"$ref": "#/$defs/discoveryError"}},
