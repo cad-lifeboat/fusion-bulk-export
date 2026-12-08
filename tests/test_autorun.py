@@ -190,6 +190,32 @@ class AutorunTests(unittest.TestCase):
         entry = next(e for e in manifest['entries'] if e['id'] == 'drawing')
         self.assertEqual((entry['kind'], entry['status']), ('drawing', 'skipped'))
 
+    def test_drawings_are_off_unless_the_job_turns_them_on(self):
+        drawing = fake.File('Drawing', 'drawing', extension='f2d')
+        self.data.dataHubs.item(0).dataProjects.item(1).rootFolder.dataFiles.items.append(drawing)
+        result = self.run_with()
+        self.assertEqual(result['errors'], [])
+        self.assertEqual(drawing.calls, 0)
+        manifest = json.loads((self.output / 'manifest.json').read_text(encoding='utf-8'))
+        entry = next(e for e in manifest['entries'] if e['id'] == 'drawing')
+        self.assertEqual((entry['status'], entry['error']), ('skipped', 'Drawing export is switched off'))
+        self.assertEqual(result['counts']['failed'], 0)
+
+    def test_job_can_turn_drawings_on(self):
+        from fusion_bulk_export import autorun
+        self.assertIs(autorun.check_settings({})[1].drawing_options[0], False)
+        self.assertIs(autorun.check_settings(dict(drawings=True))[1].drawing_options[0], True)
+        with self.assertRaises(ValueError):
+            autorun.check_settings(dict(drawings='yes'))
+        from fusion_bulk_export import fusion
+        drawing = fake.File('Drawing', 'drawing', extension='f2d')
+        self.data.dataHubs.item(0).dataProjects.item(1).rootFolder.dataFiles.items.append(drawing)
+        with patch.object(fusion, 'DRAWING_SETTLE_SECONDS', 0), patch.object(fusion.time, 'sleep', lambda _: None), \
+                patch.object(fusion.adsk, 'doEvents', fake.do_events):
+            result = self.run_with(drawings=True)
+        self.assertEqual(result['errors'], [])
+        self.assertEqual(result['counts']['drawings'], 1)
+
 
     def test_linked_copies_are_off_by_default_and_a_job_can_switch_the_experiment_on(self):
         assembly = fake.linked_assembly(fake.File('Assembly', 'assembly', references=1), parts=1)
@@ -531,3 +557,27 @@ class TerminalResultTests(unittest.TestCase):
                     dict(mode='export', counts={}, stopped_code=code)))
                 with contextlib.redirect_stdout(io.StringIO()):
                     self.assertEqual(self.launcher.wait(self.root, self.root, 60), 1)
+
+
+class StatusDrawingCountsTests(unittest.TestCase):
+    def test_status_counts_drawings_and_format_problems_without_names(self):
+        from tests.test_launcher import launcher
+        with tempfile.TemporaryDirectory(prefix='fusion-') as name:
+            root = Path(name)
+            def item(title, kind, status, **more):
+                return dict(hub='SecretHub', project='SecretProj', path=[], name=title, kind=kind, status=status,
+                            files=[], **more)
+            manifest = dict(entries=[
+                item('SecretDrawingA', 'drawing', 'done'),
+                item('SecretDrawingB', 'drawing', 'crashed', error='Fusion closed while exporting this drawing'),
+                item('SecretDrawingC', 'drawing', 'skipped', error='Drawing export is switched off'),
+                item('SecretDesignA', 'design', 'done', format_errors={'iges': 'refused'}),
+                item('SecretDesignB', 'design', 'done', unavailable_formats=['usd']),
+                item('SecretDesignC', 'design', 'done'),
+            ], runs=[dict(counts=dict(exported=3, up_to_date=0, files=0, skipped=1, failed=0,
+                                      drawings=1, drawings_up_to_date=2))])
+            (root / 'manifest.json').write_text(json.dumps(manifest), encoding='utf-8')
+            lines = launcher.summary(root)
+            self.assertIn('Drawings: 1 exported this run, 2 up to date, 1 crashed Fusion, 1 skipped', lines)
+            self.assertIn('Format problems: 2 designs with a format that was not saved (see the report)', lines)
+            self.assertFalse([line for line in lines if 'Secret' in line])

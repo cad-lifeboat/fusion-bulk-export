@@ -72,6 +72,8 @@ def next_step(status, error):
     text = (error or '').lower()
     if status == 'done':
         return ''
+    if status == 'crashed':
+        return 'To try this drawing again, use "Retry drawings that closed Fusion" (--retry-drawings).'
     if status == 'unsupported':
         return DRAWING_NEXT if 'drawing' in text else UNSUPPORTED_NEXT
     if status == 'skipped':
@@ -125,7 +127,9 @@ def items(manifest, run_info=None):
                                       else WARNING_STEP if warnings else next_step(status, entry.get('error'))),
                            step_off=status == 'done' and entry.get('step') == STEP_OFF,
                            archive_off=status == 'done' and entry.get('archive') == ARCHIVE_OFF,
-                           warnings=warnings, note='; '.join(filter(None, (step['note'], formats_note(entry) if status == 'done' else None))),
+                           warnings=warnings, step_note=step['note'] or '',
+                           format_problems=(formats_note(entry) or '') if status == 'done' else '',
+                           note='; '.join(filter(None, (step['note'], formats_note(entry) if status == 'done' else None))),
                            thumbnail=picture or '',
                            has_links=entry.get('has_references'), links=len(links) if links else 0,
                            links_out_of_date=bool(entry.get('references_out_of_date')),
@@ -360,8 +364,11 @@ def table_html(rows, heading, column):
         why = esc(row['reason'])
         for warning in row['warnings']:
             why += ('<br>' if why else '') + '<span class="warn">Warning: ' + esc(warning) + '</span>'
-        if row.get('note'):
-            why += ('<br>' if why else '') + '<span class="muted">Note: ' + esc(row['note']) + '</span>'
+        if row.get('format_problems'):
+            why += ('<br>' if why else '') + '<span class="warn">Format problem: ' + esc(row['format_problems']) + '</span>'
+        note = row['step_note'] if 'step_note' in row else row.get('note')
+        if note:
+            why += ('<br>' if why else '') + '<span class="muted">Note: ' + esc(note) + '</span>'
         if row['fusion_error']:
             why += ('<br>' if why else '') + '<span class="muted">Fusion said: ' + esc(row['fusion_error']) + '</span>'
         if row['links_unreadable']:
@@ -731,12 +738,16 @@ def render_csv(manifest, run_info):
     write_row(['status', 'hub', 'project', 'folder', 'design', 'version', 'archive', 'step',
                      'reason', 'next_step', 'warnings', 'thumbnail', 'kind', 'file', 'has_links', 'links',
                      'links_out_of_date', 'fusion_error', 'links_unreadable', 'slow_seconds', 'note',
-                     'location', 'tools', 'inserted_designs', 'f3z', 'up_axis'])
+                     'location', 'tools', 'inserted_designs', 'f3z', 'up_axis',
+                     'dxf', 'dwg', 'pdf', 'extra_formats', 'format_problems'])
+    extra_roles = [r for r in ROLE_LABEL if r in ('iges', 'sat', 'smt', 'stl', '3mf', 'obj', 'obj_material', 'usd')]
     for row in items(manifest, run_info):
         design = row['kind'] != 'file'
         by_role = {}
         for path, role in zip(row['files'], row['roles']):
             by_role.setdefault(role, path)
+        extra = '; '.join('%s: %s' % (ROLE_LABEL[role], path) for path, role in zip(row['files'], row['roles'])
+                          if role in extra_roles) if row['kind'] == 'design' else ''
         archive = (ARCHIVE_NOT_REQUESTED if row.get('archive_off') else by_role.get('archive', '')) if design else ''
         step = (STEP_NOT_REQUESTED if row.get('step_off') else by_role.get('step', '')) if design else ''
         write_row([row['status'], row['hub'], row['project'], row['folder'], row['name'],
@@ -747,7 +758,8 @@ def render_csv(manifest, run_info):
                          row['fusion_error'], 'yes' if row['links_unreadable'] else '',
                          row['slow_seconds'] or '', row.get('note') or row.get('kept') or '', '', '',
                          '; '.join(inserted_text(design) for design in row['inserted']), row['f3z'],
-                         row.get('up_axis') or ''])
+                         row.get('up_axis') or '', by_role.get('dxf', ''), by_role.get('dwg', ''),
+                         by_role.get('pdf', ''), extra, row.get('format_problems') or ''])
     for status, reason, label in ((MOVED, 'Older version moved to the %s folder on %%s' % OLDER_FOLDER, 'Moved: '),
                                   (REMOVED, 'Older version deleted from this folder on %s', 'Deleted: ')):
         # One row per moved or deleted older version: its status, and its files in note.
@@ -758,7 +770,7 @@ def render_csv(manifest, run_info):
                              '' if entry.get('version') is None else entry['version'], '', '',
                              reason % str(entry.get(OLDER_WORDS[status]['field']) or '')[:10],
                              '', '', '', 'design', '', '', '', '', '', '', '',
-                             (label + '; '.join(paths)) if paths else '', '', '', '', '', ''])
+                             (label + '; '.join(paths)) if paths else '', '', '', '', '', '', '', '', '', '', ''])
     for entry in toollibs.entries(manifest):
         # One row per tool library (kind tool_library): its location and tool count in the last
         # two columns, its name in "design", its .json in "file".
@@ -767,7 +779,7 @@ def render_csv(manifest, run_info):
                          '', '', '', (entry.get('error') or '') if entry.get('status') == 'failed' else '', '', '', '',
                          toollibs.KIND, entry.get('path') or '', '', '', '', '', '', '',
                          '; '.join(toollibs.entry_notes(entry, run_info)), entry.get('location') or '',
-                         '' if tools is None else tools, '', '', ''])
+                         '' if tools is None else tools, '', '', '', '', '', '', '', ''])
     return stream.getvalue()
 
 
@@ -886,6 +898,15 @@ def drawing_formats_text(formats=None):
     return ', '.join(ROLE_LABEL.get(f, str(f).upper()) for f in (formats or ['dxf', 'dwg', 'pdf']))
 
 
+DRAWINGS_OFF = 'Drawing export is switched off'
+
+
+def drawings_off_count(manifest):
+    """How many drawings a run left out because drawing export is off (not a failure)."""
+    return sum(1 for entry in (manifest or {}).get('entries', []) if isinstance(entry, dict)
+               and entry.get('kind') == 'drawing' and entry.get('status') == 'skipped' and entry.get('error') == DRAWINGS_OFF)
+
+
 def summary(counts, run_info, manifest, output, page=None):
     """What the results dialog shows at the end of a run, as data: a one-line headline, the
     counts (zero rows left out, except "Exported now"), up to three failures by name with how
@@ -913,6 +934,9 @@ def summary(counts, run_info, manifest, output, page=None):
     notes = []
     if counts.get('drawings'):
         notes.append('Exported %s (%s).' % (plural(counts['drawings'], 'drawing'), drawing_formats_text(run_info.get('drawing_formats'))))
+    off = drawings_off_count(manifest)
+    if off:
+        notes.append('%s not exported (drawing export is off).' % plural(off, 'drawing'))
     if was_canceled(run_info):
         notes.append('Run again to carry on where it stopped.')
     if run_info.get('stopped_code'):
@@ -953,6 +977,8 @@ def summary(counts, run_info, manifest, output, page=None):
     if slow:
         notes.append('%s took Fusion over a minute%s; the report lists %s under \u201cSlow items\u201d.'
                      % (plural(slow, 'item'), '' if slow == 1 else ' each', form(slow, 'it', 'them')))
+    if run_info.get('drawings_stuck'):
+        notes.append(DRAWINGS_STUCK_NOTE)
     unreadable = len(run_info.get('discovery_errors') or [])
     if unreadable:
         notes.append('%s could not be read.' % plural(unreadable, 'folder'))
@@ -960,6 +986,9 @@ def summary(counts, run_info, manifest, output, page=None):
                 more=max(len(failed) - FAILURES_SHOWN, 0),
                 retry=('Run again to retry %s.' % plural(counts['failed'], 'failed item')) if counts.get('failed') else '',
                 notes=notes, output=str(output), report=str(page) if page else '')
+
+
+DRAWINGS_STUCK_NOTE = 'Drawing export stopped: Fusion stayed stuck on drawings. The other items were exported. Save your work, quit Fusion, open it again and run the export again for the rest.'
 
 
 def bundle_notes(tally):

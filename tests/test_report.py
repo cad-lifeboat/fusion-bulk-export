@@ -349,3 +349,50 @@ class LinkReportTests(unittest.TestCase):
                           by_name['Assembly']['fusion_error']), ('yes', '2', '5 : not resolved'))
         self.assertEqual(by_name['Older']['links_out_of_date'], 'yes')
         self.assertEqual((by_name['Plain']['has_links'], by_name['Plain']['links']), ('', ''))
+
+
+class DrawingAndFormatOutputTests(unittest.TestCase):
+    def setUp(self):
+        drawing = entry('Sheet', 'done', files=['H/P/Sheet.dxf', 'H/P/Sheet.dwg', 'H/P/Sheet.pdf'])
+        drawing.update(kind='drawing', files=[dict(path=p, sha256='x', bytes=1, role=p.rsplit('.', 1)[1])
+                                              for p in ('H/P/Sheet.dxf', 'H/P/Sheet.dwg', 'H/P/Sheet.pdf')])
+        crashed = entry('Closed', 'crashed', 'Fusion closed while exporting this drawing, so it is skipped.')
+        crashed['kind'] = 'drawing'
+        design = entry('Part', 'done')
+        design['files'] = [dict(path=p, sha256='x', bytes=1, role=r) for p, r in (
+            ('H/P/Part v2.f3d', 'archive'), ('H/P/Part v2.stl', 'stl'), ('H/P/Part v2.obj', 'obj'),
+            ('H/P/Part v2.mtl', 'obj_material'))]
+        design['format_errors'] = {'iges': "Your Fusion license doesn't include IGES export."}
+        design['unavailable_formats'] = ['usd']
+        self.manifest = dict(entries=[drawing, crashed, design])
+
+    def rows(self):
+        text = report.render_csv(self.manifest, {})
+        return {r['design']: r for r in csv.DictReader(io.StringIO(text))}
+
+    def test_csv_columns_are_appended(self):
+        head = next(csv.reader(io.StringIO(report.render_csv(self.manifest, {}))))
+        self.assertEqual(head[:26][-1], 'up_axis')
+        self.assertEqual(head[26:], ['dxf', 'dwg', 'pdf', 'extra_formats', 'format_problems'])
+
+    def test_drawing_rows_have_kind_status_and_paths(self):
+        rows = self.rows()
+        self.assertEqual((rows['Sheet']['kind'], rows['Sheet']['status']), ('drawing', 'done'))
+        self.assertEqual((rows['Sheet']['dxf'], rows['Sheet']['dwg'], rows['Sheet']['pdf']),
+                         ('H/P/Sheet.dxf', 'H/P/Sheet.dwg', 'H/P/Sheet.pdf'))
+        self.assertEqual((rows['Closed']['kind'], rows['Closed']['status']), ('drawing', 'crashed'))
+        self.assertIn('Fusion closed', rows['Closed']['reason'])
+
+    def test_design_rows_list_extra_files_and_format_problems(self):
+        row = self.rows()['Part']
+        self.assertEqual(row['extra_formats'], 'STL: H/P/Part v2.stl; OBJ: H/P/Part v2.obj; MTL: H/P/Part v2.mtl')
+        self.assertEqual(row['format_problems'], "Not saved as IGES: Your Fusion license doesn't include IGES "
+                                                 "export.; USD: this Fusion has no USD export")
+        self.assertEqual(row['dxf'], '')
+
+    def test_html_shows_the_crash_and_the_format_problem(self):
+        page = report.render_html(self.manifest, {}, {})
+        self.assertIn('Fusion closed', page)
+        self.assertIn('Fusion closed while exporting this drawing', page)
+        self.assertIn('retry-drawings', page)
+        self.assertIn('Format problem: Not saved as IGES', page)

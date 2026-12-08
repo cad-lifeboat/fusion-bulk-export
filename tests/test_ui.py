@@ -757,7 +757,7 @@ class UItests(UIBase):
         self.page(command, 'selection', {'project-2': None})
         command.execute.handlers[0].notify(None)
         self.assertEqual(json.loads(self.settings.read_text(encoding='utf-8')),
-                         dict(output=self.temp.name, mode='Choose projects or folders', design_formats=[], drawings=True, drawing_formats=['dxf', 'dwg', 'pdf'], other_files=True, step=True,
+                         dict(output=self.temp.name, mode='Choose projects or folders', design_formats=[], drawings=False, drawing_formats=['dxf', 'dwg', 'pdf'], other_files=True, step=True,
                               older_versions='move', tool_libraries=True, f3z_bundles=False))
         inputs = self.open_dialog().commandInputs
         self.assertEqual(inputs.find('fbx_mode').selectedItem.name, 'Choose projects or folders')
@@ -946,14 +946,18 @@ class UItests(UIBase):
                        linked_copies=True)
         self.assertFalse(assembly.documents[0].isModified)
 
-    def test_drawings_checkbox_is_on_and_remembered(self):
+    def test_drawings_checkbox_is_off_by_default_and_remembered(self):
         command = self.open_dialog()
         box = command.commandInputs.find('fbx_drawings')
-        self.assertTrue(box.value)
+        self.assertFalse(box.value)
         self.assertIn('minutes', box.tooltip)
-        box.value = False
+        self.assertIn('Off by default', box.tooltip)
+        self.assertIn('Autodesk error report', box.tooltip)
+        box.value = True
+        self.assertIs(self.module._picker.drawings, True)
         command.execute.handlers[0].notify(None)
-        self.assertFalse(json.loads(self.settings.read_text(encoding='utf-8'))['drawings'])
+        self.assertTrue(json.loads(self.settings.read_text(encoding='utf-8'))['drawings'])
+        self.assertTrue(self.open_dialog().commandInputs.find('fbx_drawings').value)
 
 
     def test_an_entry_file_loaded_before_the_update_still_exports(self):
@@ -961,7 +965,7 @@ class UItests(UIBase):
         from fusion_bulk_export import command as package
         self.open_dialog()
         picker = self.module._picker
-        self.assertIs(picker.drawings, True)
+        self.assertIs(picker.drawings, False)
         counts = package.export(self.app, picker.selection(), picker.output, show=lambda data: None,
                                 other_files=True, drawings=True)
         self.assertEqual(counts['exported'], 1)
