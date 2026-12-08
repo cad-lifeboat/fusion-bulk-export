@@ -135,8 +135,8 @@ EXIT_FUSION_GONE = 77
 EXIT_STUCK = 78
 STUCK_SECONDS = 15 * 60  # opening a drawing takes seconds on a working Fusion
 STUCK_LINE = ('Fusion has been stuck opening one drawing for %d minutes.' % (STUCK_SECONDS // 60))
-STUCK_QUIT_LINE = (STUCK_LINE + ' Quit Fusion (Force Quit if it will not close), then run the same command again; '
-                   'that drawing is skipped.')
+STUCK_QUIT_LINE = (STUCK_LINE + ' Save your work in Fusion if you can, quit Fusion (Force Quit if it will not '
+                   'close), then run the same command again; that drawing is skipped.')
 GONE_LINE = ('Fusion closed before the export finished (it may have crashed). Open Fusion and run the same '
              'command again: it carries on where it stopped.')
 # Exit status when --restart-fusion opened Fusion again but the add-in did not start in it.
@@ -916,6 +916,20 @@ class FusionProcess:
             command = ['pkill', '-KILL', '-x', 'Autodesk Fusion']
         subprocess.run(command, capture_output=True)
 
+    def end_helpers(self):
+        """End the drawing helpers (AcCoreConsole) a Fusion that was ended or crashed left behind: they
+        hold on (macOS: a plain TERM does not end them) and would pile up over restarts. Only those
+        whose Fusion is gone are ended. Used by --restart-fusion only, never for the person's own
+        Fusion without that flag."""
+        try:
+            for pid in orphan_helpers(process_list(self.name)):
+                if self.name == 'Windows':
+                    subprocess.run(['taskkill', '/F', '/PID', str(pid)], capture_output=True, timeout=30)
+                else:
+                    os.kill(pid, 9)
+        except (OSError, subprocess.SubprocessError, ValueError):
+            pass
+
     def launch(self):
         launch_fusion(self.name)
 
@@ -925,6 +939,39 @@ class FusionProcess:
             return (self.installed / 'autorun.alive').stat().st_mtime > moment and alive(self.installed)
         except OSError:
             return False
+
+
+DRAWING_HELPER = 'accoreconsole'
+
+
+def process_list(name):
+    """(pid, command line) of every process, for orphan_helpers."""
+    if name == 'Windows':
+        command = ['powershell', '-NoProfile', '-Command',
+                   'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.CommandLine)" }']
+    else:
+        command = ['ps', '-axww', '-o', 'pid=,command=']
+    out = subprocess.run(command, capture_output=True, text=True, timeout=60).stdout
+    listing = []
+    for line in out.splitlines():
+        pid, _, rest = line.strip().partition(' ')
+        if pid.isdigit():
+            listing.append((int(pid), rest))
+    return listing
+
+
+def orphan_helpers(listing):
+    """The pids of Fusion drawing helpers whose Fusion is gone: a helper names its Fusion's pid
+    after -connectedWindow, and that pid is not in listing."""
+    running = {pid for pid, _ in listing}
+    found = []
+    for pid, command in listing:
+        if DRAWING_HELPER not in command.lower():
+            continue
+        match = re.search(r'-connectedWindow\s+(\d+)', command)
+        if match and int(match.group(1)) not in running:
+            found.append(pid)
+    return found
 
 
 def done_designs(output):
@@ -1000,6 +1047,9 @@ def restart_fusion(fusion, status, force, hint_seconds=MANUAL_HINT_SECONDS):
                     return status
     moment = time.time()
     if not fusion.running():
+        end = getattr(fusion, 'end_helpers', None)
+        if end:
+            end()  # a Fusion that was ended or crashed can leave its drawing helper running
         fusion.launch()
     began = fusion.clock()
     while not fusion.started_since(moment):

@@ -195,3 +195,38 @@ class ResumeTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class DrawingHelperTests(unittest.TestCase):
+    """--restart-fusion ends the drawing helpers a Fusion that was ended left behind, and only those."""
+    def test_only_helpers_of_a_gone_fusion(self):
+        listing = [(100, '/Applications/Autodesk Fusion.app/Contents/MacOS/Autodesk Fusion'),
+                   (200, '/x/AcCoreConsole -connectedWindow 100 /loadStartupApps /i a.dwg'),
+                   (300, '/x/AcCoreConsole -connectedWindow 999 /loadStartupApps /i b.dwg'),
+                   (400, 'C:\\x\\AcCoreConsole.exe -connectedWindow 998 /i c.dwg'),
+                   (500, '/usr/bin/vim -connectedWindow 997')]
+        self.assertEqual(launcher.orphan_helpers(listing), [300, 400])
+
+    def test_restart_ends_helpers_before_launch(self):
+        class Fusion:
+            def __init__(self):
+                self.actions, self.alive, self.now = [], True, 0.0
+            def running(self):
+                return self.alive
+            def quit(self):
+                self.actions.append('quit')
+                self.alive = False
+            def end_helpers(self):
+                self.actions.append('helpers')
+            def launch(self):
+                self.actions.append('launch')
+                self.alive = True
+            def started_since(self, moment):
+                return True
+            def sleep(self, seconds):
+                self.now += seconds
+            def clock(self):
+                return self.now
+        fusion = Fusion()
+        self.assertIsNone(launcher.restart_fusion(fusion, launcher.EXIT_STUCK, False))
+        self.assertEqual(fusion.actions, ['quit', 'helpers', 'launch'])

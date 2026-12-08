@@ -158,8 +158,8 @@ Below, `python3` means `py` on Windows and `OUT` is the output folder.
 - **Exit status** of `export`: 0 done (failed designs are counted, not an error: rerun to retry them); 1 the job failed, was refused, or stopped by itself (`failing`, `disk_full`, `output_missing`, `output_unwritable`, `account_changed`); 75 stopped for
   memory (restart Fusion, rerun); 76 `--restart-fusion` reopened Fusion but the add-in did
   not start (ask the person to check Run on Startup); 77 Fusion closed or crashed before the
-  export finished (open it, rerun); 78 Fusion stuck opening one drawing for 15 minutes (quit it,
-  Force Quit if needed, rerun; or use `--restart-fusion`); 130 interrupted. Rerunning carries on, except that an `account_changed` stop needs investigation first.
+  export finished (open it, rerun); 78 Fusion stuck opening one drawing for 15 minutes (the person
+  saves their work if they can and quits Fusion, Force Quit if needed; rerun); 130 interrupted. Rerunning carries on, except that an `account_changed` stop needs investigation first.
 - **A design failed because it is open with unsaved changes, or another version is
   open**: have the person save or close it in Fusion, then rerun the export.
   Unchanged open designs are reused without closing their windows; all open copies are checked.
@@ -180,13 +180,11 @@ Below, `python3` means `py` on Windows and `OUT` is the output folder.
   runs skip it. Restart Fusion, then rerun with `--retry-drawings` to try it again, or tell the
   person to export it by hand in Fusion (File > Export).
 - **"Fusion has been stuck opening one drawing for 15 minutes."** (exit 78): Fusion's own
-  main thread is blocked inside a drawing open and nothing in the add-in can end that. Without
-  `--restart-fusion` the command stops: have the person quit Fusion (Force Quit if it will not
-  close), then rerun the same command; that drawing is recorded as "Fusion closed" and skipped
-  (add `--retry-drawings` to try it again). With `--restart-fusion` it quits Fusion and carries
-  on; if Fusion will not quit it says so and stops, unless the person agreed to
-  `--restart-fusion=force`. From the dialog (no command line) nothing watches: quit Fusion and
-  export again.
+  main thread is blocked inside a drawing open and nothing in the add-in can end that. The
+  command stops cleanly: have the person save their work if they can and quit Fusion (Force Quit
+  if it will not close), then rerun the same command; that drawing is recorded as "Fusion closed"
+  and skipped (add `--retry-drawings` to try it again). Do not quit or end Fusion for them. From
+  the dialog (no command line) nothing watches: save your work, quit Fusion and export again.
 - **"Your Fusion license doesn't include X export."**: the person's Fusion license refuses
   that format (reported once per run). Not a failure; leave X out of `--formats`.
 - **"Fusion wrote no X file"**: Fusion accepted the format but wrote nothing for that design.
