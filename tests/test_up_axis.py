@@ -174,8 +174,8 @@ class UpAxisExportTests(unittest.TestCase):
         self.assertEqual(self.counts['up_to_date'], 1)
         self.assertNotIn('up_axis', entries['part'])  # not opened again: stays unknown
         rows = list(csv.reader(io.StringIO(report.render_csv(self.manifest, self.run_info))))
-        self.assertEqual(rows[0][-1], 'up_axis')
-        self.assertEqual(rows[1][-1], '')
+        self.assertEqual(rows[0][25], 'up_axis')  # later columns are appended after it
+        self.assertEqual(rows[1][25], '')
         self.assertNotIn('Y up', report.render_html(self.manifest, self.run_info, self.counts))
 
 
@@ -198,7 +198,7 @@ class UpAxisReportTests(unittest.TestCase):
         self.assertEqual(sorted((row['design'], row['up_axis']) for row in rows),
                          [('Part raise', ''), ('Part y', 'y'), ('Part z', 'z')])
         header = report.render_csv(manifest, exporter.run_info).splitlines()[0].split(',')
-        self.assertEqual(header[-1], 'up_axis')
+        self.assertEqual(header[25], 'up_axis')
         page = report.render_html(manifest, exporter.run_info, counts)
         self.assertEqual(page.count('Y up'), 1)
         self.assertNotIn('Z up', page)
@@ -206,7 +206,7 @@ class UpAxisReportTests(unittest.TestCase):
         # index.csv and index.html as written into the folder say the same.
         report.write(exporter, counts)
         written = (self.root / 'index.csv').read_text(encoding='utf-8-sig')
-        self.assertEqual(written.splitlines()[0].split(',')[-1], 'up_axis')
+        self.assertEqual(written.splitlines()[0].split(',')[25], 'up_axis')
         self.assertEqual((self.root / 'index.html').read_text(encoding='utf-8').count('Y up'), 1)
 
 

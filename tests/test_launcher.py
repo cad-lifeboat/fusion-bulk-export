@@ -269,7 +269,7 @@ class LauncherTests(unittest.TestCase):
         installed.mkdir(parents=True)
         launcher.install(installed, out, 'export', ['p1'], 5)
         self.assertEqual(json.loads((installed / 'autorun.json').read_text(encoding='utf-8')),
-                         dict(output=str(out), mode='export', projects=['p1'], limit=5, design_formats=[], drawings=True, drawing_formats=['dxf', 'dwg', 'pdf'], retry_drawings=False))
+                         dict(output=str(out), mode='export', projects=['p1'], limit=5, design_formats=[], drawings=False, drawing_formats=['dxf', 'dwg', 'pdf'], retry_drawings=False))
         self.assertTrue((installed / 'FusionBulkExport.py').exists())
         # Every module of the add-in package is installed (a broad "autorun*" ignore once dropped one).
         source = Path(launcher.__file__).resolve().parents[1] / 'FusionBulkExport' / 'fusion_bulk_export'
@@ -631,6 +631,16 @@ class LauncherTests(unittest.TestCase):
         with contextlib.redirect_stdout(help_text), self.assertRaises(SystemExit):
             launcher.main(['export', '--help'])
         self.assertIn('--drawing-formats', help_text.getvalue())
+        self.assertIn('Off by default', ' '.join(help_text.getvalue().split()))
+
+    def test_drawings_are_off_unless_the_flag_is_given(self):
+        seen = []
+        import inspect
+        self.assertIs(inspect.signature(launcher.install).parameters['drawings'].default, False)
+        with patch.object(launcher, 'start', side_effect=lambda args: seen.append((args.drawings, args.no_drawings)) or 0):
+            launcher.main(['export', str(self.root / 'out')])
+            launcher.main(['export', str(self.root / 'out'), '--no-drawings'])
+        self.assertEqual(seen[-2:], [(False, False), (False, True)])
 
     def test_limit_rule_is_in_the_help(self):
         stream = io.StringIO()

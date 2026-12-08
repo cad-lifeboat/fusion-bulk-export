@@ -9,7 +9,7 @@ import time
 import adsk.core
 import adsk.fusion
 from .core import (DRAWING_REASON, RECIPE_BOTH, RECIPE_COMPUTE, RECIPE_INNERMOST, UNSUPPORTED, native_reason,
-                   NonDesign, NotSaved, OpenInFusion, StepNotWritten, collection, disk_full, is_drawing)
+                   DrawingTimeout, NonDesign, NotSaved, OpenInFusion, StepNotWritten, collection, disk_full, is_drawing)
 from .names import LINKED_SUFFIX, fusion_path, long_path
 from .staging import Staging
 from .upaxis import up_axis
@@ -20,8 +20,13 @@ FUSION_NATIVE = UNSUPPORTED | {'f2d'}
 # A drawing opened hidden never finished opening on Fusion 2707 (no sheets after 40 minutes,
 # mini512 2026-12-07); opened shown it was ready in seconds. It is closed again after export.
 DRAWING_OPEN_VISIBLE = True
+# The whole wait for one drawing (opening it and its sheets showing) is at most this long; then it is
+# closed without saving, recorded as failed, and the run goes on (core.DRAWING_TIMEOUT_LIMIT in a
+# row stops drawing export for the run).
 DRAWING_OPEN_TIMEOUT = 10 * 60
 DRAWING_SETTLE_SECONDS = 10
+# Seconds each try waits for Fusion to write a drawing file after its export call returned; two tries.
+DRAWING_WRITE_WAITS = (3, 10)
 POLL_SECONDS = 0.25
 STABLE_POLLS = 4
 PRODUCT_TRIES = 5         # a just-opened document's products can fail to read the first time
@@ -369,11 +374,13 @@ class FusionAdapter:
         document, opened = None, False
         paths, unavailable = [], []
         self.drawing_paths = paths
+        self.drawing_stuck = False
         began = time.monotonic()
         future = thumbnail_future(data_file)
+        timed_out = False
         try:
             document, opened = self.acquire(data_file, 'drawing', NotSaved, OpenInFusion)
-            deadline = time.monotonic() + DRAWING_OPEN_TIMEOUT
+            deadline = began + DRAWING_OPEN_TIMEOUT  # opening the file counts against the same bound
             while True:
                 if cancelled():
                     raise NotSaved('Drawing export canceled')
@@ -389,7 +396,8 @@ class FusionAdapter:
                 if ready:
                     break
                 if time.monotonic() >= deadline:
-                    raise NotSaved('Timed out waiting for the drawing to open')
+                    timed_out = True
+                    raise DrawingTimeout('Timed out waiting for the drawing to open')
                 adsk.doEvents()
                 time.sleep(POLL_SECONDS)
             settle = time.monotonic() + DRAWING_SETTLE_SECONDS
@@ -407,7 +415,7 @@ class FusionAdapter:
                     unavailable.append(fmt)
                     continue
                 staged = staging.path('.' + fmt)
-                for seconds in (3, 10):
+                for seconds in DRAWING_WRITE_WAITS:
                     options = create(fusion_path(staged))
                     if fmt == 'pdf':
                         options.openPDF = False
@@ -426,8 +434,12 @@ class FusionAdapter:
                 paths.append(picture)
             return paths
         finally:
+            # Never saved. After a timeout Fusion must not be left on the stuck drawing: when it
+            # will not close, drawing_stuck tells the run to stop asking it for drawings.
             if document is not None and opened:
-                self.close(document)
+                closed = self.close(document)
+                if timed_out and not closed:
+                    self.drawing_stuck = True
             self.close_opened(before)
 
     def export(self, data_file, stem):

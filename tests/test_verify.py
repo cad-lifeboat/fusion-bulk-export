@@ -122,7 +122,11 @@ class VerifyTests(unittest.TestCase):
 
     def test_names_flag_shows_names(self):
         self.build()
-        self.assertIn('Secret Name', self.run_check('--names')[1])
+        (self.root / 'a.step').unlink()
+        status, text = self.run_check('--names')
+        self.assertEqual(status, 1)
+        self.assertIn('Secret Name', text)
+        self.assertNotIn('Secret Name', self.run_check()[1])
 
     def test_manifest_solid_count_and_skipped_drawings(self):
         self.build(solids=2)
