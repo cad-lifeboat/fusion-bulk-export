@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- An OBJ's `.mtl` material file is now placed before the OBJ, and the `mtllib` line is rewritten to the final name (after any shortening or `~` suffix) even when the line uses a tab or the name has spaces or non-ASCII characters. Tests now cover every new file type (drawings, extra formats, `.mtl`) against the Windows long-path rules and name collisions.
+
 - `scripts/verify-export.py` and `autorun.py check` now run the same code and print the same problems, totals and exit status for the same folder, including drawing files, extra design formats (an OBJ missing its `.mtl`, a cut-off STL), `.f3z` bundles, and a missing or unreadable manifest (before, `verify-export.py` ended with a traceback). `autorun.py check` also takes `--strict`; both list only items with a problem or note.
 
 - Drawings and extra formats are now easy to find in the reports. `index.csv` has five new columns at the end (`dxf`, `dwg`, `pdf`, `extra_formats`, `format_problems`), so a drawing row lists its files and a design row lists its STL, 3MF, OBJ and MTL files and any format that was not saved, and you can filter on them. `autorun.py status` adds a drawings line (exported, up to date, crashed Fusion, skipped) and a count of designs with a format problem, without names. `index.html` shows a format problem as a warning, and a drawing that closed Fusion says how to try it again.
