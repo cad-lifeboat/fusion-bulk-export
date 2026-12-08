@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `scripts/verify-export.py` and `autorun.py check` now run the same code and print the same problems, totals and exit status for the same folder, including drawing files, extra design formats (an OBJ missing its `.mtl`, a cut-off STL), `.f3z` bundles, and a missing or unreadable manifest (before, `verify-export.py` ended with a traceback). `autorun.py check` also takes `--strict`; both list only items with a problem or note.
+
 - Drawings and extra formats are now easy to find in the reports. `index.csv` has five new columns at the end (`dxf`, `dwg`, `pdf`, `extra_formats`, `format_problems`), so a drawing row lists its files and a design row lists its STL, 3MF, OBJ and MTL files and any format that was not saved, and you can filter on them. `autorun.py status` adds a drawings line (exported, up to date, crashed Fusion, skipped) and a count of designs with a format problem, without names. `index.html` shows a format problem as a warning, and a drawing that closed Fusion says how to try it again.
 
 - A drawing can no longer hold up a run: the wait for one to open counts from the moment Fusion is asked (10 minutes at most), then it is closed without saving, recorded as failed with a plain reason, and the next item is exported. After 3 drawings in a row time out, or one that will not close, Fusion is taken as stuck: the rest of the drawings are skipped (tried again next run), the other items carry on, and the summary says so in one line.

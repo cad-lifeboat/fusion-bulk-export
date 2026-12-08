@@ -1182,7 +1182,7 @@ def reset(installed):
     return 0
 
 
-def check(output, names=False):
+def check(output, names=False, strict=False):
     """Check this folder: every exported file again, without Fusion. Counts only unless names."""
     checks = package_checks()
     if not (output / 'manifest.json').is_file():
@@ -1200,7 +1200,7 @@ def check(output, names=False):
         for note in notes:
             print('%s: NOTE %s' % (label, note if names else checks.public_diagnostic(note)))
     try:
-        totals = checks.check_folder(output, show=show)
+        totals = checks.check_folder(output, strict=strict, show=show)
     except ValueError as error:  # a manifest this version cannot read (checks.UnknownSchema), or not JSON
         print('Could not check this folder: %s' % (error if isinstance(error, checks.UnknownSchema)
                                                    else type(error).__name__))
@@ -1255,6 +1255,8 @@ def main(argv=None):
         p.add_argument('output', help='output folder; relative to the current folder; leading ~ expands to home')
         if command == 'check':
             p.add_argument('--names', action='store_true', help='show design names (private) in problem lines')
+            p.add_argument('--strict', action='store_true',
+                           help='count a STEP file missing bodies as a problem, not a note')
         if command == 'bundle':
             p.add_argument('--older-versions', choices=('move', 'keep', 'delete'), default='move',
                            help='what happens to an .f3z built earlier that is replaced because a design in it '
@@ -1317,7 +1319,7 @@ def main(argv=None):
             print(line)
         return 0
     if args.command == 'check':
-        return check(check_output(args.output), args.names)
+        return check(check_output(args.output), args.names, args.strict)
     if args.command == 'bundle':
         return bundle(check_output(args.output), args.older_versions)
     if args.command == 'stop':

@@ -219,9 +219,10 @@ STEP translator occasionally drops a body, and the `.f3d` is the complete copy. 
 STEP left out because Fusion could not include them are a NOTE too (`hidden_left_out`), and a
 design with no solid bodies at all is not flagged (`no_solid_bodies`). Other
 differences in the count are only counted (`solids_noted`). `--names` shows design names.
-`python3 scripts/verify-export.py <folder>` does the same checks (it takes `--strict`, which
+`python3 scripts/verify-export.py <folder>` is the same command: both run the same code and
+print the same problems and exit status for the same folder (each takes `--strict`, which
 treats a STEP missing bodies as a failure, though never hidden bodies Fusion could not
-include, and `--names`). On
+include, and `--names`). They also look at the drawing files and the extra design formats. On
 Python before 3.14, archive parts compressed with Zstandard are counted as not CRC-checked.
 
 ## Command line (for AI agents and scripts)
