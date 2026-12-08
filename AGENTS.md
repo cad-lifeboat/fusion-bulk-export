@@ -4,7 +4,7 @@ You are helping a person back up **their own** Fusion account to **their own com
 (macOS or Windows). This tool exports every design they can access as `.f3d` plus a
 `.step` under its real name, in the hub/project/folder layout, and saves their other files
 (PDFs, uploads) beside them. Drawings are exported after the designs, as DXF, DWG and PDF
-(on by default). Electronics are not supported: they are listed as such, never opened. Links
+(off by default; see `--drawings`). Electronics are not supported: they are listed as such, never opened. Links
 between designs are mapped in the manifest (`references`, each with the `path` of the
 linked design's exported `.f3d`, or null). Fusion's API cannot write `.f3z` bundles; on
 request the tool builds an .f3z-style bundle beside each assembly from the exported `.f3d`
@@ -109,9 +109,11 @@ Below, `python3` means `py` on Windows and `OUT` is the output folder.
      Export `.f3z`). For a folder already exported: `python3 scripts/autorun.py bundle OUT`
      (no Fusion; Python 3.14 or newer also adds the links' neutronRole). The `.f3d` files are
      never changed.
-     Drawings are exported by default, after the designs, as DXF, DWG and PDF. Each
-     drawing opens in a Fusion tab while it is exported and closes again.
-     `--no-drawings` leaves them out; `--drawing-formats dxf,pdf` picks formats. A drawing
+     Drawings are off by default. `--drawings` exports them after the designs, as DXF, DWG
+     and PDF. Fusion may show an Autodesk error report after a drawing; tell the person their
+     files are complete and they can close it. Each drawing opens in a Fusion tab
+     while it is exported and closes again. `--no-drawings` is still accepted;
+     `--drawing-formats dxf,pdf` picks formats. A drawing
      that closed Fusion is recorded as crashed and skipped on later runs until
      `--retry-drawings`.
      `--formats iges,sat,smt,stl,3mf,obj,usd` also saves each design in those formats

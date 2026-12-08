@@ -18,7 +18,9 @@ CHOOSE = 'Choose projects or folders'
 # leaves the right-hand column (and anything in it) a sliver.
 STEP = 'Also save a STEP file for each design'
 DRAWINGS_WHY = ('Each drawing as DXF (with its layers), DWG and PDF, after the designs. '
-                'Fusion can take minutes to open a drawing.')
+                'Fusion can take minutes to open a drawing. '
+                'Off by default. Fusion may show an Autodesk error report after a drawing; '
+                'your files are complete; you can close it.')
 STEP_WHY = ('A STEP file opens in almost any CAD program; the .f3d opens only in Fusion. For an assembly the '
             'STEP is the file that holds the geometry of all its linked parts.')
 STEP_OFF_NOTE = 'Without STEP you get only .f3d files, which open only in Fusion.'
@@ -195,7 +197,7 @@ class Picker:
                                               remembered.get('other_files') is not False)
         describe(self.files, OTHER_FILES_WHY, trace)
         # On unless the user switched it off last time.
-        self.drawings_box = inputs.addBoolValueInput('fbx_drawings', 'Drawings (DXF, DWG and PDF)', True, '', remembered.get('drawings') is not False)
+        self.drawings_box = inputs.addBoolValueInput('fbx_drawings', 'Drawings (DXF, DWG and PDF)', True, '', remembered.get('drawings') is True)
         describe(self.drawings_box, DRAWINGS_WHY, trace)
         self.retry_drawings_box = inputs.addBoolValueInput('fbx_retry_drawings', 'Retry drawings that closed Fusion', True, '', False)
         self.refresh_drawing_retry()

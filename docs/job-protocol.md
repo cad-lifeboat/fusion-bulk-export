@@ -169,10 +169,12 @@ takes that key; an older agent refuses them with `invalid_job` ("Unknown field")
 
 | Field | Type | Default | Meaning |
 |---|---|---|---|
-| `drawings` | boolean | `true` | Export each drawing after the designs. `false` leaves drawings out. |
+| `drawings` | boolean | `false` | Export each drawing after the designs. Off by default: a drawing left out is recorded as `skipped` ("Drawing export is switched off"). `true` turns it on. |
 | `drawing_formats` | array | `["dxf", "dwg", "pdf"]` | Which formats to write for each drawing: a nonempty list of `"dxf"`, `"dwg"` and `"pdf"`. Repeats are dropped. |
 | `retry_drawings` | boolean | `false` | Try again drawings recorded as `crashed` (Fusion closed while exporting them). Without it they are skipped. |
 | `design_formats` | array | `[]` | Also save each design as these, beside the `.f3d` and STEP: `"iges"`, `"sat"`, `"smt"`, `"stl"`, `"3mf"`, `"obj"`, `"usd"`. Repeats are dropped. |
+
+Drawings are off by default. Fusion may show an Autodesk error report after a drawing; your files are complete; you can close it.
 
 A wrong type or an unknown format value is refused with a message naming the key. Opening a
 drawing can take minutes.

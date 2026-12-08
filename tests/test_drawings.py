@@ -55,6 +55,7 @@ class DrawingTests(unittest.TestCase):
     def test_manifest_resume(self):
         data = fake.data([self.file])
         exporter = core.Exporter(self.root, self.adapter)
+        exporter.drawings = True
         counts = exporter.run(data)
         self.assertEqual(counts['drawings'], 1)
         entry = exporter.manifest['entries'][0]
@@ -65,6 +66,7 @@ class DrawingTests(unittest.TestCase):
     def test_added_format_keeps_existing_file(self):
         data = fake.data([self.file])
         exporter = core.Exporter(self.root, self.adapter)
+        exporter.drawings = True
         exporter.drawing_formats = ['pdf']
         exporter.run(data)
         pdf = next(f for f in exporter.manifest['entries'][0]['files'] if f['role'] == 'pdf')
@@ -83,6 +85,7 @@ class DrawingTests(unittest.TestCase):
     def test_crashed_record_is_skipped_until_retry(self):
         data = fake.data([self.file])
         exporter = core.Exporter(self.root, self.adapter)
+        exporter.drawings = True
         exporter.run(data)
         entry = exporter.manifest['entries'][0]
         entry.update(status='crashed', error='Fusion closed while exporting this drawing')
@@ -113,6 +116,7 @@ class DrawingTests(unittest.TestCase):
             pid=os.getpid() + 1, host=socket.gethostname(), started=time.time() - 60)))
         with patch('fusion_bulk_export.lock.process_alive', return_value=False):
             exporter = core.Exporter(self.root, self.adapter)
+            exporter.drawings = True
             exporter.run(data)
         self.assertEqual(self.file.calls, 0)
         self.assertEqual(exporter.manifest['entries'][0]['status'], 'crashed')
@@ -123,6 +127,7 @@ class DrawingTests(unittest.TestCase):
     def test_report_csv_and_check_include_drawings(self):
         from fusion_bulk_export import report, checks
         exporter = core.Exporter(self.root, self.adapter)
+        exporter.drawings = True
         exporter.run(fake.data([self.file]))
         page, csv_path = report.write(exporter)
         html = Path(page).read_text(encoding='utf-8')
@@ -142,6 +147,7 @@ class DrawingTests(unittest.TestCase):
 
     def test_partial_format_failure_keeps_successful_files_recorded(self):
         exporter = core.Exporter(self.root, self.adapter)
+        exporter.drawings = True
         data = fake.data([self.file])
         with patch.object(fake.DrawingManager, 'createDWGExportOptions', side_effect=RuntimeError('Export failed')):
             exporter.run(data)
