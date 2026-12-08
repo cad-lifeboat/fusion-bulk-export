@@ -96,7 +96,7 @@ exported (`v3`, then `v4`); older versions stay in the list with status `done` (
 | Field | Type | Stable | Meaning |
 |---|---|---|---|
 | `key` | string | yes | Unique within the manifest. A JSON-encoded array `[hub id, project id, item id, version]`. Treat it as opaque. |
-| `kind` | string | yes | `"design"` (a Fusion design, `.f3d`) `"drawing"` or `"file"` (anything else: PDF, image, electronics, upload). Entries from version 0.2 may lack it: read as `"design"`. |
+| `kind` | string | yes | `"design"` (a Fusion design, `.f3d`), `"drawing"` (a Fusion drawing: DXF, DWG and PDF files, see [drawings](#drawings-and-extra-design-formats)) or `"file"` (anything else: PDF, image, electronics, upload). Entries from version 0.2 may lack it: read as `"design"`. |
 | `id` | string | yes | The item's cloud id. For a design this is its **lineage URN** (`urn:adsk.wipprod:dm.lineage:...`): the same for all its versions. |
 | `version` | integer | yes | The version number exported (`3` for v3). |
 | `name` | string | yes | The item's name in Fusion. |
@@ -105,7 +105,7 @@ exported (`v3`, then `v4`); older versions stay in the list with status `done` (
 | `path` | array of strings | yes | Folder names from the project root down to the item's folder (`[]` for the root). Names in Fusion, not the cleaned names on disk; use `files[].path` for the disk location. |
 | `date` | integer | yes | When the version was saved in Fusion: Fusion's `dateModified`, **seconds since 1970-01-01 UTC**. Readers should tolerate a non-integer (an unreadable date is kept as Fusion gave it). |
 | `status` | string | yes | See [status values](#status-values). |
-| `error` | string or null | yes | Why the item is `failed`, `skipped` or `unsupported`; `null` when `done`. |
+| `error` | string or null | yes | Why the item is `failed`, `crashed`, `skipped` or `unsupported`; `null` when `done`. |
 | `files` | array | yes | Files written for this item: see [files](#files). Empty unless `status` is `done` (or partly, `moved`/`removed`). |
 | `thumbnail` | object | yes | The design's thumbnail, same shape as a `files[]` item with role `thumbnail`. Optional. |
 | `step` | string | yes | Absent when the STEP was written. `"off"`: the run did not ask for STEP. `"failed"`: Fusion could not write it (`step_error` says why); the `.f3d` is still there. |
@@ -121,10 +121,10 @@ exported (`v3`, then `v4`); older versions stay in the list with status `done` (
 | `removed` / `removed_files` | string / array | yes | For status `removed`: when, and what was deleted. |
 | `warnings` | array of strings | yes | Plain-language warnings (STEP with fewer solids than expected...). |
 | `step_note` | string | yes | A note that is not a warning (`No solid bodies (sketches only): its STEP is empty.`). |
-| `open_seconds` | number | no | Time spent opening a drawing. |
-| `unavailable_formats` | array | no | Drawing or design formats this Fusion cannot export (its API has no export for them). |
-| `format_errors` | object | no | Optional design formats Fusion would not write: format -> reason. Tried again next run. |
-| `format_note` | string | no | Explanation of unavailable drawing formats. |
+| `open_seconds` | number | no | Drawings only: seconds Fusion took to open the drawing and let it settle. |
+| `unavailable_formats` | array | no | Formats this Fusion has no export for (its API lacks the call): `dxf`/`dwg` for a drawing, an extra format such as `usd` for a design. An empty list when every asked-for format could be tried. |
+| `format_errors` | object | no | Designs only: extra formats Fusion would not write, format -> reason (its license refused it, or `Fusion wrote no X file`). An empty object when none failed. The design is still `done`; the format is tried again when the design is next exported. |
+| `format_note` | string | no | Drawings only: why `dxf`/`dwg` are in `unavailable_formats`. Present only then. |
 | `fusion_error` | string | yes | Fusion's own error text beside a plain-language `error`. |
 | `long_path` | boolean | yes | A file's full path is over 260 characters. |
 | `slow_seconds` | integer | yes | Fusion took this long (over a minute) on the item. |
@@ -145,6 +145,7 @@ exported (`v3`, then `v4`); older versions stay in the list with status `done` (
 | `unsupported` | A type an add-in cannot export: electronics. Neither failure nor skip. | None. |
 | `moved` | An older version of a design whose files were moved into `Older versions/` once the newest version was saved. | `moved_files[].moved_to`. `files` holds any file that could not be moved. |
 | `removed` | An older version whose files were deleted (the person chose Delete). | None (`removed_files` lists what was). |
+| `crashed` | A drawing that was being exported when Fusion closed. It is skipped on later runs until the person runs again with Retry drawings that closed Fusion; `error` says so. | None (a drawing's earlier files may be kept in `files`). |
 
 There is no `verified` status in the file. A reader may see `verified` only in run counts
 (`up_to_date`).
@@ -191,7 +192,10 @@ Each item of `files` (and `thumbnail`, and `f3z` with extra fields) is:
 |---|---|---|
 | `archive` | design `files` | The design's `.f3d` as Fusion wrote it. Exactly one per `done` design, unless `archive` is `"off"` (none). |
 | `step` | design `files` | The design's `.step` (all solid bodies, linked parts included). One per `done` design unless `step` is `"off"` or `"failed"`; always one when `archive` is `"off"`. |
-| `thumbnail` | `thumbnail` | The design's `.png` thumbnail. |
+| `thumbnail` | `thumbnail` (design), `files` (drawing) | The `.png` thumbnail of a design (in `thumbnail`) or of a drawing (in its `files`). |
+| `dxf`, `dwg`, `pdf` | drawing `files` | The drawing as that format. One each for the formats the run chose, unless listed in `unavailable_formats`. A drawing is `done` with at least one of them. |
+| `iges`, `sat`, `smt`, `stl`, `3mf`, `obj`, `usd` | design `files` | An extra design format asked for with `--formats` (the `.igs`, `.sat`, `.smt`, `.stl`, `.3mf`, `.obj`, `.usdz` file). None for a format in `format_errors` or `unavailable_formats`. |
+| `obj_material` | design `files` | The `.mtl` file that comes with an `obj`. |
 | `file` | other-file `files` | The other file, as Fusion hands it out. Exactly one per `done` other file. |
 | `f3z_bundle` | `f3z` | The `.f3z` built beside an assembly. |
 | `archive_with_linked_parts` | design `files` | Testing only (an experimental switch, off by default). Ignore. |
@@ -259,8 +263,6 @@ One object per CAM tool library ever exported into the folder:
 | `path` | string | yes | Relative path of its `.json` (under `Tool libraries/`). |
 | `tools` | integer or null | yes | Number of tools. |
 | `bytes`, `sha256` | | yes | As for files. |
-| `drawings` | integer | no | Drawings exported this run. |
-| `drawings_up_to_date` | integer | no | Drawings already exported. |
 | `exported` | string | yes | When the file was written. |
 | `status` | string | yes | `done` or `failed`. |
 | `error` | string or null | yes | Why it failed. |
@@ -280,11 +282,11 @@ One object per run, appended at its start. Stable fields:
 | `stopped_code` | string or null | Why it stopped by itself: `failing` (5 designs in a row failed), `disk_full`, `output_missing`, `output_unwritable`, `memory`, `account_changed`. `null`: it did not. |
 | `stopped_reason` | string or null | The same in plain words. |
 | `error` | string | Present when the run ended with an unexpected error. |
-| `counts` | object | `exported`, `up_to_date`, `files`, `files_up_to_date`, `skipped`, `unsupported`, `failed` (and internal `linked_copies`). Present once the run ended. |
+| `counts` | object | `exported`, `drawings`, `up_to_date`, `drawings_up_to_date`, `files`, `files_up_to_date`, `skipped`, `unsupported`, `failed` (and internal `linked_copies`). Present once the run ended. |
 | `found` | integer | Items found in the run. |
 | `selection` | string | What was asked for (`everything`, or a description). |
 | `step`, `other_files`, `f3z_bundles` | boolean | The run's options. |
-| `drawing_formats` | array of string | The drawing formats the run chose (`dxf`, `dwg`, `pdf`). The summary names these. Absent in older runs: read it as all three. |
+| `drawing_formats` | array of string | The drawing formats the run chose (`dxf`, `dwg`, `pdf`). The summary names these. Absent in older runs: read it as all three. The extra design formats of a run (`--formats`) are not recorded in `runs[]`; read each design's `files`, `unavailable_formats` and `format_errors`. |
 | `archive` | boolean | The run wrote `.f3d` files (`false`: STEP only). New; absent in older runs (read as `true`). |
 | `older_versions` | string | `move`, `keep` or `delete`. |
 | `limit_reached` | boolean | The run stopped at its design limit. |
@@ -383,7 +385,7 @@ are required on bundles as on file records. The narrative above explains stable 
 | Field | Type | Presence | Meaning |
 |---|---|---|---|
 | `path` | relativePath | required | See path in the narrative above or its referenced object table. |
-| `role` | string | optional | archive, step, thumbnail, file, f3z_bundle, archive_with_linked_parts; new values may be added |
+| `role` | string | optional | archive, step, iges, sat, smt, stl, 3mf, obj, obj_material, usd, dxf, dwg, pdf, thumbnail, file, f3z_bundle, archive_with_linked_parts; new values may be added |
 | `bytes` | integer | required | See bytes in the narrative above or its referenced object table. |
 | `sha256` | sha256 | required | See sha256 in the narrative above or its referenced object table. |
 | `mtime_ns` | integer | optional | See mtime_ns in the narrative above or its referenced object table. |
@@ -718,9 +720,11 @@ are required on bundles as on file records. The narrative above explains stable 
 | `linked_copies` | integer | optional | Experimental copies saved. |
 <!-- /contract -->
 
+## Drawings and extra design formats
+
 Drawings are exported after designs as DXF, DWG and PDF by default. Opening can take minutes.
 Jobs accept `drawings` (boolean), `drawing_formats` (a nonempty list of `dxf`, `dwg`, `pdf`)
 and `retry_drawings` (boolean, default false). Drawing records have kind `drawing`,
-format file roles and `open_seconds`. A `crashed` drawing is skipped until explicitly retried.
+format file roles (`dxf`, `dwg`, `pdf`, and a `thumbnail`) and `open_seconds`. A `crashed` drawing is skipped until explicitly retried.
 
 Extra design file roles are `iges`, `sat`, `smt`, `stl`, `3mf`, `obj` (with `obj_material`, its `.mtl`), `usd`. Entry `format_errors` maps a format Fusion would not write to the reason (its license refused it, or it wrote nothing); such a format is tried again when the design is next exported, not on every run. `unavailable_formats` lists formats this Fusion has no export for.

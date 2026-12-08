@@ -13,6 +13,7 @@ from fusion_bulk_export import checks
 from fusion_bulk_export.core import Exporter
 
 fake.install()
+from fusion_bulk_export import fusion  # noqa: E402
 from fusion_bulk_export.fusion import FusionAdapter  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -121,6 +122,117 @@ class ManifestSchemaTests(unittest.TestCase):
         self.assertTrue(any(e['status'] == 'moved' for e in manifest['entries']))
         self.assertTrue(any(e['status'] == 'failed' for e in manifest['entries']))
         self.assertTrue(manifest['tool_libraries'])
+        validate(manifest, schema, schema)
+
+    def test_drawings_and_extra_formats_match_contract(self):
+        import os
+        import socket
+        import time
+        from unittest.mock import patch
+        schema = json.loads((ROOT / 'docs/manifest-schema.json').read_text())
+        real_execute = fake.Manager.execute
+
+        def ok(_, path):
+            return path
+
+        class Options(str):
+            """A path that takes the settings Fusion's mesh options have."""
+
+        def mesh(_, geometry, path):
+            return Options(path)
+
+        def refused(_, path):
+            raise RuntimeError('3 : Cannot execute the export operation to create the file in the format '
+                               'specified by the ExportOptions as the user is restricted.')
+
+        def execute(manager, options):
+            path = str(options)
+            if path.endswith('.3mf'):
+                return False  # Fusion wrote no 3MF file
+            if path.endswith('.obj'):
+                Path(path[:-4] + '.mtl').write_text('newmtl Steel\n')
+                Path(path).write_text('# obj\nmtllib %s\nv 0 0 0\n' % Path(path[:-4] + '.mtl').name)
+                return True
+            if path.endswith(('.igs', '.sat', '.stl', '.usdz')):
+                Path(path).write_bytes(b'synthetic ' + path[-4:].encode())
+                return True
+            return real_execute(manager, options)
+
+        design = fake.File('Part', 'part')
+        done = fake.File(extension='f2d')
+        done.drawing_delay = 1
+        crashed = fake.File('Crashed drawing', 'crashed', extension='f2d')
+        crashed.drawing_delay = 1
+        crashed.drawing_crash = True
+        formats = ['iges', 'sat', 'smt', 'stl', '3mf', 'obj', 'usd']
+        with patch.object(fake.Manager, 'createIGESExportOptions', ok, create=True), \
+                patch.object(fake.Manager, 'createSATExportOptions', ok, create=True), \
+                patch.object(fake.Manager, 'createSMTExportOptions', refused, create=True), \
+                patch.object(fake.Manager, 'createSTLExportOptions', mesh, create=True), \
+                patch.object(fake.Manager, 'createC3MFExportOptions', mesh, create=True), \
+                patch.object(fake.Manager, 'createOBJExportOptions', mesh, create=True), \
+                patch.object(fake.Manager, 'execute', execute), \
+                patch.object(fusion.adsk, 'doEvents', fake.do_events), \
+                patch.object(fusion, 'DRAWING_SETTLE_SECONDS', 0), \
+                patch.object(fusion.adsk.fusion, 'MeshRefinementSettings', NS(MeshRefinementMedium=1), create=True), \
+                patch.object(fusion.time, 'sleep', lambda _: None):
+            # (no USD factory: this Fusion has no USD export)
+            exporter = Exporter(self.root, self.adapter)
+            exporter.drawings = True  # drawing export is off by default
+            exporter.run(fake.data([design, done]), design_formats=formats)
+            # Fusion dies while exporting a drawing: only the pending record is left behind.
+            exporter = Exporter(self.root, self.adapter)
+            exporter.drawings = True
+            with self.assertRaises(fake.FusionCrashed):
+                exporter.run(fake.data([crashed]))
+            (self.root / 'export.lock').write_text(json.dumps(dict(
+                pid=os.getpid() + 1, host=socket.gethostname(), started=time.time() - 60)))
+            with patch('fusion_bulk_export.lock.process_alive', return_value=False):
+                exporter = Exporter(self.root, self.adapter)
+                exporter.drawings = True
+                exporter.run(fake.data([design, done, crashed]), design_formats=formats)
+        manifest = self.manifest()
+        by_kind = {}
+        for entry in manifest['entries']:
+            by_kind.setdefault(entry['kind'], []).append(entry)
+        entry = by_kind['design'][0]
+        self.assertEqual({f['role'] for f in entry['files']},
+                         {'archive', 'step', 'iges', 'sat', 'stl', 'obj', 'obj_material'})
+        self.assertEqual(entry['unavailable_formats'], ['usd'])
+        self.assertEqual(entry['format_errors'], {
+            'smt': "Your Fusion license doesn't include SMT export.", '3mf': 'Fusion wrote no 3MF file'})
+        drawings = {e['name']: e for e in by_kind['drawing']}
+        finished = drawings[done.name]
+        self.assertEqual(finished['status'], 'done')
+        self.assertEqual({f['role'] for f in finished['files']}, {'dxf', 'dwg', 'pdf', 'thumbnail'})
+        self.assertIsInstance(finished['open_seconds'], float)
+        self.assertEqual(finished['unavailable_formats'], [])
+        lost = drawings['Crashed drawing']
+        self.assertEqual(lost['status'], 'crashed')
+        self.assertTrue(lost['error'])
+        counts = manifest['runs'][-1]['counts']
+        self.assertEqual(counts['drawings_up_to_date'], 1)
+        self.assertEqual(manifest['runs'][0]['drawing_formats'], ['dxf', 'dwg', 'pdf'])
+        validate(manifest, schema, schema)
+
+    def test_a_fusion_without_dxf_and_dwg_is_documented(self):
+        from unittest.mock import patch
+        schema = json.loads((ROOT / 'docs/manifest-schema.json').read_text())
+        old = fake.File(extension='f2d')
+        old.drawing_delay = 1
+        old.old_drawing_api = True
+        with patch.object(fusion.adsk, 'doEvents', fake.do_events), \
+                patch.object(fusion, 'DRAWING_SETTLE_SECONDS', 0), \
+                patch.object(fusion.time, 'sleep', lambda _: None):
+            exporter = Exporter(self.root, self.adapter)
+            exporter.drawings = True
+            exporter.drawing_formats = ['dxf', 'pdf']
+            exporter.run(fake.data([old]))
+        manifest = self.manifest()
+        entry = manifest['entries'][0]
+        self.assertEqual(entry['unavailable_formats'], ['dxf'])
+        self.assertTrue(entry['format_note'])
+        self.assertEqual(manifest['runs'][-1]['drawing_formats'], ['dxf', 'pdf'])
         validate(manifest, schema, schema)
 
     def test_bundle_member_links_are_optional_lists_of_names(self):
