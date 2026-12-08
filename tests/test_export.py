@@ -610,10 +610,27 @@ class ExportTests(unittest.TestCase):
         drawing = fake.File('Sheet A', 'drawing', extension='f2d')
         design = fake.File('Part', 'part')
         with patch.object(fusion, 'DRAWING_SETTLE_SECONDS', 0), patch.object(fusion.time, 'sleep', lambda _: None), patch.object(fusion.adsk, 'doEvents', fake.do_events):
-            _, counts = self.run_export(fake.data([drawing, design]))
+            exporter = Exporter(self.root, self.adapter)
+            exporter.drawings = True
+            counts = exporter.run(fake.data([drawing, design]))
+        self.manifest = json.loads((self.root / 'manifest.json').read_text(encoding='utf-8'))
         self.assertEqual([e['kind'] for e in self.manifest['entries']], ['design', 'drawing'])
         self.assertEqual(counts['drawings'], 1)
         self.assertEqual(counts['unsupported'], 0)
+
+    def test_drawings_are_skipped_by_default_and_are_not_failures(self):
+        drawing = fake.File('Sheet A', 'drawing', extension='f2d')
+        design = fake.File('Part', 'part')
+        exporter, counts = self.run_export(fake.data([drawing, design]))
+        self.assertFalse(exporter.drawings)
+        self.assertEqual(drawing.calls, 0)
+        entry = next(e for e in self.manifest['entries'] if e['kind'] == 'drawing')
+        self.assertEqual((entry['status'], entry['error']), ('skipped', 'Drawing export is switched off'))
+        self.assertEqual((counts['failed'], counts.get('drawings', 0)), (0, 0))
+        from fusion_bulk_export import report
+        self.assertEqual(report.drawings_off_count(self.manifest), 1)
+        notes = report.summary(counts, {}, self.manifest, str(self.root))['notes']
+        self.assertIn('1 drawing not exported (drawing export is off).', notes)
 
 
     def test_drawing_cannot_be_downloaded_as_native_file(self):

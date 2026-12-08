@@ -190,6 +190,32 @@ class AutorunTests(unittest.TestCase):
         entry = next(e for e in manifest['entries'] if e['id'] == 'drawing')
         self.assertEqual((entry['kind'], entry['status']), ('drawing', 'skipped'))
 
+    def test_drawings_are_off_unless_the_job_turns_them_on(self):
+        drawing = fake.File('Drawing', 'drawing', extension='f2d')
+        self.data.dataHubs.item(0).dataProjects.item(1).rootFolder.dataFiles.items.append(drawing)
+        result = self.run_with()
+        self.assertEqual(result['errors'], [])
+        self.assertEqual(drawing.calls, 0)
+        manifest = json.loads((self.output / 'manifest.json').read_text(encoding='utf-8'))
+        entry = next(e for e in manifest['entries'] if e['id'] == 'drawing')
+        self.assertEqual((entry['status'], entry['error']), ('skipped', 'Drawing export is switched off'))
+        self.assertEqual(result['counts']['failed'], 0)
+
+    def test_job_can_turn_drawings_on(self):
+        from fusion_bulk_export import autorun
+        self.assertIs(autorun.check_settings({})[1].drawing_options[0], False)
+        self.assertIs(autorun.check_settings(dict(drawings=True))[1].drawing_options[0], True)
+        with self.assertRaises(ValueError):
+            autorun.check_settings(dict(drawings='yes'))
+        from fusion_bulk_export import fusion
+        drawing = fake.File('Drawing', 'drawing', extension='f2d')
+        self.data.dataHubs.item(0).dataProjects.item(1).rootFolder.dataFiles.items.append(drawing)
+        with patch.object(fusion, 'DRAWING_SETTLE_SECONDS', 0), patch.object(fusion.time, 'sleep', lambda _: None), \
+                patch.object(fusion.adsk, 'doEvents', fake.do_events):
+            result = self.run_with(drawings=True)
+        self.assertEqual(result['errors'], [])
+        self.assertEqual(result['counts']['drawings'], 1)
+
 
     def test_linked_copies_are_off_by_default_and_a_job_can_switch_the_experiment_on(self):
         assembly = fake.linked_assembly(fake.File('Assembly', 'assembly', references=1), parts=1)

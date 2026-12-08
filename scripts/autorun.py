@@ -10,9 +10,9 @@
                                                     each design as .f3d and .step (.f3d only
                                                     with --no-step); other files (PDFs,
                                                     uploads) are saved too unless
-                                                    --designs-only; drawings follow
-                                                    the designs as DXF, DWG and PDF
-                                                    (--no-drawings, --drawing-formats,
+                                                    --designs-only; --drawings adds
+                                                    drawings as DXF, DWG and PDF (off
+                                                    by default; --drawing-formats,
                                                     --retry-drawings); --formats also
                                                     saves designs as iges,sat,smt,stl,
                                                     3mf,obj,usd; electronics are listed
@@ -57,6 +57,8 @@ Exit status: 0 done; 1 the job failed or was refused; 75 the export stopped itse
 Fusion was using a lot of memory (restart Fusion and run the same command again: it carries on);
 76 --restart-fusion opened Fusion again but the add-in did not start (switch on its Run on
 Startup); 77 Fusion closed or crashed before the export finished (open it and run again);
+78 Fusion was stuck opening one drawing for 15 minutes (quit it, Force Quit if it will not close, and
+run again: that drawing is skipped; --restart-fusion does the quitting, =force also ends it);
 2 invalid command arguments; 130 interrupted (Ctrl-C).
 
 OUTPUT is required: relative paths use the current folder, and a leading ~ expands
@@ -128,6 +130,13 @@ MEMORY_LINE = ('Stopped: Fusion is using a lot of memory. Close Fusion, open it 
                'it carries on where it stopped (--restart-fusion does this by itself).')
 # Exit status when Fusion closed (or crashed) before the export finished: open it and run again.
 EXIT_FUSION_GONE = 77
+# Exit status when Fusion has been stuck opening one drawing for STUCK_SECONDS: quit Fusion (Force
+# Quit if it will not close) and run the same command again; that drawing is then skipped.
+EXIT_STUCK = 78
+STUCK_SECONDS = 15 * 60  # opening a drawing takes seconds on a working Fusion
+STUCK_LINE = ('Fusion has been stuck opening one drawing for %d minutes.' % (STUCK_SECONDS // 60))
+STUCK_QUIT_LINE = (STUCK_LINE + ' Save your work in Fusion if you can, quit Fusion (Force Quit if it will not '
+                   'close), then run the same command again; that drawing is skipped.')
 GONE_LINE = ('Fusion closed before the export finished (it may have crashed). Open Fusion and run the same '
              'command again: it carries on where it stopped.')
 # Exit status when --restart-fusion opened Fusion again but the add-in did not start in it.
@@ -212,6 +221,26 @@ def heartbeat(installed):
     except (OSError, ValueError):
         return {}
     return value if isinstance(value, dict) else {}
+
+
+def drawing_since(output):
+    """When (time.time()) the add-in last asked Fusion to open a drawing that has not finished, from
+    the last line of manifest.journal; None when no drawing is in progress. No names are read out."""
+    try:
+        with open(output / 'manifest.journal', 'rb') as stream:
+            lines = stream.read().splitlines()
+    except OSError:
+        return None
+    for line in reversed(lines):
+        try:
+            record = json.loads(line.decode('utf-8'))
+        except ValueError:
+            continue  # a line cut short by a crash
+        if isinstance(record, dict) and record.get('event') == 'drawing-start':
+            started = record.get('started')
+            return started if isinstance(started, (int, float)) and not isinstance(started, bool) else None
+        return None
+    return None
 
 
 def exporting(installed, now=None):
@@ -338,7 +367,7 @@ def root_problem(output, name=None):
 
 
 def install(installed, output, mode, projects=None, limit=None, folders=None, designs_only=False, step=True,
-            older_versions='move', tool_libraries=True, f3z_bundles=False, drawings=True, drawing_formats=None, retry_drawings=False, design_formats=None):
+            older_versions='move', tool_libraries=True, f3z_bundles=False, drawings=False, drawing_formats=None, retry_drawings=False, design_formats=None):
     """Put the job in place (after updating the add-in when needed); True when the output folder
     was created for it."""
     created = make_output(output)
@@ -675,11 +704,12 @@ WAITING_LINE_SECONDS = 5  # an answer within this long (a rejected job) comes wi
 
 
 def wait(installed, output, timeout, hint_after=MANUAL_HINT_SECONDS, sleep=time.sleep, clock=time.monotonic,
-         running=None):
+         running=None, stuck_after=STUCK_SECONDS):
     """Wait for this job's autorun-result.json and print its summary; the exit status. Once the
     add-in's heartbeat has been seen, a heartbeat gone stale while Fusion's process is gone too
     means Fusion closed or crashed mid-run: EXIT_FUSION_GONE. (A stale heartbeat alone is not:
-    Fusion can be busy for minutes in one design.)"""
+    Fusion can be busy for minutes in one design.) One drawing in progress for stuck_after seconds
+    stops the wait with EXIT_STUCK."""
     result = output / 'autorun-result.json'
     waiting = False  # the "Waiting for" line, printed only once an answer is not there at once
     start = clock()
@@ -740,6 +770,12 @@ def wait(installed, output, timeout, hint_after=MANUAL_HINT_SECONDS, sleep=time.
         if alive(installed):
             seen = True
             beat = heartbeat(installed)
+            # The heartbeat comes from a thread of its own, so it goes on while Fusion's main thread is
+            # blocked inside one drawing's open for good (nothing inside Fusion can time that out).
+            opened = drawing_since(output)
+            if opened is not None and opened >= started_at and time.time() - opened >= stuck_after:
+                print(STUCK_LINE, flush=True)
+                return EXIT_STUCK
             # The add-in took the job (it renames autorun.json as it starts) and is not running it,
             # yet no result appeared anywhere: it could not answer. Not waiting a day for nothing.
             # (Only with an add-in whose heartbeat says whether it is busy.)
@@ -794,17 +830,17 @@ def start(args):
     mode = getattr(args, 'restart_fusion', None) if args.command == 'export' else None
     if not mode:
         return run_job(args, name, output, installed)
-    return with_restarts(lambda: run_job(args, name, output, installed), FusionProcess(name, installed),
+    return with_restarts(lambda: run_job(args, name, output, installed, True), FusionProcess(name, installed),
                          output, force=mode == 'force', limit=getattr(args, 'max_restarts', MAX_RESTARTS))
 
 
-def run_job(args, name, output, installed):
+def run_job(args, name, output, installed, restarting=False):
     with _installer().exclusive(installed.parent, 'terminal'):
         _installer().recover(installed.parent)
-        return _run_job(args, name, output, installed)
+        return _run_job(args, name, output, installed, restarting)
 
 
-def _run_job(args, name, output, installed):
+def _run_job(args, name, output, installed, restarting=False):
     """Send the job to the add-in (opening Fusion if it is closed) and wait for its result. An
     output folder this command created and the job left empty (a rejected job) is removed again."""
     if exporting(installed):
@@ -813,7 +849,7 @@ def _run_job(args, name, output, installed):
     created = install(installed, output, args.command, getattr(args, 'project', None), getattr(args, 'limit', None),
                       folder_map(getattr(args, 'folder', None)), getattr(args, 'designs_only', False),
                       not getattr(args, 'no_step', False), getattr(args, 'older_versions', 'move'),
-                      tool_libraries_choice(args), getattr(args, 'f3z', False), not getattr(args, 'no_drawings', False),
+                      tool_libraries_choice(args), getattr(args, 'f3z', False), getattr(args, 'drawings', False) and not getattr(args, 'no_drawings', False),
                       getattr(args, 'drawing_formats', None), getattr(args, 'retry_drawings', False), getattr(args, 'formats', []))
     try:
         status = send(args, name, output, installed, watching)
@@ -828,6 +864,8 @@ def _run_job(args, name, output, installed):
         withdraw_job(installed)
     if status == 1 and created:
         drop_new_output(output)
+    if status == EXIT_STUCK and not restarting:
+        print(STUCK_QUIT_LINE, flush=True)
     return status
 
 
@@ -878,7 +916,10 @@ class FusionProcess:
             command = ['taskkill', '/IM', 'Fusion360.exe']  # no /F: a close request, not a kill
         else:
             command = ['osascript', '-e', 'tell application "Autodesk Fusion" to quit']
-        subprocess.run(command, capture_output=True)
+        try:
+            subprocess.run(command, capture_output=True, timeout=30)  # a stuck Fusion may never answer
+        except subprocess.TimeoutExpired:
+            pass
 
     def kill(self):
         if self.name == 'Windows':
@@ -886,6 +927,20 @@ class FusionProcess:
         else:
             command = ['pkill', '-KILL', '-x', 'Autodesk Fusion']
         subprocess.run(command, capture_output=True)
+
+    def end_helpers(self):
+        """End the drawing helpers (AcCoreConsole) a Fusion that was ended or crashed left behind: they
+        hold on (macOS: a plain TERM does not end them) and would pile up over restarts. Only those
+        whose Fusion is gone are ended. Used by --restart-fusion only, never for the person's own
+        Fusion without that flag."""
+        try:
+            for pid in orphan_helpers(process_list(self.name)):
+                if self.name == 'Windows':
+                    subprocess.run(['taskkill', '/F', '/PID', str(pid)], capture_output=True, timeout=30)
+                else:
+                    os.kill(pid, 9)
+        except (OSError, subprocess.SubprocessError, ValueError):
+            pass
 
     def launch(self):
         launch_fusion(self.name)
@@ -896,6 +951,39 @@ class FusionProcess:
             return (self.installed / 'autorun.alive').stat().st_mtime > moment and alive(self.installed)
         except OSError:
             return False
+
+
+DRAWING_HELPER = 'accoreconsole'
+
+
+def process_list(name):
+    """(pid, command line) of every process, for orphan_helpers."""
+    if name == 'Windows':
+        command = ['powershell', '-NoProfile', '-Command',
+                   'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.CommandLine)" }']
+    else:
+        command = ['ps', '-axww', '-o', 'pid=,command=']
+    out = subprocess.run(command, capture_output=True, text=True, timeout=60).stdout
+    listing = []
+    for line in out.splitlines():
+        pid, _, rest = line.strip().partition(' ')
+        if pid.isdigit():
+            listing.append((int(pid), rest))
+    return listing
+
+
+def orphan_helpers(listing):
+    """The pids of Fusion drawing helpers whose Fusion is gone: a helper names its Fusion's pid
+    after -connectedWindow, and that pid is not in listing."""
+    running = {pid for pid, _ in listing}
+    found = []
+    for pid, command in listing:
+        if DRAWING_HELPER not in command.lower():
+            continue
+        match = re.search(r'-connectedWindow\s+(\d+)', command)
+        if match and int(match.group(1)) not in running:
+            found.append(pid)
+    return found
 
 
 def done_designs(output):
@@ -920,11 +1008,14 @@ def restart_decision(status, result, restarts, limit, exported):
     status, and one plain line saying what happens. result: the run's autorun-result.json (empty
     when Fusion closed before writing it); restarts: done so far in this command; exported:
     designs exported since Fusion was last started by this command (or since it began)."""
-    if status not in (EXIT_MEMORY, EXIT_FUSION_GONE):
+    if status not in (EXIT_MEMORY, EXIT_FUSION_GONE, EXIT_STUCK):
         return False, None
     if restarts >= min(limit, MAX_RESTARTS):
         return False, ('Not restarting Fusion again: it was restarted %s in this command already.'
                        % plural(restarts, 'time'))
+    if status == EXIT_STUCK:
+        # Not about memory: the drawing is skipped from now on, so a restart carries on past it.
+        return True, STUCK_LINE + ' Quitting Fusion to carry on without that drawing.'
     if exported < DESIGNS_PER_RESTART:
         if status == EXIT_MEMORY:
             return False, EARLY_MEMORY_LINE % (exported, form(exported, 'design'))
@@ -952,6 +1043,11 @@ def restart_fusion(fusion, status, force, hint_seconds=MANUAL_HINT_SECONDS):
         else:
             fusion.quit()
             if not gone(fusion, QUIT_SECONDS):
+                if not force and status == EXIT_STUCK:
+                    print('Fusion is stuck and did not quit within %d s. Force Quit it, then run the same command '
+                          'again, or run with --restart-fusion=force to have it ended for you.' % QUIT_SECONDS,
+                          flush=True)
+                    return status
                 if not force:
                     print('Fusion did not quit within %d s (it may be asking something). Close it, then run the '
                           'same command again.' % QUIT_SECONDS, flush=True)
@@ -963,6 +1059,9 @@ def restart_fusion(fusion, status, force, hint_seconds=MANUAL_HINT_SECONDS):
                     return status
     moment = time.time()
     if not fusion.running():
+        end = getattr(fusion, 'end_helpers', None)
+        if end:
+            end()  # a Fusion that was ended or crashed can leave its drawing helper running
         fusion.launch()
     began = fusion.clock()
     while not fusion.started_since(moment):
@@ -997,6 +1096,8 @@ def with_restarts(run, fusion, output, force=False, limit=MAX_RESTARTS):
         if line:
             print(line, flush=True)
         if not allowed:
+            if status == EXIT_STUCK:
+                print(STUCK_QUIT_LINE, flush=True)
             return status
         stopped = restart_fusion(fusion, status, force)
         if stopped is not None:
@@ -1131,6 +1232,8 @@ Fusion was using a lot of memory (restart Fusion and run the same command again:
 --restart-fusion does that by itself, except within 50 designs of a start, when a restart would
 not help); 76 --restart-fusion opened Fusion again but the add-in did not start (switch on its
 Run on Startup); 77 Fusion closed or crashed before the export finished (open it and run again);
+78 Fusion was stuck opening one drawing for 15 minutes (quit it, Force Quit if it will not close, and
+run again: that drawing is skipped; --restart-fusion does the quitting, =force also ends it);
 2 invalid command arguments; 130 interrupted (Ctrl-C).
 
 OUTPUT is required: relative paths use the current folder, and a leading ~ expands
@@ -1143,7 +1246,7 @@ def main(argv=None):
     sub = parser.add_subparsers(dest='command', required=True)
     for command in ('inventory', 'export', 'diagnostics', 'status', 'stop', 'check', 'bundle'):
         exits = ('Exit status: 0 done; 1 failed; 2 invalid command arguments; '
-                 '75 memory stop; 76 add-in did not restart; 77 Fusion closed or crashed; '
+                 '75 memory stop; 76 add-in did not restart; 77 Fusion closed or crashed; 78 stuck on a drawing; '
                  '130 interrupted.' if command in ('export', 'inventory', 'diagnostics') else
                  'Exit status: 0 done; 1 failed; 2 invalid command arguments.')
         epilog = (EXPORT_EPILOG + '\n\n' if command == 'export' else '') + exits
@@ -1195,9 +1298,11 @@ def main(argv=None):
                            help="also build an .f3z beside each assembly's .f3d at the end: the assembly with every "
                                 'design inserted into it, in one file, from the .f3d files of this export (the .f3d '
                                 'files Fusion wrote are never changed)')
-            # --drawings is the default; it is accepted so older instructions still run.
-            p.add_argument('--drawings', action='store_true', help='Export drawings (default)')
-            p.add_argument('--no-drawings', action='store_true', help='Leave out drawings')
+            # Drawings are off by default; --no-drawings is still accepted so older instructions run.
+            p.add_argument('--drawings', action='store_true',
+                           help='Also export drawings (DXF, DWG, PDF). Off by default. Fusion may show an Autodesk '
+                                'error report after a drawing; your files are complete; you can close it')
+            p.add_argument('--no-drawings', action='store_true', help='Leave out drawings (the default)')
             p.add_argument('--formats', type=design_formats, default=[], help='Also save designs as iges,sat,smt,stl,3mf,obj,usd')
             p.add_argument('--drawing-formats', type=drawing_formats, help='Comma-separated dxf,dwg,pdf')
             p.add_argument('--retry-drawings', action='store_true', help='Retry drawings that closed Fusion')

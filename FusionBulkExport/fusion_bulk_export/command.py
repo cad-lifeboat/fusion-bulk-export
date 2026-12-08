@@ -124,7 +124,7 @@ def export(app, selection, output, show=None, other_files=True, drawings=None, l
     the CAM tool libraries first (the dialog's box); None takes the remembered choice (on unless
     switched off), as for step. f3z_bundles: at the end, build an .f3z beside each assembly's .f3d
     (the dialog's "Also build .f3z for assemblies", f3z.py); None takes the remembered choice (off
-    unless switched on). drawings enables DXF, DWG and PDF drawing export.
+    unless switched on). drawings (off by default) enables DXF, DWG and PDF drawing export.
     linked_copies is ignored: the copies with linked parts are
     a testing-only experiment switched on in Fusion's environment (core.LINKED_COPIES_ENV), never
     from the dialog (both are still accepted from an entry file loaded before an update, until
@@ -168,7 +168,7 @@ def export(app, selection, output, show=None, other_files=True, drawings=None, l
             return answer
 
         exporter.retry_drawings = retry_drawings
-        exporter.drawings = drawings is not False
+        exporter.drawings = drawings is True
         try:
             counts = exporter.run(app.data, cancelled, update, selection=selection, on_trouble=trouble,
                                   other_files=other_files, step=step, design_formats=design_formats or [], older_versions=older_versions,

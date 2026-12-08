@@ -298,7 +298,7 @@ class Execute(adsk.core.CommandEventHandler):
             _busy['by'] = 'button'
             try:
                 _code['export'](app, selection, _picker.output, show=show_results,
-                                other_files=_picker.other_files, drawings=getattr(_picker, 'drawings', True),
+                                other_files=_picker.other_files, drawings=getattr(_picker, 'drawings', False),
                                 retry_drawings=getattr(_picker, 'retry_drawings', False), step=getattr(_picker, 'step', None),
                                 design_formats=getattr(_picker, 'design_formats', []),
                                 older_versions=getattr(_picker, 'older_versions', None),
