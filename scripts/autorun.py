@@ -10,9 +10,13 @@
                                                     each design as .f3d and .step (.f3d only
                                                     with --no-step); other files (PDFs,
                                                     uploads) are saved too unless
-                                                    --designs-only; drawings and
-                                                    electronics are listed as not supported
-                                                    (Fusion cannot export them safely);
+                                                    --designs-only; drawings follow
+                                                    the designs as DXF, DWG and PDF
+                                                    (--no-drawings, --drawing-formats,
+                                                    --retry-drawings); --formats also
+                                                    saves designs as iges,sat,smt,stl,
+                                                    3mf,obj,usd; electronics are listed
+                                                    as not supported;
                                                     once a design's newest version is saved,
                                                     the files this export wrote for its older
                                                     versions are moved into the "Older
@@ -1178,7 +1182,7 @@ def main(argv=None):
                            help="also build an .f3z beside each assembly's .f3d at the end: the assembly with every "
                                 'design inserted into it, in one file, from the .f3d files of this export (the .f3d '
                                 'files Fusion wrote are never changed)')
-            # Kept for one release so older instructions still run; it only prints DRAWINGS_REMOVED.
+            # --drawings is the default; it is accepted so older instructions still run.
             p.add_argument('--drawings', action='store_true', help='Export drawings (default)')
             p.add_argument('--no-drawings', action='store_true', help='Leave out drawings')
             p.add_argument('--formats', type=design_formats, default=[], help='Also save designs as iges,sat,smt,stl,3mf,obj,usd')
