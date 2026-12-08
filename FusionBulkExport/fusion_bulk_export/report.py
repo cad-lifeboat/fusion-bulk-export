@@ -886,6 +886,15 @@ def drawing_formats_text(formats=None):
     return ', '.join(ROLE_LABEL.get(f, str(f).upper()) for f in (formats or ['dxf', 'dwg', 'pdf']))
 
 
+DRAWINGS_OFF = 'Drawing export is switched off'
+
+
+def drawings_off_count(manifest):
+    """How many drawings a run left out because drawing export is off (not a failure)."""
+    return sum(1 for entry in (manifest or {}).get('entries', []) if isinstance(entry, dict)
+               and entry.get('kind') == 'drawing' and entry.get('status') == 'skipped' and entry.get('error') == DRAWINGS_OFF)
+
+
 def summary(counts, run_info, manifest, output, page=None):
     """What the results dialog shows at the end of a run, as data: a one-line headline, the
     counts (zero rows left out, except "Exported now"), up to three failures by name with how
@@ -913,6 +922,9 @@ def summary(counts, run_info, manifest, output, page=None):
     notes = []
     if counts.get('drawings'):
         notes.append('Exported %s (%s).' % (plural(counts['drawings'], 'drawing'), drawing_formats_text(run_info.get('drawing_formats'))))
+    off = drawings_off_count(manifest)
+    if off:
+        notes.append('%s not exported (drawing export is off).' % plural(off, 'drawing'))
     if was_canceled(run_info):
         notes.append('Run again to carry on where it stopped.')
     if run_info.get('stopped_code'):

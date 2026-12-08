@@ -35,9 +35,12 @@ Configuration (all paths absolute):
                                      Absent: Fusion's own environment decides (off by default)
    "linked_copies": ...,             accepted and ignored (from test builds before the
                                      copies with linked parts became an experiment)
-   "drawings": true,                 export drawings after designs (default true)
-                                     (exporting one crashed Fusion); they are listed as
-                                     not supported
+   "drawings": true,                 optional; true: export drawings after the designs as
+                                     DXF, DWG and PDF. Off by default: on a Mac, Fusion may
+                                     show an Autodesk error report after each drawing it
+                                     closes. That is Fusion's own problem and the exported
+                                     files are complete; click Close. Tested on macOS only.
+                                     Drawings left out are listed as skipped
    "limit": 25,                      optional; stop after exporting this many designs (those
                                      already up to date and other files do not count); other
                                      files in the folders visited until then are saved, including
@@ -182,7 +185,7 @@ def check_settings(config):
         raise ValueError('f3z_bundles must be true or false')
     if f3z_bundles and not archive:
         raise ValueError('f3z_bundles needs the .f3d files: not with archive false')
-    drawings = config.get('drawings', True)
+    drawings = config.get('drawings', False)
     formats = config.get('drawing_formats', ['dxf', 'dwg', 'pdf'])
     retry = config.get('retry_drawings', False)
     if not isinstance(drawings, bool) or not isinstance(retry, bool):
@@ -675,7 +678,7 @@ def run_settings(app, settings, beside, hooks=None):
                 adsk.doEvents()
 
             exporter.design_formats = getattr(selection, 'design_formats', [])
-            exporter.drawings, exporter.drawing_formats, exporter.retry_drawings = getattr(selection, 'drawing_options', (True, ['dxf', 'dwg', 'pdf'], False))
+            exporter.drawings, exporter.drawing_formats, exporter.retry_drawings = getattr(selection, 'drawing_options', (False, ['dxf', 'dwg', 'pdf'], False))
             try:
                 log.result['counts'] = exporter.run(
                     data, cancelled=cancelled, progress=progress, limit=limit,

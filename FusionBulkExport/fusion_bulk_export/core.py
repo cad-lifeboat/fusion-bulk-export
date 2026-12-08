@@ -960,7 +960,7 @@ class Exporter:
         self.saved_at = time.monotonic()
         self.clock = time.monotonic
         self.refreshed = False  # set by valid(): an entry's file times were just recorded
-        self.drawings = True
+        self.drawings = False
         self.design_formats = []
         self.drawing_formats = ['dxf', 'dwg', 'pdf']
         self.retry_drawings = False

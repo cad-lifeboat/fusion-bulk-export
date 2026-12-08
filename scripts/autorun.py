@@ -10,9 +10,9 @@
                                                     each design as .f3d and .step (.f3d only
                                                     with --no-step); other files (PDFs,
                                                     uploads) are saved too unless
-                                                    --designs-only; drawings follow
-                                                    the designs as DXF, DWG and PDF
-                                                    (--no-drawings, --drawing-formats,
+                                                    --designs-only; --drawings adds
+                                                    drawings as DXF, DWG and PDF (off
+                                                    by default; --drawing-formats,
                                                     --retry-drawings); --formats also
                                                     saves designs as iges,sat,smt,stl,
                                                     3mf,obj,usd; electronics are listed
@@ -338,7 +338,7 @@ def root_problem(output, name=None):
 
 
 def install(installed, output, mode, projects=None, limit=None, folders=None, designs_only=False, step=True,
-            older_versions='move', tool_libraries=True, f3z_bundles=False, drawings=True, drawing_formats=None, retry_drawings=False, design_formats=None):
+            older_versions='move', tool_libraries=True, f3z_bundles=False, drawings=False, drawing_formats=None, retry_drawings=False, design_formats=None):
     """Put the job in place (after updating the add-in when needed); True when the output folder
     was created for it."""
     created = make_output(output)
@@ -801,7 +801,7 @@ def _run_job(args, name, output, installed):
     created = install(installed, output, args.command, getattr(args, 'project', None), getattr(args, 'limit', None),
                       folder_map(getattr(args, 'folder', None)), getattr(args, 'designs_only', False),
                       not getattr(args, 'no_step', False), getattr(args, 'older_versions', 'move'),
-                      tool_libraries_choice(args), getattr(args, 'f3z', False), not getattr(args, 'no_drawings', False),
+                      tool_libraries_choice(args), getattr(args, 'f3z', False), getattr(args, 'drawings', False) and not getattr(args, 'no_drawings', False),
                       getattr(args, 'drawing_formats', None), getattr(args, 'retry_drawings', False), getattr(args, 'formats', []))
     try:
         status = send(args, name, output, installed, watching)
@@ -1183,9 +1183,12 @@ def main(argv=None):
                            help="also build an .f3z beside each assembly's .f3d at the end: the assembly with every "
                                 'design inserted into it, in one file, from the .f3d files of this export (the .f3d '
                                 'files Fusion wrote are never changed)')
-            # --drawings is the default; it is accepted so older instructions still run.
-            p.add_argument('--drawings', action='store_true', help='Export drawings (default)')
-            p.add_argument('--no-drawings', action='store_true', help='Leave out drawings')
+            # Drawings are off by default; --no-drawings is still accepted so older instructions run.
+            p.add_argument('--drawings', action='store_true',
+                           help='Also export drawings (DXF, DWG, PDF). Off by default. On a Mac, Fusion may show an '
+                                "Autodesk error report after each drawing it closes; that is Fusion's own problem and "
+                                'the exported files are complete; click Close. Tested on macOS only')
+            p.add_argument('--no-drawings', action='store_true', help='Leave out drawings (the default)')
             p.add_argument('--formats', type=design_formats, default=[], help='Also save designs as iges,sat,smt,stl,3mf,obj,usd')
             p.add_argument('--drawing-formats', type=drawing_formats, help='Comma-separated dxf,dwg,pdf')
             p.add_argument('--retry-drawings', action='store_true', help='Retry drawings that closed Fusion')
