@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- "Check this folder" (`autorun.py check`, `verify-export.py`) now looks at the start and end of each drawing file, so an empty or cut-off one fails: DXF must start with a `0` / `SECTION` pair and end with `EOF`, DWG must start with `AC10`, PDF must start with `%PDF-` and have `%%EOF` in its last 1 KB. Problems are counted without file names, as for STEP files.
+
 - More formats for each design, all off by default: IGES, SAT, SMT, STL, 3MF, OBJ and USD, chosen in the dialog's "Also save designs as" drop-down, with `--formats` or the job's `design_formats`. A format chosen later is added to designs already exported without saving them again; one Fusion would not write is named in the report with the reason and tried again when the design is next exported, not on every run (on Fusion for personal use, IGES and SAT are refused by the license, asked once per run, and USD reads "Fusion wrote no USD file"). An OBJ comes with its `.mtl` material file, named to match. The drawings note in the dialog is now the Drawings box's tooltip.
 
 - Drawings are exported again, as DXF (with Fusion's drawing layers), DWG and PDF, on by default, for every Fusion license: the "Drawings (DXF, DWG and PDF)" box, `--no-drawings`, `--drawing-formats`. Each drawing is opened in a Fusion tab of its own and saved only once Fusion has fully opened it (the old crash came from exporting too early; Fusion never finishes opening a hidden drawing), then closed again, drawings come after the designs, and a drawing that closed Fusion is skipped on later runs until "Retry drawings that closed Fusion" (`--retry-drawings`). The report lists drawings in their own table and in the Pictures view.

@@ -137,6 +137,42 @@ class VerifyTests(unittest.TestCase):
         self.assertIn('"not_designs": 1', text)
         self.assertIn('"solids_match": 1', text)
 
+    def drawing_folder(self, files):
+        entry = dict(id='d', name='Secret Drawing', kind='drawing', status='done', files=[])
+        for name, role, data in files:
+            (self.root / name).write_bytes(data)
+            entry['files'].append(dict(path=name, role=role, bytes=len(data)))
+        (self.root / 'manifest.json').write_text(json.dumps(dict(entries=[entry])))
+
+    GOOD_DRAWINGS = [
+        ('d.dxf', 'dxf', b'  0\r\nSECTION\r\n  2\r\nHEADER\r\n  0\r\nENDSEC\r\n  0\r\nEOF\r\n'),
+        ('d.dwg', 'dwg', b'AC1032' + bytes(100)),
+        ('d.pdf', 'pdf', b'%PDF-1.7\n' + b'x' * 3000 + b'\ntrailer\n%%EOF\n'),
+    ]
+
+    def test_good_drawing_files_pass(self):
+        self.drawing_folder(self.GOOD_DRAWINGS)
+        status, text = self.run_check()
+        self.assertEqual(status, 0, text)
+        self.assertIn('"drawings_bad": 0', text)
+
+    def test_empty_and_truncated_drawing_files_fail(self):
+        bad = {
+            'dxf': [b'', b'  0\nSECTION\n  2\nHEADER\n', b'hello\nEOF\n'],
+            'dwg': [b'', b'AC', b'PK\x03\x04' + bytes(50)],
+            'pdf': [b'', b'%PDF-1.7\n' + b'x' * 3000, b'%PDF-1.7\n%%EOF\n' + b'x' * 3000, b'nope\n%%EOF\n'],
+        }
+        for role, samples in bad.items():
+            for data in samples:
+                with self.subTest(role=role, data=data[:12]):
+                    self.drawing_folder([('d.' + role, role, data)])
+                    status, text = self.run_check()
+                    self.assertEqual(status, 1, text)
+                    self.assertIn('"drawings_bad": 1', text)
+                    self.assertIn('PROBLEM', text)
+                    self.assertNotIn('Secret Drawing', text)
+                    self.assertNotIn('d.' + role, text)
+
     def test_unsupported_files_are_not_failures(self):
         self.build()
         manifest = json.loads((self.root / 'manifest.json').read_text(encoding='utf-8'))
