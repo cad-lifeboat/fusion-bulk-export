@@ -41,6 +41,77 @@ class DrawingTests(unittest.TestCase):
             with self.assertRaisesRegex(core.NotSaved, 'Timed out'):
                 self.adapter.export_drawing(self.file, self.root / 'Drawing', ['pdf'])
 
+    def test_timeout_closes_the_drawing_without_saving(self):
+        self.file.drawing_delay = 1000
+        with patch.object(fusion, 'DRAWING_OPEN_TIMEOUT', 0):
+            with self.assertRaises(core.DrawingTimeout):
+                self.adapter.export_drawing(self.file, self.root / 'Drawing', ['pdf'])
+        self.assertEqual(self.app.documents.count, 0)
+        self.assertFalse(self.adapter.drawing_stuck)
+
+    def test_open_time_counts_against_the_bound(self):
+        self.file.open_seconds = 5
+        clock = iter(range(0, 1000, 5))
+        with patch.object(fusion.time, 'monotonic', lambda: next(clock)), \
+                patch.object(fusion, 'DRAWING_OPEN_TIMEOUT', 3):
+            self.file.drawing_delay = 1000
+            with self.assertRaises(core.DrawingTimeout):
+                self.adapter.export_drawing(self.file, self.root / 'Drawing', ['pdf'])
+
+    def test_a_drawing_that_will_not_close_marks_fusion_stuck(self):
+        self.file.drawing_delay = 1000
+        with patch.object(fusion, 'DRAWING_OPEN_TIMEOUT', 0), patch.object(self.adapter, 'close', lambda d: False):
+            with self.assertRaises(core.DrawingTimeout):
+                self.adapter.export_drawing(self.file, self.root / 'Drawing', ['pdf'])
+        self.assertTrue(self.adapter.drawing_stuck)
+
+    def test_file_wait_is_bounded_and_fails_the_drawing(self):
+        waits = []
+        def never(path, seconds):
+            waits.append(seconds)
+            return 'missing'
+        with patch.object(fusion, 'wait_for_pdf', never):
+            with self.assertRaisesRegex(core.NotSaved, 'did not write'):
+                self.adapter.export_drawing(self.file, self.root / 'Drawing', ['pdf'])
+        self.assertEqual(tuple(waits), fusion.DRAWING_WRITE_WAITS)
+        self.assertEqual(self.app.documents.count, 0)
+
+    def test_wait_for_pdf_gives_up(self):
+        self.assertEqual(fusion.wait_for_pdf(str(self.root / 'none.pdf'), 1), 'missing')
+
+    def test_three_timeouts_in_a_row_stop_drawings_and_carry_on(self):
+        files = []
+        for n in range(5):
+            f = fake.File('Sheet %d' % n, 'drawing-%d' % n, extension='f2d')
+            f.drawing_delay = 1000
+            files.append(f)
+        exporter = core.Exporter(self.root, self.adapter)
+        exporter.drawings = True
+        with patch.object(fusion, 'DRAWING_OPEN_TIMEOUT', 0):
+            exporter.run(fake.data(files))
+        entries = exporter.manifest['entries']
+        self.assertEqual([e['status'] for e in entries], ['failed'] * 3 + ['skipped'] * 2)
+        self.assertEqual({e['error'] for e in entries[3:]}, {core.DRAWINGS_STUCK})
+        self.assertTrue(exporter.run_info['drawings_stuck'])
+        self.assertEqual(sum(f.calls for f in files[3:]), 0)  # never handed to Fusion
+        self.assertEqual(self.app.documents.count, 0)
+        from fusion_bulk_export import report
+        notes = report.summary(exporter.counts if hasattr(exporter, 'counts') else {}, exporter.run_info,
+                               exporter.manifest, '', None)['notes']
+        self.assertIn(report.DRAWINGS_STUCK_NOTE, notes)
+
+    def test_a_good_drawing_resets_the_count(self):
+        good = fake.File('Good', 'drawing-good', extension='f2d')
+        bad = []
+        for n in range(4):
+            f = fake.File('Sheet %d' % n, 'drawing-%d' % n, extension='f2d')
+            f.drawing_delay = 1000
+            bad.append(f)
+        exporter = core.Exporter(self.root, self.adapter)
+        with patch.object(fusion, 'DRAWING_OPEN_TIMEOUT', 0):
+            exporter.run(fake.data(bad[:2] + [good] + bad[2:]))
+        self.assertNotIn('drawings_stuck', exporter.run_info)
+
     def test_cancel(self):
         with self.assertRaisesRegex(core.NotSaved, 'canceled'):
             self.adapter.export_drawing(self.file, self.root / 'Drawing', ['pdf'], lambda: True)
@@ -55,6 +126,7 @@ class DrawingTests(unittest.TestCase):
     def test_manifest_resume(self):
         data = fake.data([self.file])
         exporter = core.Exporter(self.root, self.adapter)
+        exporter.drawings = True
         counts = exporter.run(data)
         self.assertEqual(counts['drawings'], 1)
         entry = exporter.manifest['entries'][0]
@@ -65,6 +137,7 @@ class DrawingTests(unittest.TestCase):
     def test_added_format_keeps_existing_file(self):
         data = fake.data([self.file])
         exporter = core.Exporter(self.root, self.adapter)
+        exporter.drawings = True
         exporter.drawing_formats = ['pdf']
         exporter.run(data)
         pdf = next(f for f in exporter.manifest['entries'][0]['files'] if f['role'] == 'pdf')
@@ -83,6 +156,7 @@ class DrawingTests(unittest.TestCase):
     def test_crashed_record_is_skipped_until_retry(self):
         data = fake.data([self.file])
         exporter = core.Exporter(self.root, self.adapter)
+        exporter.drawings = True
         exporter.run(data)
         entry = exporter.manifest['entries'][0]
         entry.update(status='crashed', error='Fusion closed while exporting this drawing')
@@ -113,6 +187,7 @@ class DrawingTests(unittest.TestCase):
             pid=os.getpid() + 1, host=socket.gethostname(), started=time.time() - 60)))
         with patch('fusion_bulk_export.lock.process_alive', return_value=False):
             exporter = core.Exporter(self.root, self.adapter)
+            exporter.drawings = True
             exporter.run(data)
         self.assertEqual(self.file.calls, 0)
         self.assertEqual(exporter.manifest['entries'][0]['status'], 'crashed')
@@ -123,6 +198,7 @@ class DrawingTests(unittest.TestCase):
     def test_report_csv_and_check_include_drawings(self):
         from fusion_bulk_export import report, checks
         exporter = core.Exporter(self.root, self.adapter)
+        exporter.drawings = True
         exporter.run(fake.data([self.file]))
         page, csv_path = report.write(exporter)
         html = Path(page).read_text(encoding='utf-8')
@@ -142,6 +218,7 @@ class DrawingTests(unittest.TestCase):
 
     def test_partial_format_failure_keeps_successful_files_recorded(self):
         exporter = core.Exporter(self.root, self.adapter)
+        exporter.drawings = True
         data = fake.data([self.file])
         with patch.object(fake.DrawingManager, 'createDWGExportOptions', side_effect=RuntimeError('Export failed')):
             exporter.run(data)

@@ -886,6 +886,15 @@ def drawing_formats_text(formats=None):
     return ', '.join(ROLE_LABEL.get(f, str(f).upper()) for f in (formats or ['dxf', 'dwg', 'pdf']))
 
 
+DRAWINGS_OFF = 'Drawing export is switched off'
+
+
+def drawings_off_count(manifest):
+    """How many drawings a run left out because drawing export is off (not a failure)."""
+    return sum(1 for entry in (manifest or {}).get('entries', []) if isinstance(entry, dict)
+               and entry.get('kind') == 'drawing' and entry.get('status') == 'skipped' and entry.get('error') == DRAWINGS_OFF)
+
+
 def summary(counts, run_info, manifest, output, page=None):
     """What the results dialog shows at the end of a run, as data: a one-line headline, the
     counts (zero rows left out, except "Exported now"), up to three failures by name with how
@@ -913,6 +922,9 @@ def summary(counts, run_info, manifest, output, page=None):
     notes = []
     if counts.get('drawings'):
         notes.append('Exported %s (%s).' % (plural(counts['drawings'], 'drawing'), drawing_formats_text(run_info.get('drawing_formats'))))
+    off = drawings_off_count(manifest)
+    if off:
+        notes.append('%s not exported (drawing export is off).' % plural(off, 'drawing'))
     if was_canceled(run_info):
         notes.append('Run again to carry on where it stopped.')
     if run_info.get('stopped_code'):
@@ -953,6 +965,8 @@ def summary(counts, run_info, manifest, output, page=None):
     if slow:
         notes.append('%s took Fusion over a minute%s; the report lists %s under \u201cSlow items\u201d.'
                      % (plural(slow, 'item'), '' if slow == 1 else ' each', form(slow, 'it', 'them')))
+    if run_info.get('drawings_stuck'):
+        notes.append(DRAWINGS_STUCK_NOTE)
     unreadable = len(run_info.get('discovery_errors') or [])
     if unreadable:
         notes.append('%s could not be read.' % plural(unreadable, 'folder'))
@@ -960,6 +974,9 @@ def summary(counts, run_info, manifest, output, page=None):
                 more=max(len(failed) - FAILURES_SHOWN, 0),
                 retry=('Run again to retry %s.' % plural(counts['failed'], 'failed item')) if counts.get('failed') else '',
                 notes=notes, output=str(output), report=str(page) if page else '')
+
+
+DRAWINGS_STUCK_NOTE = 'Drawing export stopped: Fusion stayed stuck on drawings. The other items were exported. Save your work, quit Fusion, open it again and run the export again for the rest.'
 
 
 def bundle_notes(tally):

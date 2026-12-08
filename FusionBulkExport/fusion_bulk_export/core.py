@@ -40,6 +40,8 @@ FAILURES_IN_A_ROW = 5
 # design whose failed attempt took longer than NO_RETRY_SECONDS is not tried a second time in the
 # run: that would block Fusion as long again (the next run tries it again).
 SLOW_SECONDS = 60
+DRAWING_TIMEOUT_LIMIT = 3     # drawings in a row that time out: Fusion is stuck, so no more drawings this run
+DRAWINGS_STUCK = 'Fusion stayed stuck on drawings, so the rest were skipped; save your work, quit Fusion, open it and run again.'
 NO_RETRY_SECONDS = 120
 SAVE_EVERY_ITEMS = 50       # rewrite manifest.json after this many finished items...
 SAVE_EVERY_SECONDS = 30     # ...or this long, whichever comes first (the journal has each one)
@@ -960,7 +962,7 @@ class Exporter:
         self.saved_at = time.monotonic()
         self.clock = time.monotonic
         self.refreshed = False  # set by valid(): an entry's file times were just recorded
-        self.drawings = True
+        self.drawings = False
         self.design_formats = []
         self.drawing_formats = ['dxf', 'dwg', 'pdf']
         self.retry_drawings = False
@@ -1373,6 +1375,7 @@ class Exporter:
         self._older_index = None
         self._older_resolved = {}
         self.drawing_cancelled = cancelled
+        self.drawing_timeouts = 0
         self.other_files = bool(other_files)
         self.run_info['f3z_bundles'] = bool(f3z_bundles) and bool(designs)
         self.step = bool(step)
@@ -1769,13 +1772,16 @@ class Exporter:
         if not self.drawings:
             entry.update(status='skipped', error='Drawing export is switched off')
             return
+        if self.run_info.get('drawings_stuck'):
+            entry.update(status='skipped', error=DRAWINGS_STUCK)
+            return
         kept = []
         self.adapter.drawing_paths = []
         try:
             stem, facts = self.destination(hub, project, folders, file, owned=owned)
             entry.update(facts)
             # A synced pending result survives a process crash and is replaced on success.
-            pending = dict(entry, status='crashed', error='Fusion closed while exporting this drawing, so it is skipped. Export it in Fusion with File > Export, or run again with Retry drawings that closed Fusion.')
+            pending = dict(entry, status='crashed', error='Fusion closed or stopped responding while exporting this drawing, so it is skipped. Export it in Fusion with File > Export, or run again with Retry drawings that closed Fusion.')
             entry.update(pending)
             self.journal.append(pending)
             kept = []
@@ -1792,12 +1798,21 @@ class Exporter:
             replaced = {str(Path(path).relative_to(self.root).as_posix()) for path in written}
             kept = [info for info in kept if info['path'] not in replaced]
             entry['files'] = kept + [dict(file_info(Path(path), self.root), role=('thumbnail' if str(path).endswith('.png') else Path(path).suffix[1:])) for path in written]
+            self.drawing_timeouts = 0
             entry.update(getattr(self.adapter, 'details', {}) or {})
             has_format = any(info.get('role') in ('dxf', 'dwg', 'pdf') for info in entry['files'])
             entry.update(status='done' if has_format else 'failed', error=None if has_format else 'No drawing formats available. Update Fusion to export drawings as DXF/DWG')
         except OpenInFusion as error:
             entry.update(status='skipped', error=str(error))
         except Exception as error:
+            if isinstance(error, DrawingTimeout):
+                self.drawing_timeouts += 1
+                if (self.drawing_timeouts >= DRAWING_TIMEOUT_LIMIT
+                        or getattr(self.adapter, 'drawing_stuck', False)):
+                    self.run_info['drawings_stuck'] = True
+                    self.log('drawings stopped: Fusion is stuck')
+            else:
+                self.drawing_timeouts = 0
             partial = getattr(self.adapter, 'drawing_paths', [])
             entry['files'] = kept + [dict(file_info(Path(path), self.root), role=Path(path).suffix[1:]) for path in partial]
             entry.update(status='failed', error=str(error))
@@ -2325,6 +2340,10 @@ class StepNotWritten(RuntimeError):
 
 class NotSaved(Exception):
     """Fusion did not hand out another file (not a design); the message says why."""
+
+
+class DrawingTimeout(NotSaved):
+    """A drawing did not finish opening within fusion.DRAWING_OPEN_TIMEOUT."""
 
 def drawings_last(items):
     drawings = []
