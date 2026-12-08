@@ -9,6 +9,7 @@ adsk), so they also run outside Fusion.
   expected, hidden bodies left out) is only a warning stored on the manifest entry, and a design
   with no solid bodies at all only a note (see step_verdict(); other differences are only
   recorded).
+- drawing_facts(): do a DXF, DWG or PDF drawing file start and end the way its format does.
 - check_folder(): "Check this folder": every finished item of an export folder checked again,
   with full hashes (older versions moved or deleted on purpose, status "moved" or "removed",
   are counted, not checked; CAM tool libraries, manifest["tool_libraries"], are checked by size
@@ -29,6 +30,7 @@ SOLID = re.compile(rb'=\s*(MANIFOLD_SOLID_BREP|BREP_WITH_VOIDS)\s*\(')
 CHUNK = 1 << 20
 OVERLAP = 256          # bytes kept between chunks, so a solid split across two is still found
 HEAD = 4096
+DRAWING_TAIL = 1024    # a PDF's %%EOF is looked for in this many last bytes
 SMALL_STEP = 2048      # a STEP this small rarely holds anything
 
 
@@ -70,6 +72,35 @@ def step_facts(path):
     if size < SMALL_STEP:
         notes.append('STEP suspiciously small (%d bytes)' % size)
     return problems, notes, solids
+
+
+def drawing_facts(path, role):
+    """Problems (a list of short texts, no names) for an exported drawing file, from its start and
+    end only: DXF text starts with a "0" / "SECTION" pair and ends with "EOF"; DWG starts with
+    "AC10"; PDF starts with "%PDF-" and has "%%EOF" in its last 1 KB. An empty or cut-off file
+    fails. Other roles are not checked."""
+    if role not in ('dxf', 'dwg', 'pdf'):
+        return []
+    size = os.stat(long_path(path)).st_size
+    with open(long_path(path), 'rb') as stream:
+        head = stream.read(HEAD)
+        stream.seek(max(size - DRAWING_TAIL, 0))
+        tail = stream.read()
+    label = role.upper()
+    if size == 0:
+        return [label + ' file is empty']
+    if role == 'dxf':
+        start = head.removeprefix(b'\xef\xbb\xbf').split()[:2]
+        problems = [] if start == [b'0', b'SECTION'] else ['DXF header missing (no 0 / SECTION)']
+        if not tail.rstrip().endswith(b'EOF'):
+            problems.append('DXF truncated (no EOF)')
+        return problems
+    if role == 'dwg':
+        return [] if head.startswith(b'AC10') else ['DWG header missing (no AC10)']
+    problems = [] if head.startswith(b'%PDF-') else ['PDF header missing (no %PDF-)']
+    if b'%%EOF' not in tail:
+        problems.append('PDF truncated (no %%EOF)')
+    return problems
 
 
 def archive_facts(path, full=True):
@@ -520,6 +551,14 @@ def check_folder(root, strict=False, show=None):
         if entry.get('kind') == 'drawing':
             totals['drawings'] = totals.get('drawings', 0) + 1
             line = 'drawing, ' + plural(len(files), 'file')
+            bad = 0
+            for info in files:
+                path = root / info.get('path', '')
+                if os.path.isfile(long_path(path)):
+                    found = drawing_facts(path, file_role(info))
+                    problems.extend(found)
+                    bad += bool(found)
+            totals['drawings_bad'] = totals.get('drawings_bad', 0) + bad
         elif entry.get('kind') == 'file':
             totals['other_files'] += 1
             line = 'other file, ' + plural(len(files), 'file')
