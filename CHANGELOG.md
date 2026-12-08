@@ -8,6 +8,8 @@
 
 - Drawings are exported again, as DXF (with Fusion's drawing layers), DWG and PDF, on by default, for every Fusion license: the "Drawings (DXF, DWG and PDF)" box, `--no-drawings`, `--drawing-formats`. Each drawing is opened in a Fusion tab of its own and saved only once Fusion has fully opened it (the old crash came from exporting too early; Fusion never finishes opening a hidden drawing), then closed again, drawings come after the designs, and a drawing that closed Fusion is skipped on later runs until "Retry drawings that closed Fusion" (`--retry-drawings`). The report lists drawings in their own table and in the Pictures view.
 
+- Job protocol: a job file can now set `drawings`, `drawing_formats`, `retry_drawings` and `design_formats`, checked as in `autorun.json`; before, they were refused as an unknown field. The agent file lists `drawings` and `design_formats` in `features`.
+
 - `index.html` can show the designs as pictures: a **List** | **Pictures** toggle switches to a grid of thumbnails grouped by hub, project and folder, with each design's file links. The list stays the default, the choice is remembered, and without JavaScript the page shows the list only.
 
 ## 0.4.5
