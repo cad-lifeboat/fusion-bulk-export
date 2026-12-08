@@ -36,10 +36,9 @@ Configuration (all paths absolute):
    "linked_copies": ...,             accepted and ignored (from test builds before the
                                      copies with linked parts became an experiment)
    "drawings": true,                 optional; true: export drawings after the designs as
-                                     DXF, DWG and PDF. Off by default: on a Mac, Fusion may
-                                     show an Autodesk error report after each drawing it
-                                     closes. That is Fusion's own problem and the exported
-                                     files are complete; click Close. Tested on macOS only.
+                                     DXF, DWG and PDF. Off by default: Fusion may show an
+                                     Autodesk error report after a drawing;
+                                     the files are complete; it can be closed.
                                      Drawings left out are listed as skipped
    "limit": 25,                      optional; stop after exporting this many designs (those
                                      already up to date and other files do not count); other

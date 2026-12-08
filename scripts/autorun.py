@@ -1185,9 +1185,8 @@ def main(argv=None):
                                 'files Fusion wrote are never changed)')
             # Drawings are off by default; --no-drawings is still accepted so older instructions run.
             p.add_argument('--drawings', action='store_true',
-                           help='Also export drawings (DXF, DWG, PDF). Off by default. On a Mac, Fusion may show an '
-                                "Autodesk error report after each drawing it closes; that is Fusion's own problem and "
-                                'the exported files are complete; click Close. Tested on macOS only')
+                           help='Also export drawings (DXF, DWG, PDF). Off by default. Fusion may show an Autodesk '
+                                'error report after a drawing; your files are complete; you can close it')
             p.add_argument('--no-drawings', action='store_true', help='Leave out drawings (the default)')
             p.add_argument('--formats', type=design_formats, default=[], help='Also save designs as iges,sat,smt,stl,3mf,obj,usd')
             p.add_argument('--drawing-formats', type=drawing_formats, help='Comma-separated dxf,dwg,pdf')

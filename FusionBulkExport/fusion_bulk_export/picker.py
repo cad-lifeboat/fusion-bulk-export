@@ -19,9 +19,8 @@ CHOOSE = 'Choose projects or folders'
 STEP = 'Also save a STEP file for each design'
 DRAWINGS_WHY = ('Each drawing as DXF (with its layers), DWG and PDF, after the designs. '
                 'Fusion can take minutes to open a drawing. '
-                'Off by default. On a Mac, Fusion may show an Autodesk error report after each drawing it '
-                "closes; that is Fusion's own problem and the exported files are complete; click Close. "
-                'Tested on macOS only.')
+                'Off by default. Fusion may show an Autodesk error report after a drawing; '
+                'your files are complete; you can close it.')
 STEP_WHY = ('A STEP file opens in almost any CAD program; the .f3d opens only in Fusion. For an assembly the '
             'STEP is the file that holds the geometry of all its linked parts.')
 STEP_OFF_NOTE = 'Without STEP you get only .f3d files, which open only in Fusion.'

@@ -174,7 +174,7 @@ takes that key; an older agent refuses them with `invalid_job` ("Unknown field")
 | `retry_drawings` | boolean | `false` | Try again drawings recorded as `crashed` (Fusion closed while exporting them). Without it they are skipped. |
 | `design_formats` | array | `[]` | Also save each design as these, beside the `.f3d` and STEP: `"iges"`, `"sat"`, `"smt"`, `"stl"`, `"3mf"`, `"obj"`, `"usd"`. Repeats are dropped. |
 
-Drawings: Off by default. On a Mac, Fusion may show an Autodesk error report after each drawing it closes; that is Fusion's own problem and the exported files are complete; click Close. Tested on macOS only.
+Drawings are off by default. Fusion may show an Autodesk error report after a drawing; your files are complete; you can close it.
 
 A wrong type or an unknown format value is refused with a message naming the key. Opening a
 drawing can take minutes.

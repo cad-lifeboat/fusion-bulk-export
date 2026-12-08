@@ -61,9 +61,8 @@ leave it open and signed in until the summary appears. It gives the counts and t
 paths of the output folder and of index.html, a report of everything saved and
 anything that failed. Electronics are counted as "can't be exported
 by an add-in": not failures.
-Drawings are off by default. When you check the box, they come last in each export. On a Mac,
-Fusion may show an Autodesk error report after each drawing it closes; that is Fusion's own
-problem and the exported files are complete; click Close. Tested on macOS only.
+Drawings are off by default. When you check the box, they come last in each export. Fusion may
+show an Autodesk error report after a drawing; your files are complete; you can close it.
 Fusion can take minutes to open a drawing. If Fusion closes while it works on one, the next
 export skips that drawing and the dialog offers "Retry drawings that closed Fusion".
 Open index.html in the output folder to browse your designs with their pictures, in

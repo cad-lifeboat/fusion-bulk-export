@@ -110,9 +110,8 @@ Below, `python3` means `py` on Windows and `OUT` is the output folder.
      (no Fusion; Python 3.14 or newer also adds the links' neutronRole). The `.f3d` files are
      never changed.
      Drawings are off by default. `--drawings` exports them after the designs, as DXF, DWG
-     and PDF. Off by default. On a Mac, Fusion may show an Autodesk error report after each
-     drawing it closes; that is Fusion's own problem and the exported files are complete;
-     tell the person to click Close. Tested on macOS only. Each drawing opens in a Fusion tab
+     and PDF. Fusion may show an Autodesk error report after a drawing; tell the person their
+     files are complete and they can close it. Each drawing opens in a Fusion tab
      while it is exported and closes again. `--no-drawings` is still accepted;
      `--drawing-formats dxf,pdf` picks formats. A drawing
      that closed Fusion is recorded as crashed and skipped on later runs until
