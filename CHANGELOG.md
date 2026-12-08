@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Drawings and extra formats are now easy to find in the reports. `index.csv` has five new columns at the end (`dxf`, `dwg`, `pdf`, `extra_formats`, `format_problems`), so a drawing row lists its files and a design row lists its STL, 3MF, OBJ and MTL files and any format that was not saved, and you can filter on them. `autorun.py status` adds a drawings line (exported, up to date, crashed Fusion, skipped) and a count of designs with a format problem, without names. `index.html` shows a format problem as a warning, and a drawing that closed Fusion says how to try it again.
+
 - "Check this folder" (`autorun.py check`, `verify-export.py`) now looks at the start and end of each drawing file, so an empty or cut-off one fails: DXF must start with a `0` / `SECTION` pair and end with `EOF`, DWG must start with `AC10`, PDF must start with `%PDF-` and have `%%EOF` in its last 1 KB. Problems are counted without file names, as for STEP files.
 
 - `scripts/autorun.py check` now looks at the extra design formats too: an STL (binary size matches its triangle count, or ASCII ending in `endsolid`), a 3MF (opens as a zip with `3D/3dmodel.model`), an OBJ (has vertices; a named `.mtl` is beside it), an IGES (80-column lines, ending in a terminate line), and a SAT or SMT (not empty; a SAT starts with a version line). An empty or cut-off file is a problem. The totals line has two new counts, `formats_ok` and `formats_bad`.

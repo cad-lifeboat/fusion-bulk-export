@@ -604,6 +604,18 @@ def summary(output):
                 statuses[entry.get('status')] = statuses.get(entry.get('status'), 0) + 1
             lines.append('%s: %s %s%s' % (label, plural(len(chosen), 'entry'), json.dumps(statuses, sort_keys=True),
                                                   ', %d bytes' % size if kind is None else ''))
+        drawings = [e for e in entries if e.get('kind') == 'drawing']
+        run_counts = latest.get('counts') or {}
+        if drawings or run_counts.get('drawings') or run_counts.get('drawings_up_to_date'):
+            lines.append('Drawings: %d exported this run, %d up to date, %d crashed Fusion, %d skipped' % (
+                run_counts.get('drawings', 0), run_counts.get('drawings_up_to_date', 0),
+                sum(1 for e in drawings if e.get('status') == 'crashed'),
+                sum(1 for e in drawings if e.get('status') in ('skipped', 'unsupported'))))
+        problems = sum(1 for e in entries if (e.get('kind') or 'design') == 'design' and e.get('status') == 'done'
+                       and (e.get('format_errors') or e.get('unavailable_formats')))
+        if problems:
+            lines.append('Format problems: %s with a format that was not saved (see the report)'
+                         % plural(problems, 'design'))
         for status, files, label in (('moved', 'moved_files', 'Older versions moved to the %s folder' % OLDER_FOLDER),
                                      ('removed', 'removed_files', 'Older versions deleted from this folder')):
             gone = [e for e in entries if e.get('status') == status]
