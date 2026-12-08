@@ -10,6 +10,8 @@ adsk), so they also run outside Fusion.
   with no solid bodies at all only a note (see step_verdict(); other differences are only
   recorded).
 - drawing_facts(): do a DXF, DWG or PDF drawing file start and end the way its format does.
+- format_facts(): the optional design formats (IGES, SAT, SMT, STL, 3MF, OBJ, USD) are not empty
+  or cut off.
 - check_folder(): "Check this folder": every finished item of an export folder checked again,
   with full hashes (older versions moved or deleted on purpose, status "moved" or "removed",
   are counted, not checked; CAM tool libraries, manifest["tool_libraries"], are checked by size
@@ -31,6 +33,7 @@ CHUNK = 1 << 20
 OVERLAP = 256          # bytes kept between chunks, so a solid split across two is still found
 HEAD = 4096
 DRAWING_TAIL = 1024    # a PDF's %%EOF is looked for in this many last bytes
+FORMAT_ROLES = frozenset(('iges', 'sat', 'smt', 'stl', '3mf', 'obj', 'usd'))
 SMALL_STEP = 2048      # a STEP this small rarely holds anything
 
 
@@ -133,6 +136,94 @@ def archive_facts(path, full=True):
     elif 'Manifest.dat' not in names or not any('FusionAssetName' in n for n in names):
         problems.append('.f3d lacks Manifest.dat or FusionAssetName members')
     return problems, len(designs), unchecked
+
+def _stl_problems(path, size):
+    """STL: binary (80-byte header, 4-byte triangle count, 50 bytes a triangle) or ASCII."""
+    with open(long_path(path), 'rb') as stream:
+        head = stream.read(84)
+        if len(head) == 84:
+            count = int.from_bytes(head[80:84], 'little')
+            if size == 84 + 50 * count:
+                return [] if count else ['STL holds no triangles']
+        stream.seek(max(0, size - 512))
+        tail = stream.read()
+    if head.lstrip().lower().startswith(b'solid'):
+        if b'endsolid' in tail.lower():
+            return []
+        return ['STL truncated (no endsolid)']
+    return ['STL size does not match its triangle count']
+
+
+def _obj_problems(path):
+    """OBJ: text with a vertex line; a named material file must be there beside it."""
+    vertices = False
+    libraries = []
+    with open(long_path(path), 'rb') as stream:
+        for raw in stream:
+            if raw.startswith(b'v '):
+                vertices = True
+            elif raw.startswith(b'mtllib') and raw[6:7].isspace():
+                name = raw[6:].decode('utf-8', 'replace').strip()
+                if name:
+                    libraries.append(name)
+    problems = [] if vertices else ['OBJ holds no vertices']
+    folder = os.path.dirname(os.fspath(path))
+    if any(not os.path.isfile(long_path(os.path.join(folder, name))) for name in libraries):
+        problems.append('OBJ material file missing')
+    return problems
+
+
+def _iges_problems(path):
+    """IGES: fixed 80-column lines; the last line is the terminate section (column 73 is T)."""
+    last = b''
+    with open(long_path(path), 'rb') as stream:
+        for raw in stream:
+            line = raw.rstrip(b'\r\n')
+            if len(line) != 80:
+                return ['IGES line is not 80 columns']
+            last = line
+    if not last:
+        return ['IGES is empty']
+    return [] if last[72:73] == b'T' else ['IGES truncated (no terminate line)']
+
+
+def format_facts(path, role):
+    """Problems (a list of short texts, never a name) for one optional design format file of
+    this role (core.EXTRA_SUFFIX_ROLE): iges, sat, smt, stl, 3mf, obj or usd. Empty or cut-off
+    files are problems. Other roles are not checked."""
+    label = {'iges': 'IGES', 'sat': 'SAT', 'smt': 'SMT', 'stl': 'STL', '3mf': '3MF', 'obj': 'OBJ',
+             'usd': 'USD'}.get(role)
+    if label is None:
+        return []
+    size = os.stat(long_path(path)).st_size
+    if size == 0:
+        return [label + ' is empty']
+    try:
+        if role == 'stl':
+            return _stl_problems(path, size)
+        if role == 'obj':
+            return _obj_problems(path)
+        if role == 'iges':
+            return _iges_problems(path)
+        if role == 'sat':
+            with open(long_path(path), 'rb') as stream:
+                first = stream.readline(200).strip().split()
+            # The first line is the version: three numbers (e.g. "700 0 1 0" or "21500 0 1 0").
+            if len(first) < 3 or not all(word.isdigit() for word in first[:3]):
+                return ['SAT has no version line']
+        if role == '3mf':
+            with zipfile.ZipFile(long_path(path)) as archive:
+                member = next((n for n in archive.namelist() if n.lower() == '3d/3dmodel.model'), None)
+                if member is None:
+                    return ['3MF has no 3D/3dmodel.model']
+                with archive.open(member) as stream:
+                    while stream.read(CHUNK):
+                        pass
+    except zipfile.BadZipFile:
+        return ['3MF is not a zip']
+    except (OSError, EOFError, NotImplementedError, zipfile.LargeZipFile) as error:
+        return ['%s cannot be read: %s' % (label, type(error).__name__)]
+    return []
 
 
 def public_diagnostic(message):
@@ -494,7 +585,7 @@ NEW_TOTALS = ('entries', 'done', 'designs', 'other_files', 'not_designs', 'skipp
               'step_ok', 'solids_match', 'solids_noted', 'solids_differ', 'solids_unknown', 'warnings', 'missing', 'changed',
               'failed_checks', 'members_not_crc_checked', 'linked_copies', 'step_off', 'step_failed',
               'hidden_left_out', 'no_solid_bodies', 'removed', 'moved', 'tool_libraries', 'tool_libraries_failed',
-              'f3z_bundles', 'f3z_not_built', 'archive_off')
+              'f3z_bundles', 'f3z_not_built', 'archive_off', 'formats_ok', 'formats_bad')
 
 
 def check_folder(root, strict=False, show=None):
@@ -572,6 +663,12 @@ def check_folder(root, strict=False, show=None):
                     linked_problems, _, unchecked = archive_facts(linked)
                     problems += ['copy with linked parts: ' + problem for problem in linked_problems]
                     totals['members_not_crc_checked'] += unchecked
+            for info in files:
+                if file_role(info) in FORMAT_ROLES and os.path.isfile(long_path(root / info['path'])):
+                    format_problems = format_facts(root / info['path'], file_role(info))
+                    problems += format_problems
+                    totals['formats_bad' if format_problems else 'formats_ok'] += 1
+
             def step_check(step):
                 """The STEP's checks (problems and notes added, totals counted): (solids, Fusion's count)."""
                 solids = 0
