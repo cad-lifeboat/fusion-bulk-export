@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `scripts/verify-export.py` and `autorun.py check` now run the same code and print the same problems, totals and exit status for the same folder, including drawing files, extra design formats (an OBJ missing its `.mtl`, a cut-off STL), `.f3z` bundles, and a missing or unreadable manifest (before, `verify-export.py` ended with a traceback). `autorun.py check` also takes `--strict`; both list only items with a problem or note.
+
 - "Check this folder" (`autorun.py check`, `verify-export.py`) now looks at the start and end of each drawing file, so an empty or cut-off one fails: DXF must start with a `0` / `SECTION` pair and end with `EOF`, DWG must start with `AC10`, PDF must start with `%PDF-` and have `%%EOF` in its last 1 KB. Problems are counted without file names, as for STEP files.
 
 - `scripts/autorun.py check` now looks at the extra design formats too: an STL (binary size matches its triangle count, or ASCII ending in `endsolid`), a 3MF (opens as a zip with `3D/3dmodel.model`), an OBJ (has vertices; a named `.mtl` is beside it), an IGES (80-column lines, ending in a terminate line), and a SAT or SMT (not empty; a SAT starts with a version line). An empty or cut-off file is a problem. The totals line has two new counts, `formats_ok` and `formats_bad`.
