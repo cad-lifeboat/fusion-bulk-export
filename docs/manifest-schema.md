@@ -284,6 +284,7 @@ One object per run, appended at its start. Stable fields:
 | `found` | integer | Items found in the run. |
 | `selection` | string | What was asked for (`everything`, or a description). |
 | `step`, `other_files`, `f3z_bundles` | boolean | The run's options. |
+| `drawing_formats` | array of string | The drawing formats the run chose (`dxf`, `dwg`, `pdf`). The summary names these. Absent in older runs: read it as all three. |
 | `archive` | boolean | The run wrote `.f3d` files (`false`: STEP only). New; absent in older runs (read as `true`). |
 | `older_versions` | string | `move`, `keep` or `delete`. |
 | `limit_reached` | boolean | The run stopped at its design limit. |
@@ -543,6 +544,7 @@ are required on bundles as on file records. The narrative above explains stable 
 | `archive` | boolean | optional | See archive in the narrative above or its referenced object table. |
 | `other_files` | boolean | optional | See other_files in the narrative above or its referenced object table. |
 | `f3z_bundles` | boolean | optional | See f3z_bundles in the narrative above or its referenced object table. |
+| `drawing_formats` | array | optional | See drawing_formats in the narrative above or its referenced object table. |
 | `older_versions` | enum | optional | See older_versions in the narrative above or its referenced object table. |
 | `limit_reached` | boolean | optional | See limit_reached in the narrative above or its referenced object table. |
 | `discovery_errors` | array | optional | See discovery_errors in the narrative above or its referenced object table. |

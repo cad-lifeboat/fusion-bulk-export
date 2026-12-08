@@ -881,6 +881,11 @@ def older_notes(run_info):
     return notes
 
 
+def drawing_formats_text(formats=None):
+    """'DXF, DWG, PDF' for the drawing formats the run chose (all three when it did not say)."""
+    return ', '.join(ROLE_LABEL.get(f, str(f).upper()) for f in (formats or ['dxf', 'dwg', 'pdf']))
+
+
 def summary(counts, run_info, manifest, output, page=None):
     """What the results dialog shows at the end of a run, as data: a one-line headline, the
     counts (zero rows left out, except "Exported now"), up to three failures by name with how
@@ -895,7 +900,7 @@ def summary(counts, run_info, manifest, output, page=None):
         headline = 'Finished'
     rows = [['Exported now', counts.get('exported', 0)]]
     if counts.get('drawings'):
-        rows.append(['Drawings exported (DXF, DWG, PDF)', counts['drawings']])
+        rows.append(['Drawings exported (%s)' % drawing_formats_text(run_info.get('drawing_formats')), counts['drawings']])
     for label, value in (('Already up to date', counts.get('up_to_date', 0)),
                          ('Other files saved', counts.get('files', 0)),
                          ('Other files up to date', counts.get('files_up_to_date', 0)),
@@ -907,7 +912,7 @@ def summary(counts, run_info, manifest, output, page=None):
     failed = failures(manifest, run_info)
     notes = []
     if counts.get('drawings'):
-        notes.append('Exported %s (DXF, DWG, PDF).' % plural(counts['drawings'], 'drawing'))
+        notes.append('Exported %s (%s).' % (plural(counts['drawings'], 'drawing'), drawing_formats_text(run_info.get('drawing_formats'))))
     if was_canceled(run_info):
         notes.append('Run again to carry on where it stopped.')
     if run_info.get('stopped_code'):

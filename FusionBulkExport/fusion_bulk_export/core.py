@@ -1382,7 +1382,8 @@ class Exporter:
             self.run_info[MOVED if self.older_versions == OLDER_MOVE else REMOVED] = \
                 dict(versions=0, files=0, kept=0, errors=0)
         self.linked_copies = linked_copies_experiment() if linked_copies is None else link_recipe(linked_copies)
-        self.run_info.update(other_files=self.other_files, step=self.step, archive=self.archive)
+        self.run_info.update(other_files=self.other_files, step=self.step, archive=self.archive,
+                             drawing_formats=list(self.drawing_formats))
         if not designs:
             self.run_info['designs'] = False
         if self.linked_copies:

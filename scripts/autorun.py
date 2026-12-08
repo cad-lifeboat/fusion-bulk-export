@@ -452,7 +452,7 @@ def moved_text(versions, files):
     return 'Moved %s (%s) to %s.' % (plural(versions, 'older version'), plural(files, 'file'), OLDER_FOLDER)
 
 
-def count_line(counts):
+def count_line(counts, drawing_formats=None):
     """The run's counts in words; results of versions before 0.3 had done/failed/skipped."""
     if 'exported' in counts:
         unchanged = counts.get('files_up_to_date', 0)
@@ -462,7 +462,8 @@ def count_line(counts):
                    ', %s already up to date' % plural(unchanged, 'other file') if unchanged else '',
                    counts.get('skipped', 0), counts.get('failed', 0),
                    ("; %s can't be exported by an add-in (electronics)" % plural(unsupported, 'file')
-                    if unsupported else ''))) + ('; Exported %d drawings (DXF, DWG, PDF).' % counts['drawings'] if counts.get('drawings') else '')
+                    if unsupported else ''))) + ('; Exported %s (%s).' % (plural(counts['drawings'], 'drawing'), package_module('report').drawing_formats_text(drawing_formats))
+                                if counts.get('drawings') else '')
     return 'Counts: ' + json.dumps(counts, sort_keys=True)
 
 
@@ -506,7 +507,7 @@ def summary(output):
         report = json.loads(result.read_text(encoding='utf-8'))
         lines.append('Result: mode %s, finished %s, Fusion %s' % (
             report.get('mode'), report.get('finished'), report.get('fusion_version')))
-        lines.append(count_line(report.get('counts', {})))
+        lines.append(count_line(report.get('counts', {}), report.get('drawing_formats')))
         if report.get('stopped_code') == 'memory':
             lines.append('Stopped by itself (memory): Fusion is using a lot of memory. Restart Fusion, then run '
                          'export again to carry on.')
@@ -559,7 +560,7 @@ def summary(output):
         latest = (whole.get('runs') or [{}])[-1]
         # The result file may not exist yet after a stop or interrupted first run.
         if not result.is_file():
-            lines.append(count_line(latest.get('counts') or {}))
+            lines.append(count_line(latest.get('counts') or {}, latest.get('drawing_formats')))
             if latest.get('stopped_code'):
                 lines.append('Stopped by itself (%s); run export again to carry on.' % latest['stopped_code'])
             if 'discovery_errors' in latest:
@@ -705,7 +706,7 @@ def wait(installed, output, timeout, hint_after=MANUAL_HINT_SECONDS, sleep=time.
                 return 1
             if isinstance(report.get('counts'), dict):
                 # It ran, but its output folder could not take the result.
-                print(count_line(report['counts']), flush=True)
+                print(count_line(report['counts'], report.get('drawing_formats')), flush=True)
             errors = [str(error.get('error', '')) for error in report.get('errors', [])] or ['no reason given']
             for error in errors:
                 print('The add-in rejected the job: ' + ' '.join(error.split()), flush=True)

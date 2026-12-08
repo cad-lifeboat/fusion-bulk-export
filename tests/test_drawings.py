@@ -150,3 +150,24 @@ class DrawingTests(unittest.TestCase):
         self.assertEqual([f['role'] for f in entry['files']], ['dxf'])
         exporter.run(data)
         self.assertEqual(exporter.manifest['entries'][0]['status'], 'done')
+
+
+class DrawingSummaryTextTests(unittest.TestCase):
+    def test_report_names_the_chosen_formats(self):
+        from fusion_bulk_export import report
+        counts = {'exported': 1, 'drawings': 2}
+        for formats, text in ((None, '(DXF, DWG, PDF)'), (['dxf', 'pdf'], '(DXF, PDF)'), (['dxf'], '(DXF)')):
+            info = {} if formats is None else {'drawing_formats': formats}
+            data = report.summary_text(counts, info, {'entries': []}, '')
+            self.assertIn('Exported 2 drawings %s.' % text, data)
+            self.assertIn('Drawings exported %s' % text, data)
+
+    def test_script_summary_line_names_the_chosen_formats(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('autorun_script', Path(__file__).resolve().parent.parent / 'scripts' / 'autorun.py')
+        script = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(script)
+        counts = {'exported': 3, 'drawings': 1}
+        self.assertTrue(script.count_line(counts).endswith('; Exported 1 drawing (DXF, DWG, PDF).'))
+        self.assertTrue(script.count_line(counts, ['dxf']).endswith('; Exported 1 drawing (DXF).'))
+        self.assertTrue(script.count_line({'exported': 3, 'drawings': 4}, ['dxf', 'pdf']).endswith('; Exported 4 drawings (DXF, PDF).'))
