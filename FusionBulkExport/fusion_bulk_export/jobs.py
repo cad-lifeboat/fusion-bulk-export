@@ -34,7 +34,8 @@ PROTOCOL = 1
 PROTOCOLS = (1,)
 AGENT = 'fusion-bulk-export'
 FEATURES = ('export', 'inventory', 'designs_by_id', 'include_references', 'hubs', 'step', 'step_only',
-            'f3z_bundles', 'tool_libraries', 'older_versions', 'cancel', 'canceled')
+            'f3z_bundles', 'tool_libraries', 'older_versions', 'cancel', 'canceled', 'drawings',
+            'design_formats')
 FOLDER = '.cad-export'
 HEARTBEAT_SECONDS = 10      # the agent file's "updated" is rewritten this often
 STATUS_SECONDS = 10         # a running job's status is rewritten at least this often while listing
@@ -50,7 +51,10 @@ FRACTION = re.compile(r'^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})\.(\d+)(.*)$')
 COUNT_KEYS = ('exported', 'up_to_date', 'files', 'files_up_to_date', 'skipped', 'unsupported', 'failed')
 FIELDS = ('protocol', 'id', 'requested', 'requester', 'action', 'output_dir', 'designs', 'include_references',
           'hubs', 'projects', 'folders', 'formats', 'rebuilt_f3z', 'older_versions', 'tool_libraries',
-          'designs_only', 'max_designs', 'memory_guard', 'hub_timeout_seconds')
+          'designs_only', 'max_designs', 'memory_guard', 'hub_timeout_seconds', 'drawings', 'drawing_formats',
+          'retry_drawings', 'design_formats')
+# Passed to autorun.check_settings unchanged, which checks them as it does in autorun.json.
+SETTINGS = ('drawings', 'drawing_formats', 'retry_drawings', 'design_formats')
 FORMATS = ('f3d', 'step')
 
 EXIT_DONE, EXIT_FAILED, EXIT_MEMORY, EXIT_INTERRUPTED, EXIT_CANCELLED = 0, 1, 75, 77, 130
@@ -345,6 +349,7 @@ def validate(job, stem):
         if not isinstance(timeout, (int, float)) or isinstance(timeout, bool) or not 0 < timeout <= 86400:
             raise invalid('hub_timeout_seconds must be a number of seconds between 0 and 86400')
         config['hub_timeout_seconds'] = timeout
+    config.update((name, job[name]) for name in SETTINGS if name in job)
     try:
         autorun.check_settings(config)  # the same checks as an autorun.json job
     except ValueError as error:

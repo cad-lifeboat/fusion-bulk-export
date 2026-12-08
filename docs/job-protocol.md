@@ -65,7 +65,8 @@ reads every `*.json` in `agents/` and picks an agent by its `exporter` and `feat
   "job": null,
   "jobs_dir": "/Users/someone/.cad-export/jobs",
   "features": ["export", "inventory", "designs_by_id", "include_references", "hubs", "step", "step_only",
-               "f3z_bundles", "tool_libraries", "older_versions", "cancel", "canceled"]
+               "f3z_bundles", "tool_libraries", "older_versions", "cancel", "canceled", "drawings",
+               "design_formats"]
 }
 ```
 
@@ -159,6 +160,39 @@ design has nothing to show for it and is `failed`. A design exported earlier wit
 counts as up to date (nothing is deleted); a design exported STEP-only is exported again by a
 later job that asks for `"f3d"`. `python3 scripts/autorun.py check` checks a STEP-only entry's
 STEP and counts it as "f3d not requested".
+
+#### Drawings and extra design formats
+
+These four keys are checked the same way as in a command-line `autorun.json` job. An agent
+lists `drawings` in `features` when it takes the three drawing keys, and `design_formats` when it
+takes that key; an older agent refuses them with `invalid_job` ("Unknown field").
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `drawings` | boolean | `true` | Export each drawing after the designs. `false` leaves drawings out. |
+| `drawing_formats` | array | `["dxf", "dwg", "pdf"]` | Which formats to write for each drawing: a nonempty list of `"dxf"`, `"dwg"` and `"pdf"`. Repeats are dropped. |
+| `retry_drawings` | boolean | `false` | Try again drawings recorded as `crashed` (Fusion closed while exporting them). Without it they are skipped. |
+| `design_formats` | array | `[]` | Also save each design as these, beside the `.f3d` and STEP: `"iges"`, `"sat"`, `"smt"`, `"stl"`, `"3mf"`, `"obj"`, `"usd"`. Repeats are dropped. |
+
+A wrong type or an unknown format value is refused with a message naming the key. Opening a
+drawing can take minutes.
+
+A format Fusion cannot export, or would not write, does not fail the design. It is named in
+`unavailable_formats` or `format_errors` on the entry, and tried again the next time the design is
+exported. A format added later is written to designs already exported, without saving them again.
+
+#### Drawing records
+
+Each drawing gets an entry in `manifest.json` `entries` with `kind: "drawing"` (fields:
+[manifest-schema.md](manifest-schema.md#entries)).
+
+- `files` hold one item per written format, with role `dxf`, `dwg` or `pdf`, and a `thumbnail`
+  (PNG) when Fusion wrote one. The drawing is `done` when at least one of the three formats was
+  written, else `failed`.
+- `open_seconds` is how long Fusion took to open the drawing.
+- `status` is `crashed` when Fusion closed while exporting the drawing. The entry says so in
+  `error`, and later runs skip the drawing until a run sets `retry_drawings`.
+- Run counts have `drawings` and `drawings_up_to_date` (see the manifest schema).
 
 ### Claiming, queuing and running
 
@@ -388,6 +422,7 @@ minus reading `autorun.json`).
 | `designs_only` | `designs_only` | Exists. |
 | `max_designs` | `limit` | Renamed. |
 | `memory_guard` | `memory_guard` | Exists. |
+| `drawings`, `drawing_formats`, `retry_drawings`, `design_formats` | the same names | The same meaning (see [Drawings and extra design formats](#drawings-and-extra-design-formats)). |
 | `hub_timeout_seconds` | `hub_timeout_seconds` | Exists. |
 | `.cancel` file | `STOP` in the output folder | **New** place; the export's `cancelled()` check looks at both. |
 | status file | `autorun.log` lines, `autorun-result.json` at the end | **New** (progress callback already gives every value). |
@@ -480,10 +515,3 @@ minus reading `autorun.json`).
   (`cad-export-manifest/1`; see [manifest-schema.md](manifest-schema.md)), and an inventory's
   `inventory.json` `schema_id` (`cad-export-inventory/1`; see
   [inventory-schema.md](inventory-schema.md)).
-
-Drawings are exported after designs as DXF, DWG and PDF by default. Opening can take minutes.
-Jobs accept `drawings` (boolean), `drawing_formats` (a nonempty list of `dxf`, `dwg`, `pdf`)
-and `retry_drawings` (boolean, default false). Drawing records have kind `drawing`,
-format file roles and `open_seconds`. A `crashed` drawing is skipped until explicitly retried.
-
-The optional job key `design_formats` is a list of `iges`, `sat`, `smt`, `stl`, `3mf`, `obj`, `usd` (default empty). Missing factories are recorded as unavailable; failed formats are retried without rewriting verified files.

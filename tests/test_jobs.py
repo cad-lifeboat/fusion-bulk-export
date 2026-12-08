@@ -212,6 +212,10 @@ class ValidationTests(JobTestCase):
             ('include_references must', dict(include_references='yes')),
             ('requester', dict(requester='x' * 201)),
             ('hub_timeout_seconds', dict(hub_timeout_seconds=0)),
+            ('drawings and retry_drawings', dict(drawings='yes')),
+            ('drawing_formats', dict(drawing_formats=['svg'])),
+            ('drawing_formats', dict(drawing_formats=[])),
+            ('design_formats', dict(design_formats=['step'])),
         ]
         for number, (words, fields) in enumerate(cases):
             self.check_invalid(words, 'job-%d' % number, **dict(fields, id=fields.get('id', 'job-%d' % number)))
@@ -323,6 +327,15 @@ class ValidationTests(JobTestCase):
                                      max_designs=3, rebuilt_f3z=True), 'j')
         self.assertEqual(folders.config['folders'], {'p': [{'id': 'f1'}, {'id': 'f2'}]})
         self.assertEqual((folders.config['limit'], folders.config['f3z_bundles']), (3, True))
+
+    def test_drawing_and_design_format_keys_reach_the_export_settings(self):
+        job = jobs.validate(dict(protocol=1, id='j', requested=REQUESTED, output_dir=str(self.output),
+                                 drawings=False, drawing_formats=['pdf'], retry_drawings=True,
+                                 design_formats=['stl', 'obj']), 'j')
+        self.assertEqual([job.config[name] for name in jobs.SETTINGS], [False, ['pdf'], True, ['stl', 'obj']])
+        plain = jobs.validate(dict(protocol=1, id='j', requested=REQUESTED, output_dir=str(self.output)), 'j')
+        self.assertFalse(any(name in plain.config for name in jobs.SETTINGS))  # autorun's defaults apply
+        self.assertTrue({'drawings', 'design_formats'} <= set(jobs.FEATURES))
 
 
 class HeartbeatTests(JobTestCase):
