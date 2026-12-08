@@ -3,8 +3,8 @@
 You are helping a person back up **their own** Fusion account to **their own computer**
 (macOS or Windows). This tool exports every design they can access as `.f3d` plus a
 `.step` under its real name, in the hub/project/folder layout, and saves their other files
-(PDFs, uploads) beside them. Drawings and electronics are not supported (exporting a
-drawing through the API crashed Fusion): they are listed as such, never opened. Links
+(PDFs, uploads) beside them. Drawings are exported after the designs, as DXF, DWG and PDF
+(on by default). Electronics are not supported: they are listed as such, never opened. Links
 between designs are mapped in the manifest (`references`, each with the `path` of the
 linked design's exported `.f3d`, or null). Fusion's API cannot write `.f3z` bundles; on
 request the tool builds an .f3z-style bundle beside each assembly from the exported `.f3d`
@@ -109,8 +109,13 @@ Below, `python3` means `py` on Windows and `OUT` is the output folder.
      Export `.f3z`). For a folder already exported: `python3 scripts/autorun.py bundle OUT`
      (no Fusion; Python 3.14 or newer also adds the links' neutronRole). The `.f3d` files are
      never changed.
-     Do not pass `--drawings`: drawing export was removed (it can crash Fusion), and the flag
-     only prints a line saying so.
+     Drawings are exported by default, after the designs, as DXF, DWG and PDF. Each
+     drawing opens in a Fusion tab while it is exported and closes again.
+     `--no-drawings` leaves them out; `--drawing-formats dxf,pdf` picks formats. A drawing
+     that closed Fusion is recorded as crashed and skipped on later runs until
+     `--retry-drawings`.
+     `--formats iges,sat,smt,stl,3mf,obj,usd` also saves each design in those formats
+     (all off by default; pass it only when the person asks).
    - Progress: `python3 scripts/autorun.py status OUT` (counts only, including items still
      only in `manifest.journal`). Pause:
      `python3 scripts/autorun.py stop OUT`; resume by running the same export again.
@@ -164,10 +169,17 @@ Below, `python3` means `py` on Windows and `OUT` is the output folder.
 - **Folders that could not be read** (counted in `status` as `discovery_errors`): a
   project or folder the account cannot open (permissions, deleted, offline). They are
   skipped; report how many, not which.
-- **Not supported** ("N files can't be exported by an add-in (drawings, electronics)"):
-  drawings, electronics and other Fusion-only types that an add-in cannot export (safely).
+- **Not supported** ("N files can't be exported by an add-in (electronics)"):
+  electronics and other Fusion-only types that an add-in cannot export (safely).
   They are neither failures nor skips; report the count, and tell the person they can export
   such files by hand in Fusion (File > Export) if they need them.
+- **A drawing shown as "Fusion closed" (crashed)**: Fusion closed while exporting it, so later
+  runs skip it. Restart Fusion, then rerun with `--retry-drawings` to try it again, or tell the
+  person to export it by hand in Fusion (File > Export).
+- **"Your Fusion license doesn't include X export."**: the person's Fusion license refuses
+  that format (reported once per run). Not a failure; leave X out of `--formats`.
+- **"Fusion wrote no X file"**: Fusion accepted the format but wrote nothing for that design.
+  Report the count; it is tried again the next time the design is exported.
 - **Skipped items**: other files left out with `--designs-only`, or a file Fusion would not
   hand out, with a reason. Report the count.
 - **Slow items** (`status`: "Slow: N items took Fusion over a minute each"): Fusion took over a minute on each (a design
