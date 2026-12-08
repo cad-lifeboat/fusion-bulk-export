@@ -177,16 +177,19 @@ class ManifestSchemaTests(unittest.TestCase):
                 patch.object(fusion.adsk.fusion, 'MeshRefinementSettings', NS(MeshRefinementMedium=1), create=True), \
                 patch.object(fusion.time, 'sleep', lambda _: None):
             # (no USD factory: this Fusion has no USD export)
-            Exporter(self.root, self.adapter).run(
-                fake.data([design, done]), design_formats=formats)
+            exporter = Exporter(self.root, self.adapter)
+            exporter.drawings = True  # drawing export is off by default
+            exporter.run(fake.data([design, done]), design_formats=formats)
             # Fusion dies while exporting a drawing: only the pending record is left behind.
             exporter = Exporter(self.root, self.adapter)
+            exporter.drawings = True
             with self.assertRaises(fake.FusionCrashed):
                 exporter.run(fake.data([crashed]))
             (self.root / 'export.lock').write_text(json.dumps(dict(
                 pid=os.getpid() + 1, host=socket.gethostname(), started=time.time() - 60)))
             with patch('fusion_bulk_export.lock.process_alive', return_value=False):
                 exporter = Exporter(self.root, self.adapter)
+                exporter.drawings = True
                 exporter.run(fake.data([design, done, crashed]), design_formats=formats)
         manifest = self.manifest()
         by_kind = {}
@@ -222,6 +225,7 @@ class ManifestSchemaTests(unittest.TestCase):
                 patch.object(fusion, 'DRAWING_SETTLE_SECONDS', 0), \
                 patch.object(fusion.time, 'sleep', lambda _: None):
             exporter = Exporter(self.root, self.adapter)
+            exporter.drawings = True
             exporter.drawing_formats = ['dxf', 'pdf']
             exporter.run(fake.data([old]))
         manifest = self.manifest()
