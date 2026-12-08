@@ -168,8 +168,10 @@ class ResumeTests(unittest.TestCase):
         self.adapter.export_drawing = blocked
         data = fake.data([self.file])
         before = time.time()
+        exporter = core.Exporter(self.root, self.adapter)
+        exporter.drawings = True
         with self.assertRaises(KeyboardInterrupt):
-            core.Exporter(self.root, self.adapter).run(data)
+            exporter.run(data)
         record = json.loads(seen[0].splitlines()[-1])
         self.assertEqual(record['event'], 'drawing-start')
         self.assertGreaterEqual(record['started'], before)
@@ -183,6 +185,7 @@ class ResumeTests(unittest.TestCase):
         data = fake.data([self.file])
         calls = self.file.calls
         exporter = core.Exporter(self.root, self.adapter)
+        exporter.drawings = True
         exporter.run(data)
         entry = [e for e in exporter.manifest['entries'] if e.get('kind') == 'drawing'][0]
         self.assertEqual(entry['status'], 'crashed')

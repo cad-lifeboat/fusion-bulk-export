@@ -86,6 +86,7 @@ class DrawingTests(unittest.TestCase):
             f.drawing_delay = 1000
             files.append(f)
         exporter = core.Exporter(self.root, self.adapter)
+        exporter.drawings = True
         with patch.object(fusion, 'DRAWING_OPEN_TIMEOUT', 0):
             exporter.run(fake.data(files))
         entries = exporter.manifest['entries']
