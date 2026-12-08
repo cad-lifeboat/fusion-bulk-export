@@ -965,6 +965,8 @@ def summary(counts, run_info, manifest, output, page=None):
     if slow:
         notes.append('%s took Fusion over a minute%s; the report lists %s under \u201cSlow items\u201d.'
                      % (plural(slow, 'item'), '' if slow == 1 else ' each', form(slow, 'it', 'them')))
+    if run_info.get('drawings_stuck'):
+        notes.append(DRAWINGS_STUCK_NOTE)
     unreadable = len(run_info.get('discovery_errors') or [])
     if unreadable:
         notes.append('%s could not be read.' % plural(unreadable, 'folder'))
@@ -972,6 +974,9 @@ def summary(counts, run_info, manifest, output, page=None):
                 more=max(len(failed) - FAILURES_SHOWN, 0),
                 retry=('Run again to retry %s.' % plural(counts['failed'], 'failed item')) if counts.get('failed') else '',
                 notes=notes, output=str(output), report=str(page) if page else '')
+
+
+DRAWINGS_STUCK_NOTE = 'Drawing export stopped: Fusion stayed stuck on drawings. The other items were exported; restart Fusion and run again for the rest.'
 
 
 def bundle_notes(tally):

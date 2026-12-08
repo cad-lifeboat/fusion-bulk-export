@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A drawing can no longer hold up a run: the wait for one to open counts from the moment Fusion is asked (10 minutes at most), then it is closed without saving, recorded as failed with a plain reason, and the next item is exported. After 3 drawings in a row time out, or one that will not close, Fusion is taken as stuck: the rest of the drawings are skipped (tried again next run), the other items carry on, and the summary says so in one line.
+
 - "Check this folder" (`autorun.py check`, `verify-export.py`) now looks at the start and end of each drawing file, so an empty or cut-off one fails: DXF must start with a `0` / `SECTION` pair and end with `EOF`, DWG must start with `AC10`, PDF must start with `%PDF-` and have `%%EOF` in its last 1 KB. Problems are counted without file names, as for STEP files.
 
 - `scripts/autorun.py check` now looks at the extra design formats too: an STL (binary size matches its triangle count, or ASCII ending in `endsolid`), a 3MF (opens as a zip with `3D/3dmodel.model`), an OBJ (has vertices; a named `.mtl` is beside it), an IGES (80-column lines, ending in a terminate line), and a SAT or SMT (not empty; a SAT starts with a version line). An empty or cut-off file is a problem. The totals line has two new counts, `formats_ok` and `formats_bad`.
