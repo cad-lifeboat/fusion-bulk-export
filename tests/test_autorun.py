@@ -557,3 +557,27 @@ class TerminalResultTests(unittest.TestCase):
                     dict(mode='export', counts={}, stopped_code=code)))
                 with contextlib.redirect_stdout(io.StringIO()):
                     self.assertEqual(self.launcher.wait(self.root, self.root, 60), 1)
+
+
+class StatusDrawingCountsTests(unittest.TestCase):
+    def test_status_counts_drawings_and_format_problems_without_names(self):
+        from tests.test_launcher import launcher
+        with tempfile.TemporaryDirectory(prefix='fusion-') as name:
+            root = Path(name)
+            def item(title, kind, status, **more):
+                return dict(hub='SecretHub', project='SecretProj', path=[], name=title, kind=kind, status=status,
+                            files=[], **more)
+            manifest = dict(entries=[
+                item('SecretDrawingA', 'drawing', 'done'),
+                item('SecretDrawingB', 'drawing', 'crashed', error='Fusion closed while exporting this drawing'),
+                item('SecretDrawingC', 'drawing', 'skipped', error='Drawing export is switched off'),
+                item('SecretDesignA', 'design', 'done', format_errors={'iges': 'refused'}),
+                item('SecretDesignB', 'design', 'done', unavailable_formats=['usd']),
+                item('SecretDesignC', 'design', 'done'),
+            ], runs=[dict(counts=dict(exported=3, up_to_date=0, files=0, skipped=1, failed=0,
+                                      drawings=1, drawings_up_to_date=2))])
+            (root / 'manifest.json').write_text(json.dumps(manifest), encoding='utf-8')
+            lines = launcher.summary(root)
+            self.assertIn('Drawings: 1 exported this run, 2 up to date, 1 crashed Fusion, 1 skipped', lines)
+            self.assertIn('Format problems: 2 designs with a format that was not saved (see the report)', lines)
+            self.assertFalse([line for line in lines if 'Secret' in line])
