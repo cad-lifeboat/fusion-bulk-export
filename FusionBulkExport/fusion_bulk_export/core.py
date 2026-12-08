@@ -1781,7 +1781,7 @@ class Exporter:
             stem, facts = self.destination(hub, project, folders, file, owned=owned)
             entry.update(facts)
             # A synced pending result survives a process crash and is replaced on success.
-            pending = dict(entry, status='crashed', error='Fusion closed while exporting this drawing, so it is skipped. Export it in Fusion with File > Export, or run again with Retry drawings that closed Fusion.')
+            pending = dict(entry, status='crashed', error='Fusion closed or stopped responding while exporting this drawing, so it is skipped. Export it in Fusion with File > Export, or run again with Retry drawings that closed Fusion.')
             entry.update(pending)
             self.journal.append(pending)
             kept = []
