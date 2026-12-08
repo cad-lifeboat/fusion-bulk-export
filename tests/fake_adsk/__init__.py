@@ -693,7 +693,10 @@ class Documents(Collection):
     made = 0  # "Untitled(n)" documents made so far
 
     def open(self, file, visible):
-        assert visible is False
+        # Designs open hidden; drawings open shown (a hidden drawing never finished opening on
+        # Fusion 2707, mini512 2026-12-07).
+        assert visible is (getattr(file, 'fileExtension', None) == 'f2d'), (file, visible)
+        file.opened_visible = visible
         file.calls += 1
         CLOCK[0] += file.open_seconds
         if file.open_error:
