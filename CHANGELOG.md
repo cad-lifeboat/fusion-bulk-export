@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- An OBJ's `.mtl` material file is now placed before the OBJ, and the `mtllib` line is rewritten to the final name (after any shortening or `~` suffix) even when the line uses a tab or the name has spaces or non-ASCII characters. Tests now cover every new file type (drawings, extra formats, `.mtl`) against the Windows long-path rules and name collisions.
+
 - "Check this folder" (`autorun.py check`, `verify-export.py`) now looks at the start and end of each drawing file, so an empty or cut-off one fails: DXF must start with a `0` / `SECTION` pair and end with `EOF`, DWG must start with `AC10`, PDF must start with `%PDF-` and have `%%EOF` in its last 1 KB. Problems are counted without file names, as for STEP files.
 
 - `scripts/autorun.py check` now looks at the extra design formats too: an STL (binary size matches its triangle count, or ASCII ending in `endsolid`), a 3MF (opens as a zip with `3D/3dmodel.model`), an OBJ (has vertices; a named `.mtl` is beside it), an IGES (80-column lines, ending in a terminate line), and a SAT or SMT (not empty; a SAT starts with a version line). An empty or cut-off file is a problem. The totals line has two new counts, `formats_ok` and `formats_bad`.

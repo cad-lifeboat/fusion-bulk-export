@@ -1,6 +1,7 @@
 """Adapter using Autodesk's public Fusion API. Imported only inside Fusion."""
 import importlib
 import os
+import re
 from pathlib import Path
 import shutil
 import time
@@ -1104,24 +1105,30 @@ def license_refused(text):
 
 def place_obj(staging, staged, stem):
     """Place an OBJ and the material file Fusion writes beside it (<name>.mtl, named in the OBJ's
-    "mtllib" line): as <stem>.obj and <stem>.mtl, the OBJ's line pointing at the new name."""
+    "mtllib" line): as <stem>.obj and <stem>.mtl, the OBJ's line pointing at the new name.
+
+    stem is the final stem (already shortened and collision-suffixed by names.py), so its last
+    part is the name written into "mtllib": the whole rest of the line, spaces and non-ASCII
+    kept as they are (readers take everything after "mtllib " as the file name). A tab after
+    "mtllib" and a line ending of either kind are handled. The material file goes first, so an
+    OBJ is never left pointing at a file that was not placed."""
     staged_mtl = os.path.splitext(staged)[0] + '.mtl'
-    placed = []
-    if os.path.isfile(long_path(staged_mtl)):
-        mtl_name = os.path.basename(stem) + '.mtl'
-        with open(long_path(staged), 'rb') as stream:
-            data = stream.read()
-        old = os.path.basename(staged_mtl).encode('utf-8')
-        lines = data.split(b'\n')
-        for index, line in enumerate(lines):
-            if line.strip().startswith(b'mtllib ') and line.strip()[7:].strip() == old:
-                lines[index] = b'mtllib ' + mtl_name.encode('utf-8') + (b'\r' if line.endswith(b'\r') else b'')
-        with open(long_path(staged), 'wb') as stream:
-            stream.write(b'\n'.join(lines))
-        placed.append(staging.place(staged, stem + '.obj'))
-        placed.append(staging.place(staged_mtl, stem + '.mtl'))
-        return placed
-    return [staging.place(staged, stem + '.obj')]
+    if not os.path.isfile(long_path(staged_mtl)):
+        return [staging.place(staged, stem + '.obj')]
+    mtl_name = os.path.basename(stem) + '.mtl'
+    with open(long_path(staged), 'rb') as stream:
+        data = stream.read()
+    old = os.path.basename(staged_mtl).encode('utf-8').lower()
+    lines = data.split(b'\n')
+    libraries = [index for index, line in enumerate(lines) if re.match(rb'\s*mtllib\s', line)]
+    named = [index for index in libraries if lines[index].strip()[6:].strip().lower() == old]
+    # Fusion names the file it just wrote; if the line names another, a lone line is still ours.
+    for index in named or (libraries if len(libraries) == 1 else []):
+        lines[index] = b'mtllib ' + mtl_name.encode('utf-8') + (b'\r' if lines[index].endswith(b'\r') else b'')
+    with open(long_path(staged), 'wb') as stream:
+        stream.write(b'\n'.join(lines))
+    material = staging.place(staged_mtl, stem + '.mtl')
+    return [staging.place(staged, stem + '.obj'), material]
 
 
 def drawing_product(document):
