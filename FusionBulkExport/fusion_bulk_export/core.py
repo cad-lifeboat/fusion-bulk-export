@@ -41,7 +41,7 @@ FAILURES_IN_A_ROW = 5
 # run: that would block Fusion as long again (the next run tries it again).
 SLOW_SECONDS = 60
 DRAWING_TIMEOUT_LIMIT = 3     # drawings in a row that time out: Fusion is stuck, so no more drawings this run
-DRAWINGS_STUCK = 'Fusion stayed stuck on drawings, so the rest were skipped; restart Fusion and run again.'
+DRAWINGS_STUCK = 'Fusion stayed stuck on drawings, so the rest were skipped; save your work, quit Fusion, open it and run again.'
 NO_RETRY_SECONDS = 120
 SAVE_EVERY_ITEMS = 50       # rewrite manifest.json after this many finished items...
 SAVE_EVERY_SECONDS = 30     # ...or this long, whichever comes first (the journal has each one)

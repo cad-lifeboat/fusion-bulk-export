@@ -976,7 +976,7 @@ def summary(counts, run_info, manifest, output, page=None):
                 notes=notes, output=str(output), report=str(page) if page else '')
 
 
-DRAWINGS_STUCK_NOTE = 'Drawing export stopped: Fusion stayed stuck on drawings. The other items were exported; restart Fusion and run again for the rest.'
+DRAWINGS_STUCK_NOTE = 'Drawing export stopped: Fusion stayed stuck on drawings. The other items were exported. Save your work, quit Fusion, open it again and run the export again for the rest.'
 
 
 def bundle_notes(tally):
