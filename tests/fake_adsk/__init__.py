@@ -784,7 +784,7 @@ class Documents(Collection):
 
     def open(self, file, visible):
         # Designs open hidden; drawings open shown (a hidden drawing never finished opening on
-        # Fusion 2707, mini512 2026-12-07).
+        # Fusion 2707, macOS, 2026-12-07).
         assert visible is (getattr(file, 'fileExtension', None) in ('f2d',) + tuple(ELECTRONICS_CLASSES)), (file, visible)
         if str(getattr(file, 'fileExtension', '')) in ELECTRONICS_CLASSES:
             # Real Fusion crashed on a reopened board and then a schematic opened at once: one

@@ -20,7 +20,7 @@ from .upaxis import up_axis
 # asking Fusion; download() refuses them too, in case it is ever handed one.
 FUSION_NATIVE = UNSUPPORTED | {'f2d'}
 # A drawing opened hidden never finished opening on Fusion 2707 (no sheets after 40 minutes,
-# mini512 2026-12-07); opened shown it was ready in seconds. It is closed again after export.
+# macOS, 2026-12-07); opened shown it was ready in seconds. It is closed again after export.
 DRAWING_OPEN_VISIBLE = True
 # The whole wait for one drawing (opening it and its sheets showing) is at most this long; then it is
 # closed without saving, recorded as failed, and the run goes on (core.DRAWING_TIMEOUT_LIMIT in a

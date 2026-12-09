@@ -60,7 +60,7 @@ Exit status: 0 done; 1 the job failed or was refused; 75 the export stopped itse
 Fusion was using a lot of memory (restart Fusion and run the same command again: it carries on);
 76 --restart-fusion opened Fusion again but the add-in did not start (switch on its Run on
 Startup); 77 Fusion closed or crashed before the export finished (open it and run again);
-78 Fusion was stuck opening one drawing for 15 minutes (quit it, Force Quit if it will not close, and
+78 Fusion was stuck opening one drawing or electronics file for 15 minutes (quit it, Force Quit if it will not close, and
 run again: that drawing is skipped; --restart-fusion does the quitting, =force also ends it);
 2 invalid command arguments; 130 interrupted (Ctrl-C).
 
@@ -1283,7 +1283,7 @@ Fusion was using a lot of memory (restart Fusion and run the same command again:
 --restart-fusion does that by itself, except within 50 designs of a start, when a restart would
 not help); 76 --restart-fusion opened Fusion again but the add-in did not start (switch on its
 Run on Startup); 77 Fusion closed or crashed before the export finished (open it and run again);
-78 Fusion was stuck opening one drawing for 15 minutes (quit it, Force Quit if it will not close, and
+78 Fusion was stuck opening one drawing or electronics file for 15 minutes (quit it, Force Quit if it will not close, and
 run again: that drawing is skipped; --restart-fusion does the quitting, =force also ends it);
 2 invalid command arguments; 130 interrupted (Ctrl-C).
 
@@ -1297,7 +1297,7 @@ def main(argv=None):
     sub = parser.add_subparsers(dest='command', required=True)
     for command in ('inventory', 'export', 'diagnostics', 'status', 'stop', 'check', 'bundle'):
         exits = ('Exit status: 0 done; 1 failed; 2 invalid command arguments; '
-                 '75 memory stop; 76 add-in did not restart; 77 Fusion closed or crashed; 78 stuck on a drawing; '
+                 '75 memory stop; 76 add-in did not restart; 77 Fusion closed or crashed; 78 stuck on a drawing or electronics file; '
                  '130 interrupted.' if command in ('export', 'inventory', 'diagnostics') else
                  'Exit status: 0 done; 1 failed; 2 invalid command arguments.')
         epilog = (EXPORT_EPILOG + '\n\n' if command == 'export' else '') + exits
