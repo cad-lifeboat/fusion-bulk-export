@@ -13,10 +13,13 @@
                                                     --designs-only; --drawings adds
                                                     drawings as DXF, DWG and PDF (off
                                                     by default; --drawing-formats,
-                                                    --retry-drawings); --formats also
+                                                    --retry-drawings); --electronics adds
+                                                    boards, schematics and libraries (off
+                                                    by default; --retry-electronics);
+                                                    --formats also
                                                     saves designs as iges,sat,smt,stl,
-                                                    3mf,obj,usd; electronics are listed
-                                                    as not supported;
+                                                    3mf,obj,usd; without --electronics
+                                                    electronics are listed as not supported;
                                                     once a design's newest version is saved,
                                                     the files this export wrote for its older
                                                     versions are moved into the "Older
@@ -236,7 +239,7 @@ def drawing_since(output):
             record = json.loads(line.decode('utf-8'))
         except ValueError:
             continue  # a line cut short by a crash
-        if isinstance(record, dict) and record.get('event') == 'drawing-start':
+        if isinstance(record, dict) and record.get('event') in ('drawing-start', 'electronics-start'):
             started = record.get('started')
             return started if isinstance(started, (int, float)) and not isinstance(started, bool) else None
         return None
@@ -367,7 +370,8 @@ def root_problem(output, name=None):
 
 
 def install(installed, output, mode, projects=None, limit=None, folders=None, designs_only=False, step=True,
-            older_versions='move', tool_libraries=True, f3z_bundles=False, drawings=False, drawing_formats=None, retry_drawings=False, design_formats=None):
+            older_versions='move', tool_libraries=True, f3z_bundles=False, drawings=False, drawing_formats=None, retry_drawings=False, design_formats=None,
+            electronics=False, retry_electronics=False):
     """Put the job in place (after updating the add-in when needed); True when the output folder
     was created for it."""
     created = make_output(output)
@@ -394,6 +398,10 @@ def install(installed, output, mode, projects=None, limit=None, folders=None, de
         config['limit'] = limit
     config['design_formats'] = design_formats or []
     config.update(drawings=drawings, drawing_formats=drawing_formats or ['dxf', 'dwg', 'pdf'], retry_drawings=retry_drawings)
+    if electronics:
+        config['electronics'] = True
+    if retry_electronics:
+        config['retry_electronics'] = True
     if designs_only:
         config['designs_only'] = True
     if not step:
@@ -496,7 +504,8 @@ def count_line(counts, drawing_formats=None):
                    counts.get('skipped', 0), counts.get('failed', 0),
                    ("; %s can't be exported by an add-in (electronics)" % plural(unsupported, 'file')
                     if unsupported else ''))) + ('; Exported %s (%s).' % (plural(counts['drawings'], 'drawing'), package_module('report').drawing_formats_text(drawing_formats))
-                                if counts.get('drawings') else '')
+                                if counts.get('drawings') else '') + (
+                '; Exported %s.' % plural(counts['electronics'], 'electronics file') if counts.get('electronics') else '')
     return 'Counts: ' + json.dumps(counts, sort_keys=True)
 
 
@@ -624,7 +633,8 @@ def summary(output):
                 plural(len(done), 'tool library'), plural(sum(e.get('tools') or 0 for e in done), 'tool'),
                 ', %d failed' % failed if failed else ''))
         size = sum(f.get('bytes', 0) for e in entries if e.get('status') == 'done' for f in e.get('files', []))
-        for label, kind in (('Manifest', None), ('Designs', 'design'), ('Drawings', 'drawing'), ('Other files', 'file')):
+        for label, kind in (('Manifest', None), ('Designs', 'design'), ('Drawings', 'drawing'),
+                            ('Electronics', 'electronics'), ('Other files', 'file')):
             chosen = [e for e in entries if kind is None or (e.get('kind') or 'design') == kind]
             if kind is not None and not chosen:
                 continue
@@ -640,6 +650,12 @@ def summary(output):
                 run_counts.get('drawings', 0), run_counts.get('drawings_up_to_date', 0),
                 sum(1 for e in drawings if e.get('status') == 'crashed'),
                 sum(1 for e in drawings if e.get('status') in ('skipped', 'unsupported'))))
+        boards = [e for e in entries if e.get('kind') == 'electronics']
+        if boards or run_counts.get('electronics') or run_counts.get('electronics_up_to_date'):
+            lines.append('Electronics: %d exported this run, %d up to date, %d crashed Fusion, %d skipped' % (
+                run_counts.get('electronics', 0), run_counts.get('electronics_up_to_date', 0),
+                sum(1 for e in boards if e.get('status') == 'crashed'),
+                sum(1 for e in boards if e.get('status') in ('skipped', 'unsupported'))))
         problems = sum(1 for e in entries if (e.get('kind') or 'design') == 'design' and e.get('status') == 'done'
                        and (e.get('format_errors') or e.get('unavailable_formats')))
         if problems:
@@ -850,7 +866,8 @@ def _run_job(args, name, output, installed, restarting=False):
                       folder_map(getattr(args, 'folder', None)), getattr(args, 'designs_only', False),
                       not getattr(args, 'no_step', False), getattr(args, 'older_versions', 'move'),
                       tool_libraries_choice(args), getattr(args, 'f3z', False), getattr(args, 'drawings', False) and not getattr(args, 'no_drawings', False),
-                      getattr(args, 'drawing_formats', None), getattr(args, 'retry_drawings', False), getattr(args, 'formats', []))
+                      getattr(args, 'drawing_formats', None), getattr(args, 'retry_drawings', False), getattr(args, 'formats', []),
+                      getattr(args, 'electronics', False), getattr(args, 'retry_electronics', False))
     try:
         status = send(args, name, output, installed, watching)
     except KeyboardInterrupt:
@@ -1308,6 +1325,10 @@ def main(argv=None):
             p.add_argument('--formats', type=design_formats, default=[], help='Also save designs as iges,sat,smt,stl,3mf,obj,usd')
             p.add_argument('--drawing-formats', type=drawing_formats, help='Comma-separated dxf,dwg,pdf')
             p.add_argument('--retry-drawings', action='store_true', help='Retry drawings that closed Fusion')
+            p.add_argument('--electronics', action='store_true',
+                           help='Also export electronics: boards as EAGLE .brd, PDF and STEP, schematics as .sch and PDF, '
+                                'libraries as .lbr. Off by default. Needs Fusion from May 2026 or later (a preview API)')
+            p.add_argument('--retry-electronics', action='store_true', help='Retry electronics files that closed Fusion')
     sub.add_parser('reset', help='clear stale job files (the button is always available)')
     args = parser.parse_args(argv)
     if args.command == 'reset':

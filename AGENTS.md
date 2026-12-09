@@ -4,7 +4,9 @@ You are helping a person back up **their own** Fusion account to **their own com
 (macOS or Windows). This tool exports every design they can access as `.f3d` plus a
 `.step` under its real name, in the hub/project/folder layout, and saves their other files
 (PDFs, uploads) beside them. Drawings are exported after the designs, as DXF, DWG and PDF
-(off by default; see `--drawings`). Electronics are not supported: they are listed as such, never opened. Links
+(off by default; see `--drawings`). Electronics (boards, schematics, libraries) are exported as
+EAGLE files, PDF and STEP only with `--electronics` (off by default); otherwise they are listed as
+not supported and never opened. Links
 between designs are mapped in the manifest (`references`, each with the `path` of the
 linked design's exported `.f3d`, or null). Fusion's API cannot write `.f3z` bundles; on
 request the tool builds an .f3z-style bundle beside each assembly from the exported `.f3d`
@@ -116,6 +118,12 @@ Below, `python3` means `py` on Windows and `OUT` is the output folder.
      `--drawing-formats dxf,pdf` picks formats. A drawing
      that closed Fusion is recorded as crashed and skipped on later runs until
      `--retry-drawings`.
+     Electronics are off by default too. `--electronics` exports each board as an EAGLE `.brd`,
+     a `.pdf` and a `.step` (the 3D board), each schematic as `.sch` and `.pdf`, and each library
+     as `.lbr`, after the drawings. It needs Fusion from May 2026 or later (a preview API); on an
+     older Fusion they are listed as not supported. Each file opens in a Fusion tab while it is
+     exported and closes again. A file that closed Fusion is recorded as crashed and skipped on
+     later runs until `--retry-electronics`.
      `--formats iges,sat,smt,stl,3mf,obj,usd` also saves each design in those formats
      (all off by default; pass it only when the person asks).
    - Progress: `python3 scripts/autorun.py status OUT` (counts only, including items still
@@ -173,12 +181,14 @@ Below, `python3` means `py` on Windows and `OUT` is the output folder.
   project or folder the account cannot open (permissions, deleted, offline). They are
   skipped; report how many, not which.
 - **Not supported** ("N files can't be exported by an add-in (electronics)"):
-  electronics and other Fusion-only types that an add-in cannot export (safely).
+  electronics while `--electronics` is off (or on a Fusion from before May 2026) and other
+  Fusion-only types that an add-in cannot export (safely).
   They are neither failures nor skips; report the count, and tell the person they can export
-  such files by hand in Fusion (File > Export) if they need them.
-- **A drawing shown as "Fusion closed" (crashed)**: Fusion closed while exporting it, so later
-  runs skip it. Restart Fusion, then rerun with `--retry-drawings` to try it again, or tell the
-  person to export it by hand in Fusion (File > Export).
+  such files by hand in Fusion (File > Export) if they need them, or rerun with `--electronics`.
+- **A drawing or electronics file shown as "Fusion closed" (crashed)**: Fusion closed while
+  exporting it, so later runs skip it. Restart Fusion, then rerun with `--retry-drawings` (or
+  `--retry-electronics`) to try it again, or tell the person to export it by hand in Fusion
+  (File > Export).
 - **"Fusion has been stuck opening one drawing for 15 minutes."** (exit 78): Fusion's own
   main thread is blocked inside a drawing open and nothing in the add-in can end that. The
   command stops cleanly: have the person save their work if they can and quit Fusion (Force Quit

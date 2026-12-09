@@ -23,6 +23,8 @@ class Journal:
             # started: when Fusion was asked to open it; scripts/autorun.py reads it to tell a drawing
             # that blocks Fusion for good (no deadline inside Fusion can catch that).
             record.update(event='drawing-start', key=entry['key'], started=time.time())
+        elif entry.get('kind') == 'electronics' and entry.get('status') == 'crashed':
+            record.update(event='electronics-start', key=entry['key'], started=time.time())
         line = json.dumps(record, ensure_ascii=False, separators=(',', ':'))
         with open(long_path(self.path), 'a+b') as stream:
             # Separate a previous torn record before appending a complete one.

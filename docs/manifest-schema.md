@@ -96,7 +96,7 @@ exported (`v3`, then `v4`); older versions stay in the list with status `done` (
 | Field | Type | Stable | Meaning |
 |---|---|---|---|
 | `key` | string | yes | Unique within the manifest. A JSON-encoded array `[hub id, project id, item id, version]`. Treat it as opaque. |
-| `kind` | string | yes | `"design"` (a Fusion design, `.f3d`), `"drawing"` (a Fusion drawing: DXF, DWG and PDF files, see [drawings](#drawings-and-extra-design-formats)) or `"file"` (anything else: PDF, image, electronics, upload). Entries from version 0.2 may lack it: read as `"design"`. |
+| `kind` | string | yes | `"design"` (a Fusion design, `.f3d`), `"drawing"` (a Fusion drawing: DXF, DWG and PDF files, see [drawings](#drawings-and-extra-design-formats)) `"electronics"` (an electronics file exported on request: EAGLE files, PDF and STEP, see [electronics](#electronics)) or `"file"` (anything else: PDF, image, upload, and electronics when the Electronics option is off). Entries from version 0.2 may lack it: read as `"design"`. |
 | `id` | string | yes | The item's cloud id. For a design this is its **lineage URN** (`urn:adsk.wipprod:dm.lineage:...`): the same for all its versions. |
 | `version` | integer | yes | The version number exported (`3` for v3). |
 | `name` | string | yes | The item's name in Fusion. |
@@ -121,9 +121,10 @@ exported (`v3`, then `v4`); older versions stay in the list with status `done` (
 | `removed` / `removed_files` | string / array | yes | For status `removed`: when, and what was deleted. |
 | `warnings` | array of strings | yes | Plain-language warnings (STEP with fewer solids than expected...). |
 | `step_note` | string | yes | A note that is not a warning (`No solid bodies (sketches only): its STEP is empty.`). |
-| `open_seconds` | number | no | Drawings only: seconds Fusion took to open the drawing and let it settle. |
+| `open_seconds` | number | no | Drawings and electronics: seconds Fusion took to open the file (and, for a drawing, let it settle). |
+| `covered` | string | no | Electronics project (`.fprj`) only: why nothing was written. Its schematic and board are separate files, exported on their own. The entry is `done` with no `files`. |
 | `unavailable_formats` | array | no | Formats this Fusion has no export for (its API lacks the call): `dxf`/`dwg` for a drawing, an extra format such as `usd` for a design. An empty list when every asked-for format could be tried. |
-| `format_errors` | object | no | Designs only: extra formats Fusion would not write, format -> reason (its license refused it, or `Fusion wrote no X file`). An empty object when none failed. The design is still `done`; the format is tried again when the design is next exported. |
+| `format_errors` | object | no | Designs and electronics: extra formats Fusion would not write, format -> reason (its license refused it, or `Fusion wrote no X file`). An empty object when none failed. The design is still `done`; the format is tried again when the design is next exported. |
 | `format_note` | string | no | Drawings only: why `dxf`/`dwg` are in `unavailable_formats`. Present only then. |
 | `fusion_error` | string | yes | Fusion's own error text beside a plain-language `error`. |
 | `long_path` | boolean | yes | A file's full path is over 260 characters. |
@@ -142,10 +143,10 @@ exported (`v3`, then `v4`); older versions stay in the list with status `done` (
 | `done` | Exported and checked. **Also used for an item found up to date on a later run**: "up to date" is a run count, never a status. | `files` (and `thumbnail`, `f3z`) are in the folder with the recorded size and SHA-256. |
 | `failed` | Tried (twice) and did not work; `error` says why. The next run tries again. | None recorded. |
 | `skipped` | Deliberately not saved: other files when only designs were asked for, a design without a design product, a file Fusion would not hand out. `error` says why. | None. |
-| `unsupported` | A type an add-in cannot export: electronics. Neither failure nor skip. | None. |
+| `unsupported` | A type an add-in cannot export: electronics while the Electronics option is off, or on a Fusion from before May 2026 (`error` says which). Neither failure nor skip. | None. |
 | `moved` | An older version of a design whose files were moved into `Older versions/` once the newest version was saved. | `moved_files[].moved_to`. `files` holds any file that could not be moved. |
 | `removed` | An older version whose files were deleted (the person chose Delete). | None (`removed_files` lists what was). |
-| `crashed` | A drawing that was being exported when Fusion closed. It is skipped on later runs until the person runs again with Retry drawings that closed Fusion; `error` says so. | None (a drawing's earlier files may be kept in `files`). |
+| `crashed` | A drawing or electronics file that was being exported when Fusion closed. It is skipped on later runs until the person runs again with Retry drawings (or Retry electronics) that closed Fusion; `error` says so. | None (earlier files may be kept in `files`). |
 
 There is no `verified` status in the file. A reader may see `verified` only in run counts
 (`up_to_date`).
@@ -194,6 +195,8 @@ Each item of `files` (and `thumbnail`, and `f3z` with extra fields) is:
 | `step` | design `files` | The design's `.step` (all solid bodies, linked parts included). One per `done` design unless `step` is `"off"` or `"failed"`; always one when `archive` is `"off"`. |
 | `thumbnail` | `thumbnail` (design), `files` (drawing) | The `.png` thumbnail of a design (in `thumbnail`) or of a drawing (in its `files`). |
 | `dxf`, `dwg`, `pdf` | drawing `files` | The drawing as that format. One each for the formats the run chose, unless listed in `unavailable_formats`. A drawing is `done` with at least one of them. |
+| `brd`, `sch`, `lbr` | electronics `files` | The board, schematic or library as an EAGLE XML file. One per `done` electronics file (not for a project). |
+| `pdf`, `step` | electronics `files` | A board or schematic as a PDF; a board's 3D model as STEP. Not written for a format in `format_errors`. |
 | `iges`, `sat`, `smt`, `stl`, `3mf`, `obj`, `usd` | design `files` | An extra design format asked for with `--formats` (the `.igs`, `.sat`, `.smt`, `.stl`, `.3mf`, `.obj`, `.usdz` file). None for a format in `format_errors` or `unavailable_formats`. |
 | `obj_material` | design `files` | The `.mtl` file that comes with an `obj`. |
 | `file` | other-file `files` | The other file, as Fusion hands it out. Exactly one per `done` other file. |
@@ -282,7 +285,7 @@ One object per run, appended at its start. Stable fields:
 | `stopped_code` | string or null | Why it stopped by itself: `failing` (5 designs in a row failed), `disk_full`, `output_missing`, `output_unwritable`, `memory`, `account_changed`. `null`: it did not. |
 | `stopped_reason` | string or null | The same in plain words. |
 | `error` | string | Present when the run ended with an unexpected error. |
-| `counts` | object | `exported`, `drawings`, `up_to_date`, `drawings_up_to_date`, `files`, `files_up_to_date`, `skipped`, `unsupported`, `failed` (and internal `linked_copies`). Present once the run ended. |
+| `counts` | object | `exported`, `drawings`, `up_to_date`, `drawings_up_to_date`, `electronics`, `electronics_up_to_date`, `files`, `files_up_to_date`, `skipped`, `unsupported`, `failed` (and internal `linked_copies`). Present once the run ended. |
 | `found` | integer | Items found in the run. |
 | `selection` | string | What was asked for (`everything`, or a description). |
 | `step`, `other_files`, `f3z_bundles` | boolean | The run's options. |
@@ -341,7 +344,7 @@ How the usual questions of another program map onto the fields above.
 | The link's role (neutronRole) | Not in `manifest.json`; only in the `.f3z`'s `DesignDescription.json` when `f3z.roles` is true. |
 | Top-level assemblies | Assemblies whose `id` is in no other newest design's `references`. |
 | Which failed, and why | Entries with `status == "failed"`: `error` (plain words), `fusion_error` (Fusion's text). |
-| Not exportable | `status == "unsupported"` (electronics), with `error`. |
+| Not exportable | `status == "unsupported"` (electronics with the option off, or on an older Fusion), with `error`. |
 | Integrity | `bytes` and `sha256` on every file record. |
 | Which way is up? | `entry.up_axis`: `"z"` or `"y"`; `null` or absent means unknown (`up_axis_error` says why). |
 | Who wrote it | `exporter.name`, `exporter.version` (new); the folder's runs in `runs[]`. |
@@ -451,7 +454,8 @@ are required on bundles as on file records. The narrative above explains stable 
 | `date` | any JSON value | optional | seconds since 1970 UTC (Fusion dateModified); tolerate other values |
 | `status` | string | required | done, failed, skipped, unsupported, moved, removed; treat others as unknown |
 | `error` | string or null | optional | See error in the narrative above or its referenced object table. |
-| `open_seconds` | number | optional | Time spent opening a drawing. |
+| `open_seconds` | number | optional | Time spent opening a drawing or electronics file. |
+| `covered` | string | optional | Electronics project only: why nothing was written. |
 | `unavailable_formats` | array | optional | Drawing or design formats this Fusion cannot export (its API has no export for them). |
 | `format_errors` | object | optional | Optional design formats Fusion would not write: format -> reason. Tried again next run. |
 | `format_note` | string | optional | Explanation of unavailable drawing formats. |
@@ -710,6 +714,8 @@ are required on bundles as on file records. The narrative above explains stable 
 |---|---|---|---|
 | `drawings` | integer | optional | Drawings exported this run. |
 | `drawings_up_to_date` | integer | optional | Drawings already exported. |
+| `electronics` | integer | optional | Electronics files exported this run. |
+| `electronics_up_to_date` | integer | optional | Electronics files already exported. |
 | `exported` | integer | optional | See exported in the narrative above or its referenced object table. |
 | `up_to_date` | integer | optional | See up_to_date in the narrative above or its referenced object table. |
 | `files` | integer | optional | See files in the narrative above or its referenced object table. |
@@ -728,3 +734,23 @@ and `retry_drawings` (boolean, default false). Drawing records have kind `drawin
 format file roles (`dxf`, `dwg`, `pdf`, and a `thumbnail`) and `open_seconds`. A `crashed` drawing is skipped until explicitly retried.
 
 Extra design file roles are `iges`, `sat`, `smt`, `stl`, `3mf`, `obj` (with `obj_material`, its `.mtl`), `usd`. Entry `format_errors` maps a format Fusion would not write to the reason (its license refused it, or it wrote nothing); such a format is tried again when the design is next exported, not on every run. `unavailable_formats` lists formats this Fusion has no export for.
+
+## Electronics
+
+Electronics are off by default. Jobs accept `electronics` (boolean) and `retry_electronics`
+(boolean, default false). They are exported after the designs and drawings, through Fusion's
+preview electronics API, which needs Fusion from May 2026 or later. Records have kind `electronics`
+and `extension` (`fbrd`, `fsch`, `flbr` or `fprj`). Each file is opened alone, never saved, and closed.
+
+| Type | Files written | Roles |
+|---|---|---|
+| Board (`.fbrd`) | `<name> v<version>.brd`, `.pdf`, `.step` (the 3D board) | `brd`, `pdf`, `step` |
+| Schematic (`.fsch`) | `.sch`, `.pdf` | `sch`, `pdf` |
+| Library (`.flbr`) | `.lbr` | `lbr` |
+| Project (`.fprj`) | nothing: `done`, no `files`, `covered` says why | none |
+
+The `.brd`, `.sch` and `.lbr` are EAGLE XML (root element `eagle`). The first file of a type is the one
+that decides the result: when Fusion will not write it the entry is `failed` and tried again on the next
+run. A `pdf` or `step` Fusion would not write is recorded in `format_errors` and the entry is still
+`done`. On a Fusion without the electronics API the entry is `unsupported`. A `crashed` electronics file
+is skipped until explicitly retried.

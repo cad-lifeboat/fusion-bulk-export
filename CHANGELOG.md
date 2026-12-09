@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- Electronics (boards, schematics and libraries) can be exported, off by default: check the dialog's "Electronics (EAGLE, PDF and STEP)" box, or pass `--electronics` (`electronics: true` in a job). A board is saved as an EAGLE `.brd`, a `.pdf` and a `.step` (the 3D board), a schematic as an EAGLE `.sch` and a `.pdf`, and a library as an EAGLE `.lbr`, under the same naming (`<name> v<N>`) as other items. A project (`.fprj`) writes nothing: its schematic and board are separate files and are saved on their own; the report says so. Fusion's electronics API is a preview and needs Fusion from May 2026 or later; on an older Fusion the files are listed as not supported with that reason. Tested on macOS with Fusion 2707.
+
+- Electronics get the same care as drawings: they come after the designs and drawings, each file is opened alone in a Fusion tab, waited for within a bound (5 minutes), closed without saving, and Fusion gets a few seconds to settle before the next one. A file that fails is recorded with the reason and the run goes on; a PDF or STEP that cannot be written is named in the report and the EAGLE file stands. After 3 files in a row time out, or one that will not close, the rest are skipped for that run. A file that closed Fusion is skipped on later runs until "Retry electronics that closed Fusion" (`--retry-electronics`), and `autorun.py` notices one stuck opening for over 15 minutes, as for a drawing.
+
+- With the option off, electronics are still listed as not supported, and the reason now says to turn on the Electronics option. Run counts have `electronics` and `electronics_up_to_date`; the report, `index.csv`, `autorun.py status`, the summary and the job status show them, and `index.html` has an Electronics table. `autorun.py check` and `verify-export.py` also check the new files: an EAGLE `.brd`, `.sch` or `.lbr` must be whole XML with an `eagle` root, and the `.step` and `.pdf` are checked as usual.
+
+- Job protocol: a job file can set `electronics` and `retry_electronics`; the agent file lists `electronics` in `features`. The job status `counts` now also carry `drawings`, `drawings_up_to_date`, `electronics` and `electronics_up_to_date` once one was exported.
+
+- The dialog's folder tree is 10 units shorter at its minimum (250), so the new box fits and every control is still in view on a 1080-point screen.
+
 ## 0.5.0
 
 - Drawings are exported again, as DXF (with Fusion's drawing layers), DWG and PDF, off by default, for every Fusion license: check the "Drawings (DXF, DWG and PDF)" box, or pass `--drawings` (`drawings: true` in a job). Why off: Fusion may show an Autodesk error report after a drawing; your files are complete; you can close it. Drawings left out are listed as skipped ("Drawing export is switched off") and the summary says "N drawings not exported (drawing export is off)"; they are not failures. `--no-drawings` is still accepted; `--drawing-formats` picks formats. The summary names the formats the run chose, such as "(DXF, PDF)". Each drawing is opened in a Fusion tab of its own and saved only once Fusion has fully opened it (the old crash came from exporting too early; Fusion never finishes opening a hidden drawing), then closed again, drawings come after the designs, and a drawing that closed Fusion is skipped on later runs until "Retry drawings that closed Fusion" (`--retry-drawings`). The report lists drawings in their own table and in the Pictures view.
