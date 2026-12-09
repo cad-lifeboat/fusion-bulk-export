@@ -380,7 +380,7 @@ class FusionAdapter:
             shutil.rmtree(long_path(folder), ignore_errors=True)
 
     def export_drawing(self, data_file, stem, formats, cancelled=lambda: False):
-        before = self.open_ids()
+        before = self.snapshot()
         document, opened = None, False
         paths, unavailable = [], []
         self.drawing_paths = paths

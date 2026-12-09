@@ -30,6 +30,13 @@ class DrawingTests(unittest.TestCase):
         self.assertTrue(all(fusion.drawing_complete(p) for p in paths if not str(p).endswith('.png')))
         self.assertEqual(self.app.documents.count, 0)
 
+    def test_documents_a_drawing_pulled_open_are_closed_afterwards(self):
+        self.file = fake.File('Linked sheet', 'linked-drawing', extension='f2d', references=1)
+        self.file.drawing_delay = 3
+        self.app.documents.cascade = False  # Fusion keeps what the drawing pulled open
+        self.adapter.export_drawing(self.file, self.root / 'Drawing', ['pdf'])
+        self.assertEqual(self.app.documents.count, 0)
+
     def test_drawing_opens_shown_and_is_closed(self):
         self.adapter.export_drawing(self.file, self.root / 'Drawing', ['pdf'])
         self.assertIs(self.file.opened_visible, True)
