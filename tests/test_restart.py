@@ -317,7 +317,9 @@ class HelpTests(unittest.TestCase):
         del args
 
     def test_without_the_flag_nothing_closes_fusion(self):
-        args = launcher.argparse.Namespace(output='/tmp/x', command='export', project=None, limit=None, folder=None,
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        args = launcher.argparse.Namespace(output=folder.name, command='export', project=None, limit=None, folder=None,
                                            designs_only=False, timeout=10, restart_fusion=None)
         with patch.object(launcher, 'system', return_value='Darwin'), \
                 patch.object(launcher, 'root_problem', return_value=None), \
