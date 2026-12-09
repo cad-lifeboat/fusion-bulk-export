@@ -69,7 +69,7 @@ class ExportTests(Base):
         entry = exporter.manifest['entries'][0]
         self.assertEqual((entry['kind'], entry['status']), ('electronics', 'done'))
         self.assertEqual(counts['electronics'], 1)
-        self.assertEqual(self.names(exporter), ['Board v3.brd', 'Board v3.pdf', 'Board v3.step'])
+        self.assertEqual(self.names(exporter), ['Board v3 board.pdf', 'Board v3.brd', 'Board v3.step'])
         self.assertEqual([f['role'] for f in entry['files']], ['brd', 'pdf', 'step'])
         self.assertTrue((self.root / 'Hub' / 'Project' / 'Board v3.brd').read_bytes().startswith(b'<?xml'))
         self.assertEqual(self.app.documents.count, 0)  # closed
@@ -77,7 +77,7 @@ class ExportTests(Base):
 
     def test_a_schematic_is_written_as_sch_and_pdf(self):
         exporter, counts = self.run_files([board('Sch', 's', 'fsch')])
-        self.assertEqual(self.names(exporter), ['Sch v3.pdf', 'Sch v3.sch'])
+        self.assertEqual(self.names(exporter), ['Sch v3 schematic.pdf', 'Sch v3.sch'])
         self.assertEqual(counts['electronics'], 1)
 
     def test_a_library_is_written_as_lbr(self):
@@ -96,11 +96,11 @@ class ExportTests(Base):
         self.assertEqual(counts['electronics_up_to_date'], 1)
         self.assertEqual(checks.check_folder(self.root)['failed_checks'], 0)
 
-    def test_a_board_and_a_schematic_with_one_name_do_not_overwrite_each_other(self):
-        exporter, _ = self.run_files([board('Same', 'b'), board('Same', 's', 'fsch')])
-        paths = [f['path'] for e in exporter.manifest['entries'] for f in e['files']]
-        self.assertEqual(len(paths), len(set(paths)))
-        self.assertEqual(len(paths), 5)
+    def test_a_board_and_a_schematic_with_one_name_keep_that_name(self):
+        exporter, _ = self.run_files([board('X', 'b'), board('X', 's', 'fsch')], )
+        self.assertEqual(self.names(exporter), ['X v3 board.pdf', 'X v3 schematic.pdf', 'X v3.brd', 'X v3.sch', 'X v3.step'])
+        self.assertFalse(any('~' in f['path'] for e in exporter.manifest['entries'] for f in e['files']))
+        self.assertEqual([f['role'] for f in exporter.manifest['entries'][0]['files']], ['brd', 'pdf', 'step'])
 
     def test_electronics_come_after_the_designs_and_drawings(self):
         exporter, _ = self.run_files([board(), fake.File('Sheet', 'd', extension='f2d'), fake.File('Part', 'p')])
@@ -201,7 +201,7 @@ class FailureTests(Base):
         exporter, counts = self.run_files([file])
         entry = exporter.manifest['entries'][0]
         self.assertEqual((entry['status'], counts['electronics']), ('done', 1))
-        self.assertEqual(self.names(exporter), ['Board v3.brd', 'Board v3.pdf'])
+        self.assertEqual(self.names(exporter), ['Board v3 board.pdf', 'Board v3.brd'])
         self.assertIn('STEP', entry['format_errors'] and report.formats_note(entry))
         self.assertEqual(self.app.documents.count, 0)
         calls = file.calls
@@ -302,6 +302,31 @@ class CrashTests(Base):
         entry = dict(key='k', kind='electronics', status='crashed')
         journal.Journal(self.root / 'manifest.journal').append(entry)
         self.assertIsInstance(script.drawing_since(self.root), float)
+
+
+class StuckWordingTests(unittest.TestCase):
+    def script(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('autorun_script', Path(__file__).resolve().parent.parent / 'scripts' / 'autorun.py')
+        script = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(script)
+        return script
+
+    def test_the_stuck_lines_name_what_fusion_was_opening(self):
+        script = self.script()
+        with tempfile.TemporaryDirectory() as folder:
+            output = Path(folder)
+            for entry, kind, word in ((dict(key='k', kind='drawing', status='crashed'), 'drawing', 'one drawing'),
+                                      (dict(key='k', kind='electronics', status='crashed'), 'electronics',
+                                       'one electronics file')):
+                (output / 'manifest.journal').unlink(missing_ok=True)
+                journal.Journal(output / 'manifest.journal').append(entry)
+                self.assertEqual(script.started_kind(output), kind)
+                script.STUCK_KIND[0] = kind
+                self.assertIn(word, script.stuck_line())
+                self.assertIn('that ' + word.split('one ')[1] + ' is skipped', script.stuck_quit_line())
+                self.assertIn('without that ' + word.split('one ')[1], script.restart_decision(script.EXIT_STUCK, {}, 0, 3, 0)[1])
+        script.STUCK_KIND[0] = 'drawing'
 
 
 class CheckTests(Base):

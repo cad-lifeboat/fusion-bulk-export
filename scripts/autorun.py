@@ -140,6 +140,20 @@ STUCK_SECONDS = 15 * 60  # opening a drawing takes seconds on a working Fusion
 STUCK_LINE = ('Fusion has been stuck opening one drawing for %d minutes.' % (STUCK_SECONDS // 60))
 STUCK_QUIT_LINE = (STUCK_LINE + ' Save your work in Fusion if you can, quit Fusion (Force Quit if it will not '
                    'close), then run the same command again; that drawing is skipped.')
+# The same for an electronics file; stuck_line() and friends pick by what the journal says was started.
+ELECTRONICS_STUCK_LINE = 'Fusion has been stuck opening one electronics file for %d minutes.' % (STUCK_SECONDS // 60)
+ELECTRONICS_STUCK_QUIT_LINE = (ELECTRONICS_STUCK_LINE + ' Save your work in Fusion if you can, quit Fusion (Force '
+                               'Quit if it will not close), then run the same command again; that electronics '
+                               'file is skipped.')
+STUCK_KIND = ['drawing']  # what the last stuck wait was on: 'drawing' or 'electronics'
+
+
+def stuck_line():
+    return ELECTRONICS_STUCK_LINE if STUCK_KIND[0] == 'electronics' else STUCK_LINE
+
+
+def stuck_quit_line():
+    return ELECTRONICS_STUCK_QUIT_LINE if STUCK_KIND[0] == 'electronics' else STUCK_QUIT_LINE
 GONE_LINE = ('Fusion closed before the export finished (it may have crashed). Open Fusion and run the same '
              'command again: it carries on where it stopped.')
 # Exit status when --restart-fusion opened Fusion again but the add-in did not start in it.
@@ -224,6 +238,24 @@ def heartbeat(installed):
     except (OSError, ValueError):
         return {}
     return value if isinstance(value, dict) else {}
+
+
+def started_kind(output):
+    """'drawing' or 'electronics': what the add-in last asked Fusion to open, from the journal."""
+    try:
+        with open(output / 'manifest.journal', 'rb') as stream:
+            lines = stream.read().splitlines()
+    except OSError:
+        return 'drawing'
+    for line in reversed(lines):
+        try:
+            record = json.loads(line.decode('utf-8'))
+        except ValueError:
+            continue
+        if isinstance(record, dict) and record.get('event') == 'electronics-start':
+            return 'electronics'
+        break
+    return 'drawing'
 
 
 def drawing_since(output):
@@ -790,7 +822,8 @@ def wait(installed, output, timeout, hint_after=MANUAL_HINT_SECONDS, sleep=time.
             # blocked inside one drawing's open for good (nothing inside Fusion can time that out).
             opened = drawing_since(output)
             if opened is not None and opened >= started_at and time.time() - opened >= stuck_after:
-                print(STUCK_LINE, flush=True)
+                STUCK_KIND[0] = started_kind(output)
+                print(stuck_line(), flush=True)
                 return EXIT_STUCK
             # The add-in took the job (it renames autorun.json as it starts) and is not running it,
             # yet no result appeared anywhere: it could not answer. Not waiting a day for nothing.
@@ -882,7 +915,7 @@ def _run_job(args, name, output, installed, restarting=False):
     if status == 1 and created:
         drop_new_output(output)
     if status == EXIT_STUCK and not restarting:
-        print(STUCK_QUIT_LINE, flush=True)
+        print(stuck_quit_line(), flush=True)
     return status
 
 
@@ -1032,7 +1065,8 @@ def restart_decision(status, result, restarts, limit, exported):
                        % plural(restarts, 'time'))
     if status == EXIT_STUCK:
         # Not about memory: the drawing is skipped from now on, so a restart carries on past it.
-        return True, STUCK_LINE + ' Quitting Fusion to carry on without that drawing.'
+        return True, stuck_line() + ' Quitting Fusion to carry on without that %s.' % (
+            'electronics file' if STUCK_KIND[0] == 'electronics' else 'drawing')
     if exported < DESIGNS_PER_RESTART:
         if status == EXIT_MEMORY:
             return False, EARLY_MEMORY_LINE % (exported, form(exported, 'design'))
@@ -1114,7 +1148,7 @@ def with_restarts(run, fusion, output, force=False, limit=MAX_RESTARTS):
             print(line, flush=True)
         if not allowed:
             if status == EXIT_STUCK:
-                print(STUCK_QUIT_LINE, flush=True)
+                print(stuck_quit_line(), flush=True)
             return status
         stopped = restart_fusion(fusion, status, force)
         if stopped is not None:

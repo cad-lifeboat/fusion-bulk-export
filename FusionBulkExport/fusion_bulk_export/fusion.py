@@ -10,7 +10,7 @@ import adsk.core
 import adsk.fusion
 from . import checks
 from .core import (DRAWING_REASON, ELECTRONICS_OLD_FUSION, RECIPE_BOTH, RECIPE_COMPUTE, RECIPE_INNERMOST, UNSUPPORTED,
-                   native_reason, DrawingTimeout, ElectronicsTimeout, ElectronicsUnavailable, NonDesign, NotSaved,
+                   native_reason, DrawingTimeout, electronics_ending, ElectronicsTimeout, ElectronicsUnavailable, NonDesign, NotSaved,
                    OpenInFusion, StepNotWritten, collection, disk_full, extension_of, is_drawing, is_electronics)
 from .names import LINKED_SUFFIX, fusion_path, long_path
 from .staging import Staging
@@ -497,7 +497,7 @@ class FusionAdapter:
                     problems = wait_for_electronics(staged, fmt)
                     if problems:
                         raise NotSaved(problems)
-                    paths.append(staging.place(staged, str(stem) + '.' + fmt))
+                    paths.append(staging.place(staged, str(stem) + electronics_ending(extension_of(data_file), fmt)))
                 except (AttributeError, RuntimeError, NotSaved, ValueError, TypeError) as error:
                     if number == 0:
                         raise NotSaved('Fusion could not export it as %s: %s' % (fmt.upper(), error_text(error)))

@@ -744,12 +744,12 @@ and `extension` (`fbrd`, `fsch`, `flbr` or `fprj`). Each file is opened alone, n
 
 | Type | Files written | Roles |
 |---|---|---|
-| Board (`.fbrd`) | `<name> v<version>.brd`, `.pdf`, `.step` (the 3D board) | `brd`, `pdf`, `step` |
-| Schematic (`.fsch`) | `.sch`, `.pdf` | `sch`, `pdf` |
-| Library (`.flbr`) | `.lbr` | `lbr` |
+| Board (`.fbrd`) | `<name> v<version>.brd`, `<name> v<version> board.pdf`, `<name> v<version>.step` (the 3D board) | `brd`, `pdf`, `step` |
+| Schematic (`.fsch`) | `<name> v<version>.sch`, `<name> v<version> schematic.pdf` | `sch`, `pdf` |
+| Library (`.flbr`) | `<name> v<version>.lbr` | `lbr` |
 | Project (`.fprj`) | nothing: `done`, no `files`, `covered` says why | none |
 
-The `.brd`, `.sch` and `.lbr` are EAGLE XML (root element `eagle`). The first file of a type is the one
+The PDFs are named for what they show, because a saved electronics design has a board and a schematic with one name (the role is `pdf` for both). The `.brd`, `.sch` and `.lbr` are EAGLE XML (root element `eagle`). The first file of a type is the one
 that decides the result: when Fusion will not write it the entry is `failed` and tried again on the next
 run. A `pdf` or `step` Fusion would not write is recorded in `format_errors` and the entry is still
 `done`. On a Fusion without the electronics API the entry is `unsupported`. A `crashed` electronics file

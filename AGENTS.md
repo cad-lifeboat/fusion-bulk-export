@@ -189,7 +189,7 @@ Below, `python3` means `py` on Windows and `OUT` is the output folder.
   exporting it, so later runs skip it. Restart Fusion, then rerun with `--retry-drawings` (or
   `--retry-electronics`) to try it again, or tell the person to export it by hand in Fusion
   (File > Export).
-- **"Fusion has been stuck opening one drawing for 15 minutes."** (exit 78): Fusion's own
+- **"Fusion has been stuck opening one drawing for 15 minutes."** (exit 78; the same with "one electronics file" when it was an electronics file): Fusion's own
   main thread is blocked inside a drawing open and nothing in the add-in can end that. The
   command stops cleanly: have the person save their work if they can and quit Fusion (Force Quit
   if it will not close), then rerun the same command; that drawing is recorded as "Fusion closed"

@@ -562,6 +562,14 @@ ELECTRONICS_OLD_FUSION = 'Electronics files need Fusion from May 2026 or later.'
 # only holds its schematic and board, which are separate files exported on their own.
 ELECTRONICS_FORMATS = {'fbrd': ('brd', 'pdf', 'step'), 'fsch': ('sch', 'pdf'), 'flbr': ('lbr',), 'fprj': ()}
 ELECTRONICS_PRIMARY = ('brd', 'sch', 'lbr')
+# A saved electronics design always has a board and a schematic with one name, so their PDFs get
+# their own endings: "<name> v1 board.pdf" and "<name> v1 schematic.pdf" (role "pdf" for both).
+ELECTRONICS_PDF = {'fbrd': ' board.pdf', 'fsch': ' schematic.pdf'}
+
+
+def electronics_ending(extension, fmt):
+    """What follows an electronics item's stem (its name and " v<N>") for one format."""
+    return ELECTRONICS_PDF[extension] if fmt == 'pdf' else '.' + fmt
 ELECTRONICS_COVERED = 'Nothing to write: its schematic and board are exported as their own files.'
 NATIVE_REASON = 'File (.%s) not exported: Fusion offers no export for this file type to add-ins.'
 # What versions up to 0.3.1 wrote for these (their manifests are still read).
@@ -1265,7 +1273,7 @@ class Exporter:
         if is_drawing(file):
             return [version + '.' + fmt for fmt in ('dxf', 'dwg', 'pdf', 'png')]
         if is_electronics(file):
-            return [version + '.' + fmt for fmt in ELECTRONICS_FORMATS[extension_of(file)] if fmt]
+            return [version + electronics_ending(extension_of(file), fmt) for fmt in ELECTRONICS_FORMATS[extension_of(file)]]
         return design_suffixes(file.versionNumber)
 
     def destination(self, hub, project, folders, file, short=False, owned=()):
@@ -2337,6 +2345,8 @@ class Exporter:
     def longest_suffix(self):
         """The longest suffix a design's stem gets in this run, for the path-length checks: the
         experimental copy's only while it is on, so the default layout is as before it existed."""
+        if self.electronics:
+            return ' schematic.pdf'
         return LINKED_SUFFIX if self.linked_copies else '.step'
 
     def export_checked(self, file, stem, entry):
