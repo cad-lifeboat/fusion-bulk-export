@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.0
 
 - Electronics (boards, schematics and libraries) can be exported, off by default: check the dialog's "Electronics (EAGLE, PDF and STEP)" box, or pass `--electronics` (`electronics: true` in a job). A board is saved as an EAGLE `.brd`, a `.pdf` and a `.step` (the 3D board), a schematic as an EAGLE `.sch` and a `.pdf`, and a library as an EAGLE `.lbr`, under the same naming (`<name> v<N>`) as other items; the PDFs are `<name> v<N> board.pdf` and `<name> v<N> schematic.pdf`, so a design's board and schematic (which share a name) never need a `~` suffix. A project (`.fprj`) writes nothing: its schematic and board are separate files and are saved on their own; the report says so. Fusion's electronics API is a preview and needs Fusion from May 2026 or later; on an older Fusion the files are listed as not supported with that reason. Tested on macOS with Fusion 2707.
 
