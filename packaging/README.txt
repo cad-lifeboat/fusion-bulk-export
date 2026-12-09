@@ -7,7 +7,9 @@ with your other files (PDFs, uploads). Drawings (DXF, DWG, PDF) are off by defau
 (IGES, SAT, SMT, STL, 3MF, OBJ, USD) are off by default: choose them under
 "Also save designs as". Fusion for personal use writes SMT, STL, 3MF and OBJ;
 its license refuses IGES and SAT, and the report says so.
-Electronics are not supported (export those from Fusion with File > Export). It only reads: nothing in your Fusion
+Electronics (boards, schematics, libraries: EAGLE files, PDF and STEP) are off by default:
+check "Electronics" in the dialog to save them. This needs Fusion from May 2026 or later (its
+electronics export is a preview). It only reads: nothing in your Fusion
 account is changed.
 
 You need Fusion installed and signed in, on macOS or Windows. Nothing else.
@@ -59,12 +61,14 @@ changed); Fusion's own File > Export .f3z re-saves each design and may differ.
 Fusion cannot be used while it exports:
 leave it open and signed in until the summary appears. It gives the counts and the
 paths of the output folder and of index.html, a report of everything saved and
-anything that failed. Electronics are counted as "can't be exported
-by an add-in": not failures.
+anything that failed. Electronics left out (the box is unchecked, or Fusion is too old)
+are counted as "can't be exported by an add-in": not failures.
 Drawings are off by default. When you check the box, they come last in each export. Fusion may
 show an Autodesk error report after a drawing; your files are complete; you can close it.
 Fusion can take minutes to open a drawing. If Fusion closes while it works on one, the next
 export skips that drawing and the dialog offers "Retry drawings that closed Fusion".
+Electronics work the same way: they come after the drawings, one file at a time, and the dialog
+offers "Retry electronics that closed Fusion".
 Open index.html in the output folder to browse your designs with their pictures, in
 any web browser, without Fusion and offline. It holds your names: keep it private.
 If the run gets into trouble (designs failing in a row, a full disk) it pauses and

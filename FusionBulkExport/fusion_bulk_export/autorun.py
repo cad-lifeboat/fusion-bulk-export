@@ -40,6 +40,12 @@ Configuration (all paths absolute):
                                      Autodesk error report after a drawing;
                                      the files are complete; it can be closed.
                                      Drawings left out are listed as skipped
+   "electronics": true,              optional; true: export electronics after the drawings:
+                                     boards as .brd, PDF and STEP, schematics as .sch and
+                                     PDF, libraries as .lbr (EAGLE files). Off by default; needs
+                                     Fusion from May 2026 or later
+   "retry_electronics": false,       optional; true: try again electronics files that closed
+                                     Fusion on an earlier run
    "limit": 25,                      optional; stop after exporting this many designs (those
                                      already up to date and other files do not count); other
                                      files in the folders visited until then are saved, including
@@ -191,6 +197,11 @@ def check_settings(config):
         raise ValueError('drawings and retry_drawings must be true or false')
     if not isinstance(formats, list) or not formats or any(f not in ('dxf', 'dwg', 'pdf') for f in formats):
         raise ValueError('drawing_formats must contain dxf, dwg or pdf')
+    electronics = config.get('electronics', False)
+    retry_electronics = config.get('retry_electronics', False)
+    if not isinstance(electronics, bool) or not isinstance(retry_electronics, bool):
+        raise ValueError('electronics and retry_electronics must be true or false')
+    selection.electronics_options = (electronics, retry_electronics)
     extra = config.get('design_formats', [])
     if not isinstance(extra, list) or any(not isinstance(f, str) or f not in ('iges', 'sat', 'smt', 'stl', '3mf', 'obj', 'usd') for f in extra):
         raise ValueError('design_formats must contain iges,sat,smt,stl,3mf,obj,usd')
@@ -678,6 +689,7 @@ def run_settings(app, settings, beside, hooks=None):
 
             exporter.design_formats = getattr(selection, 'design_formats', [])
             exporter.drawings, exporter.drawing_formats, exporter.retry_drawings = getattr(selection, 'drawing_options', (False, ['dxf', 'dwg', 'pdf'], False))
+            exporter.electronics, exporter.retry_electronics = getattr(selection, 'electronics_options', (False, False))
             try:
                 log.result['counts'] = exporter.run(
                     data, cancelled=cancelled, progress=progress, limit=limit,

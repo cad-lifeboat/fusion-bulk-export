@@ -112,7 +112,7 @@ One object per file in the account (its current version only; older versions are
 | `references_error` | string | yes (text free) | With `references_unreadable`: the first error text from reading those properties. |
 
 File kinds are represented by `extension`, not a separate `kind` field. Designs
-(`f3d`) have reference facts; drawings (`f2d`), electronics and uploads are listed
+(`f3d`) have reference facts; drawings (`f2d`), electronics (`fbrd`, `fsch`, `flbr`, `fprj`) and uploads are listed
 without them. Listing a file does not imply it can be exported by the add-in.
 
 The links themselves (which designs a design links to) are not listed: that needs each design

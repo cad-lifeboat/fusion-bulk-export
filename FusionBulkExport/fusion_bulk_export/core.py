@@ -42,6 +42,9 @@ FAILURES_IN_A_ROW = 5
 SLOW_SECONDS = 60
 DRAWING_TIMEOUT_LIMIT = 3     # drawings in a row that time out: Fusion is stuck, so no more drawings this run
 DRAWINGS_STUCK = 'Fusion stayed stuck on drawings, so the rest were skipped; save your work, quit Fusion, open it and run again.'
+ELECTRONICS_TIMEOUT_LIMIT = 3  # electronics files in a row that time out: Fusion is stuck, so no more this run
+ELECTRONICS_STUCK = ('Fusion stayed stuck on electronics files, so the rest were skipped; save your work, quit '
+                     'Fusion, open it and run again.')
 NO_RETRY_SECONDS = 120
 SAVE_EVERY_ITEMS = 50       # rewrite manifest.json after this many finished items...
 SAVE_EVERY_SECONDS = 30     # ...or this long, whichever comes first (the journal has each one)
@@ -278,6 +281,8 @@ def count_key(entry, status):
             return FILES_UP_TO_DATE
     if entry is not None and entry.get('kind') == 'drawing' and status in ('done', 'verified'):
         return 'drawings' if status == 'done' else 'drawings_up_to_date'
+    if entry is not None and entry.get('kind') == 'electronics' and status in ('done', 'verified'):
+        return 'electronics' if status == 'done' else 'electronics_up_to_date'
     return COUNT_OF_STATUS.get(status, 'skipped')
 
 
@@ -286,10 +291,11 @@ def new_counts():
     files: other files (PDFs, uploads) saved this run; files_up_to_date: other files
     saved before and checked; skipped: not saved, with a reason (other files when only designs are
     wanted, a design without a design product, a download Fusion refused); unsupported: a file
-    type Fusion's API cannot export at all (electronics, drawings: see UNSUPPORTED), neither a
-    failure nor the user's choice; failed: will be tried again on the next run; linked_copies:
+    type an add-in cannot export (electronics while the Electronics option is off, or on a Fusion
+    without the electronics API; see UNSUPPORTED), neither a failure nor the user's choice; failed: will be tried again on the next run; linked_copies:
     designs exported this run that also got their experimental copy with linked parts (also in
-    exported; always 0 unless LINKED_COPIES_ENV is on)."""
+    exported; always 0 unless LINKED_COPIES_ENV is on). drawings and electronics (and their
+    "_up_to_date" counts) appear only once one was exported."""
     return dict((key, 0) for key in COUNT_KEYS)
 
 
@@ -537,13 +543,34 @@ def is_drawing(file):
     return str(getattr(file, 'fileExtension', '') or '').lower().strip('.') == DRAWING
 
 
+def is_electronics(file):
+    return str(getattr(file, 'fileExtension', '') or '').lower().strip('.') in ELECTRONICS
+
+
 # Fusion's own types other than designs: DataFile.download refuses them ("file type not available
 # for download", seen on real Fusion for .f2d, .fsch, .fbrd and .flbr) and the API has no export
 # for them, so they are recorded as unsupported (status "unsupported") without asking Fusion.
 UNSUPPORTED = { 'f2t', 'fsch', 'fbrd', 'flbr', 'fprj', 'cam360'}
-# Fusion's electronics types; the other types in UNSUPPORTED get the general reason.
+# Fusion's electronics types; the other types in UNSUPPORTED get the general reason. They are
+# exported only when the Electronics option is on (Exporter.electronics), through Fusion's
+# preview electronics API (adsk.electron), which needs Fusion from May 2026 or later.
 ELECTRONICS = {'fsch', 'fbrd', 'flbr', 'fprj'}
-ELECTRONICS_REASON = 'Electronics file (.%s) not exported: Fusion offers no export for it to add-ins.'
+ELECTRONICS_REASON = 'Electronics file (.%s) not exported: turn on the Electronics option to export it.'
+ELECTRONICS_OLD_FUSION = 'Electronics files need Fusion from May 2026 or later.'
+# What each electronics type is written as: the first is the file that decides success (EAGLE XML);
+# the others are extras whose failure is recorded and does not fail the file. A project (.fprj)
+# only holds its schematic and board, which are separate files exported on their own.
+ELECTRONICS_FORMATS = {'fbrd': ('brd', 'pdf', 'step'), 'fsch': ('sch', 'pdf'), 'flbr': ('lbr',), 'fprj': ()}
+ELECTRONICS_PRIMARY = ('brd', 'sch', 'lbr')
+# A saved electronics design always has a board and a schematic with one name, so their PDFs get
+# their own endings: "<name> v1 board.pdf" and "<name> v1 schematic.pdf" (role "pdf" for both).
+ELECTRONICS_PDF = {'fbrd': ' board.pdf', 'fsch': ' schematic.pdf'}
+
+
+def electronics_ending(extension, fmt):
+    """What follows an electronics item's stem (its name and " v<N>") for one format."""
+    return ELECTRONICS_PDF[extension] if fmt == 'pdf' else '.' + fmt
+ELECTRONICS_COVERED = 'Nothing to write: its schematic and board are exported as their own files.'
 NATIVE_REASON = 'File (.%s) not exported: Fusion offers no export for this file type to add-ins.'
 # What versions up to 0.3.1 wrote for these (their manifests are still read).
 LEGACY_NATIVE_REASON = 'Fusion cannot export this file type through its API'
@@ -738,6 +765,8 @@ def complete(entry):
     files = entry.get('files') or []
     if entry.get('kind') == 'drawing':
         return any(f.get('role') in ('dxf', 'dwg', 'pdf') for f in files)
+    if entry.get('kind') == 'electronics':
+        return bool(entry.get('covered')) or any(f.get('role') in ELECTRONICS_PRIMARY for f in files)
     if entry.get('kind') == 'file':
         return len(files) == 1
     # Optional formats do not decide completeness: valid() checks the wanted ones separately.
@@ -966,6 +995,8 @@ class Exporter:
         self.design_formats = []
         self.drawing_formats = ['dxf', 'dwg', 'pdf']
         self.retry_drawings = False
+        self.electronics = False
+        self.retry_electronics = False
         self.other_files = True
         # Also write each design's STEP (the dialog's box, the job's "step"); set by run().
         self.step = True
@@ -1068,6 +1099,10 @@ class Exporter:
         # no such export, or when Fusion would not write it (its license refused it, or it wrote
         # nothing): such a design is not opened again only for that format; the format is tried
         # again whenever the design is exported again (a newer version, or another format chosen).
+        if entry.get('kind') == 'electronics' and not entry.get('covered') and not set(
+                ELECTRONICS_FORMATS.get(str(entry.get('extension') or ''), ())).issubset(
+                {f.get('role') for f in entry.get('files', [])} | set(entry.get('format_errors') or {})):
+            return False
         if entry.get('kind', 'design') == 'design' and not set(self.design_formats).issubset(
                 {f.get('role') for f in entry.get('files', [])} | set(entry.get('unavailable_formats') or [])
                 | set(entry.get('format_errors') or {})):
@@ -1213,6 +1248,9 @@ class Exporter:
         elif self.item_kind(file) == 'design':
             self.claim_names(segments, clean(file.name, self.name_limit),
                              design_suffixes(file.versionNumber), file, ())
+        elif self.item_kind(file) == 'electronics' and ELECTRONICS_FORMATS[extension_of(file)]:
+            self.claim_names(segments, clean(file.name, self.name_limit),
+                             self.suffixes(file, ' v' + str(int(file.versionNumber))), file, ())
         elif self.item_kind(file) == 'file':
             name, extension = file_name_parts(file)
             suffix = '.' + extension if extension else ''
@@ -1230,6 +1268,14 @@ class Exporter:
         self.hold(dict(id=str(file.id)), [location + '/' + base + suffix for suffix in suffixes])
         return parts, base
 
+    def suffixes(self, file, version):
+        """The endings an item's files can have after its stem (its name is claimed with them)."""
+        if is_drawing(file):
+            return [version + '.' + fmt for fmt in ('dxf', 'dwg', 'pdf', 'png')]
+        if is_electronics(file):
+            return [version + electronics_ending(extension_of(file), fmt) for fmt in ELECTRONICS_FORMATS[extension_of(file)]]
+        return design_suffixes(file.versionNumber)
+
     def destination(self, hub, project, folders, file, short=False, owned=()):
         """Where a design goes: (stem path without extension, facts for its manifest entry).
 
@@ -1241,7 +1287,7 @@ class Exporter:
         if not short:
             segments = self.segments(hub, project, folders)
             parts, base = self.claim_names(segments, clean(file.name, self.name_limit),
-                                           ([version + '.' + fmt for fmt in ('dxf', 'dwg', 'pdf', 'png')] if is_drawing(file) else design_suffixes(file.versionNumber)),
+                                           self.suffixes(file, version),
                                            file, owned)
             directory = self.root.joinpath(*parts)
             stem = directory / (base + version)
@@ -1376,6 +1422,7 @@ class Exporter:
         self._older_resolved = {}
         self.drawing_cancelled = cancelled
         self.drawing_timeouts = 0
+        self.electronics_timeouts = 0
         self.other_files = bool(other_files)
         self.run_info['f3z_bundles'] = bool(f3z_bundles) and bool(designs)
         self.step = bool(step)
@@ -1473,7 +1520,7 @@ class Exporter:
                     self.log('memory guard: off')
                 finishing = None  # the folder in which the limit was reached: only its other files go on
                 for hub, project, folders, file in drawings_last(walk(data, unreadable, None if selection.everything else selection,
-                                                        visiting, self.prepare_names, self.name_limit)):
+                                                        visiting, self.prepare_names, self.name_limit), self.electronics):
                     if cancelled():
                         self.run_info.update(cancelled=True, canceled=True)
                         break
@@ -1674,7 +1721,15 @@ class Exporter:
 
     def item_kind(self, file):
         """What the progress text calls an item: 'design' or 'file'."""
-        return 'drawing' if is_drawing(file) else ('design' if str(file.fileExtension).lower() == 'f3d' else 'file')
+        return self.kind_of(file)
+
+    def kind_of(self, file):
+        """'drawing', 'electronics' (only while the Electronics option is on), 'design' or 'file'."""
+        if is_drawing(file):
+            return 'drawing'
+        if self.electronics and is_electronics(file):
+            return 'electronics'
+        return 'design' if str(file.fileExtension).lower() == 'f3d' else 'file'
 
     @staticmethod
     def item_key(hub, project, file):
@@ -1695,9 +1750,10 @@ class Exporter:
         self.last_error = None
         began = self.clock()
         key = self.item_key(hub, project, file)
-        kind = 'drawing' if is_drawing(file) else ('design' if str(file.fileExtension).lower() == 'f3d' else 'file')
+        kind = self.kind_of(file)
         entry = entries.get(key)
-        if entry and entry.get('status') == 'crashed' and not self.retry_drawings:
+        if entry and entry.get('status') == 'crashed' and not (
+                self.retry_electronics if kind == 'electronics' else self.retry_drawings):
             counts['skipped'] += 1
             return 'crashed'
         if entry and self.valid(entry):
@@ -1713,7 +1769,7 @@ class Exporter:
                 self.record(entry)  # its files' times were recorded now; else nothing to save
             self.tidy_older_versions(entry)
             return 'verified'
-        previous_drawing = entry if kind == 'drawing' else None
+        previous_drawing = entry if kind in ('drawing', 'electronics') else None
         entry = {'key': key, 'kind': kind, 'hub': hub.name, 'project': project.name, 'path': list(folders),
                  'name': file.name, 'id': str(file.id), 'version': int(file.versionNumber),
                  'date': file.dateModified, 'files': [], 'status': 'skipped', 'error': None,
@@ -1740,6 +1796,8 @@ class Exporter:
         self.log('exporting ' + key)
         if kind == 'drawing':
             trouble = self.export_drawing(hub, project, folders, file, entry, owned, previous_drawing)
+        elif kind == 'electronics':
+            trouble = self.export_electronics(hub, project, folders, file, entry, owned, previous_drawing)
         elif kind == 'file' and unsupported_reason(file) is not None:
             # Never handed to Fusion: neither a failure nor something the user left out.
             entry.update(status='unsupported', error=unsupported_reason(file))
@@ -1814,6 +1872,64 @@ class Exporter:
             else:
                 self.drawing_timeouts = 0
             partial = getattr(self.adapter, 'drawing_paths', [])
+            entry['files'] = kept + [dict(file_info(Path(path), self.root), role=Path(path).suffix[1:]) for path in partial]
+            entry.update(status='failed', error=str(error))
+            if self.drawing_cancelled():
+                entry['status'] = 'skipped'
+                self.run_info.update(cancelled=True, canceled=True)
+            return self.trouble(error)
+
+    def export_electronics(self, hub, project, folders, file, entry, owned, previous=None):
+        """One electronics file (.fbrd, .fsch, .flbr; a .fprj only holds the other two). Like a
+        drawing: a crash marker is recorded before Fusion is asked, the file is opened alone, waited
+        for within a bound and closed without saving; a failure is recorded and the run goes on."""
+        extension = extension_of(file)
+        entry['extension'] = extension
+        if not ELECTRONICS_FORMATS[extension]:
+            entry.update(status='done', error=None, covered=ELECTRONICS_COVERED)
+            return
+        if self.run_info.get('electronics_stuck'):
+            entry.update(status='skipped', error=ELECTRONICS_STUCK)
+            return
+        kept = []
+        self.adapter.electronics_paths = []
+        try:
+            stem, facts = self.destination(hub, project, folders, file, owned=owned)
+            entry.update(facts)
+            pending = dict(entry, status='crashed', error='Fusion closed or stopped responding while exporting this electronics file, so it is skipped. Export it in Fusion with File > Export, or run again with Retry electronics files that closed Fusion.')
+            entry.update(pending)
+            self.journal.append(pending)
+            if previous:
+                for info in previous.get('files', []):
+                    path = self.root / info['path']
+                    try:
+                        if path.is_file() and path.stat().st_size == info.get('bytes') and checks.file_sha256(path) == info.get('sha256'):
+                            kept.append(info)
+                    except OSError:
+                        pass
+            formats = [fmt for fmt in ELECTRONICS_FORMATS[extension] if fmt not in {f.get('role') for f in kept}]
+            written = self.adapter.export_electronics(file, stem, formats, getattr(self, 'drawing_cancelled', lambda: False))
+            details = dict(getattr(self.adapter, 'details', {}) or {})
+            replaced = {str(Path(path).relative_to(self.root).as_posix()) for path in written}
+            kept = [info for info in kept if info['path'] not in replaced]
+            entry['files'] = kept + [dict(file_info(Path(path), self.root), role=Path(path).suffix[1:]) for path in written]
+            self.electronics_timeouts = 0
+            entry.update(details)
+            entry.update(status='done', error=None)
+        except ElectronicsUnavailable as error:
+            entry.update(status='unsupported', error=str(error), files=kept)
+        except OpenInFusion as error:
+            entry.update(status='skipped', error=str(error), files=kept)
+        except Exception as error:
+            if isinstance(error, ElectronicsTimeout):
+                self.electronics_timeouts += 1
+                if (self.electronics_timeouts >= ELECTRONICS_TIMEOUT_LIMIT
+                        or getattr(self.adapter, 'electronics_stuck', False)):
+                    self.run_info['electronics_stuck'] = True
+                    self.log('electronics stopped: Fusion is stuck')
+            else:
+                self.electronics_timeouts = 0
+            partial = getattr(self.adapter, 'electronics_paths', [])
             entry['files'] = kept + [dict(file_info(Path(path), self.root), role=Path(path).suffix[1:]) for path in partial]
             entry.update(status='failed', error=str(error))
             if self.drawing_cancelled():
@@ -2229,6 +2345,8 @@ class Exporter:
     def longest_suffix(self):
         """The longest suffix a design's stem gets in this run, for the path-length checks: the
         experimental copy's only while it is on, so the default layout is as before it existed."""
+        if self.electronics:
+            return ' schematic.pdf'
         return LINKED_SUFFIX if self.linked_copies else '.step'
 
     def export_checked(self, file, stem, entry):
@@ -2345,11 +2463,25 @@ class NotSaved(Exception):
 class DrawingTimeout(NotSaved):
     """A drawing did not finish opening within fusion.DRAWING_OPEN_TIMEOUT."""
 
-def drawings_last(items):
-    drawings = []
+
+class ElectronicsTimeout(NotSaved):
+    """An electronics file did not finish opening within fusion.ELECTRONICS_OPEN_TIMEOUT."""
+
+
+class ElectronicsUnavailable(NotSaved):
+    """This Fusion has no electronics API (it needs Fusion from May 2026 or later): recorded as
+    unsupported, not as a failure."""
+
+def drawings_last(items, electronics=False):
+    """items with the drawings after everything else and, when the Electronics option is on, the
+    electronics files after those (the riskiest items last)."""
+    drawings, boards = [], []
     for item in items:
         if is_drawing(item[3]):
             drawings.append(item)
+        elif electronics and is_electronics(item[3]):
+            boards.append(item)
         else:
             yield item
     yield from drawings
+    yield from boards

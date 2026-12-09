@@ -331,11 +331,12 @@ class ValidationTests(JobTestCase):
     def test_drawing_and_design_format_keys_reach_the_export_settings(self):
         job = jobs.validate(dict(protocol=1, id='j', requested=REQUESTED, output_dir=str(self.output),
                                  drawings=False, drawing_formats=['pdf'], retry_drawings=True,
-                                 design_formats=['stl', 'obj']), 'j')
-        self.assertEqual([job.config[name] for name in jobs.SETTINGS], [False, ['pdf'], True, ['stl', 'obj']])
+                                 design_formats=['stl', 'obj'], electronics=True, retry_electronics=True), 'j')
+        self.assertEqual([job.config[name] for name in jobs.SETTINGS],
+                         [False, ['pdf'], True, ['stl', 'obj'], True, True])
         plain = jobs.validate(dict(protocol=1, id='j', requested=REQUESTED, output_dir=str(self.output)), 'j')
         self.assertFalse(any(name in plain.config for name in jobs.SETTINGS))  # autorun's defaults apply
-        self.assertTrue({'drawings', 'design_formats'} <= set(jobs.FEATURES))
+        self.assertTrue({'drawings', 'design_formats', 'electronics'} <= set(jobs.FEATURES))
 
 
 class HeartbeatTests(JobTestCase):

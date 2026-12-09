@@ -22,6 +22,11 @@ DRAWINGS_WHY = ('Each drawing as DXF (with its layers), DWG and PDF, after the d
                 'Off by default. Fusion may show an Autodesk error report after a drawing; '
                 'your files are complete; you can close it. If Fusion stops responding while exporting a drawing, '
                 'save your work, quit Fusion and export again; that drawing is skipped next time.')
+ELECTRONICS_WHY = ('Each board as an EAGLE .brd, a PDF and a STEP (the 3D board); each schematic as an EAGLE '
+                   '.sch and a PDF; each library as an EAGLE .lbr. After the designs and drawings. '
+                   'Needs Fusion from May 2026 or later: its electronics export is a preview. '
+                   'Off by default. If Fusion stops responding while exporting one, save your work, quit Fusion '
+                   'and export again; that file is skipped next time.')
 STEP_WHY = ('A STEP file opens in almost any CAD program; the .f3d opens only in Fusion. For an assembly the '
             'STEP is the file that holds the geometry of all its linked parts.')
 STEP_OFF_NOTE = 'Without STEP you get only .f3d files, which open only in Fusion.'
@@ -61,17 +66,17 @@ BROWSE = 'Browse…'
 OLD_FUSION = ('Choosing projects or folders needs a newer Fusion (update Fusion to get it). '
               'This one can export everything.')
 # Dialog size in Fusion's units: wide enough for project names in the tree beside its boxes.
-# 870 high: on a screen 1080 points high every control is in view at first (the tree is last),
+# 880 high: on a screen 1080 points high every control is in view at first (the tree is last),
 # also the note shown while the STEP box is unchecked, the ones under the tool libraries and .f3z boxes
 # and the one under the older-versions choice (each row about 30 units: the controls above the tree
-# come to about 480, with the tree's 260 and the OK row below them).
-DIALOG_SIZE = (520, 870)
+# come to about 510, with the tree's 250 and the OK row below them).
+DIALOG_SIZE = (520, 880)
 DIALOG_MINIMUM = (380, 460)
 # The tree's height in Fusion's units, set explicitly on the HTML input when it is made and again
 # each time it is shown (on macOS, test builds showed the tree collapsed to a ~40-unit strip when
 # nothing but the page's own content decided its height). The page (ui/tree.html) holds the same
 # minimum in its CSS, so its content height never falls below it either.
-TREE_MIN_HEIGHT = 260
+TREE_MIN_HEIGHT = 250
 TREE_MAX_HEIGHT = 0  # 0: no maximum, the tree grows with the dialog (given at creation only)
 PATH_LIMIT = 64  # longer output folders are shown with their middle cut out (full path as tooltip)
 TREE_HTML = Path(__file__).resolve().parent.parent / 'ui' / 'tree.html'
@@ -201,6 +206,9 @@ class Picker:
         self.drawings_box = inputs.addBoolValueInput('fbx_drawings', 'Drawings (DXF, DWG and PDF)', True, '', remembered.get('drawings') is True)
         describe(self.drawings_box, DRAWINGS_WHY, trace)
         self.retry_drawings_box = inputs.addBoolValueInput('fbx_retry_drawings', 'Retry drawings that closed Fusion', True, '', False)
+        self.electronics_box = inputs.addBoolValueInput('fbx_electronics', 'Electronics (EAGLE, PDF and STEP)', True, '', remembered.get('electronics') is True)
+        describe(self.electronics_box, ELECTRONICS_WHY, trace)
+        self.retry_electronics_box = inputs.addBoolValueInput('fbx_retry_electronics', 'Retry electronics that closed Fusion', True, '', False)
         self.refresh_drawing_retry()
         self.tools_box = inputs.addBoolValueInput('fbx_tools', TOOL_LIBRARIES, True, '',
                                                   remembered.get('tool_libraries') is not False)
@@ -267,10 +275,14 @@ class Picker:
             saved = {'entries': []}
         try:
             replay(saved, Journal(root / 'manifest.journal').read())
-            self.retry_drawings_box.isVisible = any(e.get('status') == 'crashed' for e in saved.get('entries', []))
+            crashed = [e for e in saved.get('entries', []) if e.get('status') == 'crashed']
+            self.retry_drawings_box.isVisible = any(e.get('kind') != 'electronics' for e in crashed)
+            self.retry_electronics_box.isVisible = any(e.get('kind') == 'electronics' for e in crashed)
         except (OSError, ValueError, TypeError, AttributeError, KeyError):
             self.retry_drawings_box.isVisible = False
+            self.retry_electronics_box.isVisible = False
         self.retry_drawings_box.value = False
+        self.retry_electronics_box.value = False
 
     @property
     def other_files(self):
@@ -310,6 +322,14 @@ class Picker:
     @property
     def retry_drawings(self):
         return bool(self.retry_drawings_box.isVisible and self.retry_drawings_box.value)
+
+    @property
+    def electronics(self):
+        return bool(self.electronics_box.value)
+
+    @property
+    def retry_electronics(self):
+        return bool(self.retry_electronics_box.isVisible and self.retry_electronics_box.value)
 
     @property
     def choosing(self):
@@ -372,7 +392,7 @@ class Picker:
 
     def remember(self):
         settings.store(dict(output=self.output, mode=self.mode.selectedItem.name if self.mode.selectedItem
-                            else EVERYTHING, design_formats=self.design_formats, drawings=self.drawings, drawing_formats=['dxf', 'dwg', 'pdf'], other_files=self.other_files, step=self.step,
+                            else EVERYTHING, design_formats=self.design_formats, drawings=self.drawings, electronics=self.electronics, drawing_formats=['dxf', 'dwg', 'pdf'], other_files=self.other_files, step=self.step,
                             older_versions=self.older_versions, tool_libraries=self.tool_libraries,
                             f3z_bundles=self.f3z_bundles),
                        drop=('linked_copies', 'keep_latest_only'))

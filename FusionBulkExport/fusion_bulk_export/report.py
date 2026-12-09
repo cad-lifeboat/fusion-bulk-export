@@ -29,6 +29,8 @@ LABEL = {'crashed': 'Fusion closed', 'failed': 'Failed', 'unreadable': 'Not read
 # user, so they are counted and named apart from both.
 UNSUPPORTED_NEXT = 'To keep a copy, open it in Fusion and use File > Export.'
 DRAWING_NEXT = 'To keep a copy, open the drawing in Fusion and use File > Export (PDF).'
+ELECTRONICS_NEXT = 'To export it, turn on Electronics (--electronics), then export again.'
+ELECTRONICS_OLD_NEXT = 'Update Fusion to the May 2026 release or later, then export again.'
 
 
 def unsupported_text(count):
@@ -46,7 +48,7 @@ LINKS_OUT_OF_DATE = ('Some of its links are out of date: a linked design has a n
                      'if you want the newer ones.')
 # The file roles of a design (checks.file_role). The experimental copy with linked parts exists only
 # in folders exported with the testing switch core.LINKED_COPIES_ENV on.
-ROLE_LABEL = {**{f: f.upper() for f in ('iges', 'sat', 'smt', 'stl', '3mf', 'obj', 'usd')}, 'obj_material': 'MTL', 'dxf': 'DXF', 'dwg': 'DWG', 'pdf': 'PDF', 'thumbnail': 'Picture', 'archive': 'F3D', 'step': 'STEP', 'archive_with_linked_parts': 'F3D with linked parts (experimental)',
+ROLE_LABEL = {**{f: f.upper() for f in ('iges', 'sat', 'smt', 'stl', '3mf', 'obj', 'usd')}, 'obj_material': 'MTL', 'dxf': 'DXF', 'dwg': 'DWG', 'pdf': 'PDF', 'brd': 'BRD', 'sch': 'SCH', 'lbr': 'LBR', 'thumbnail': 'Picture', 'archive': 'F3D', 'step': 'STEP', 'archive_with_linked_parts': 'F3D with linked parts (experimental)',
               'f3z_bundle': 'F3Z'}
 def formats_note(entry):
     """Which optional formats were not saved for a design, and why, or None."""
@@ -73,8 +75,14 @@ def next_step(status, error):
     if status == 'done':
         return ''
     if status == 'crashed':
+        if 'electronics' in text:
+            return 'To try this file again, use "Retry electronics that closed Fusion" (--retry-electronics).'
         return 'To try this drawing again, use "Retry drawings that closed Fusion" (--retry-drawings).'
     if status == 'unsupported':
+        if 'may 2026' in text:
+            return ELECTRONICS_OLD_NEXT
+        if 'electronics option' in text:
+            return ELECTRONICS_NEXT
         return DRAWING_NEXT if 'drawing' in text else UNSUPPORTED_NEXT
     if status == 'skipped':
         if 'not a fusion design' in text:
@@ -117,7 +125,7 @@ def items(manifest, run_info=None):
         picture = (entry.get('thumbnail') or next((f for f in entry.get('files', []) if f.get('role') == 'thumbnail'), {})).get('path') if status == 'done' else None
         links = entry.get('references')
         bundle = bundle_info(entry)
-        result.append(dict(status=status, kind=entry.get('kind') if entry.get('kind') in ('file', 'drawing') else 'design',
+        result.append(dict(status=status, kind=entry.get('kind') if entry.get('kind') in ('file', 'drawing', 'electronics') else 'design',
                            position=position, path=[str(part) for part in entry.get('path') or []],
                            bundle=bundle['path'] if bundle else '',
                            hub=entry.get('hub') or '', project=entry.get('project') or '',
@@ -129,7 +137,8 @@ def items(manifest, run_info=None):
                            archive_off=status == 'done' and entry.get('archive') == ARCHIVE_OFF,
                            warnings=warnings, step_note=step['note'] or '',
                            format_problems=(formats_note(entry) or '') if status == 'done' else '',
-                           note='; '.join(filter(None, (step['note'], formats_note(entry) if status == 'done' else None))),
+                           note='; '.join(filter(None, (step['note'], formats_note(entry) if status == 'done' else None,
+                                                     entry.get('covered') if status == 'done' else None))),
                            thumbnail=picture or '',
                            has_links=entry.get('has_references'), links=len(links) if links else 0,
                            links_out_of_date=bool(entry.get('references_out_of_date')),
@@ -399,7 +408,7 @@ def file_links(row):
     """The links to an item's files, labeled as the report labels them."""
     esc = html.escape
     roles = row.get('roles') or [None] * len(row['files'])
-    return ' '.join('<a href="%s">%s</a>' % (esc(link(path)), esc(ROLE_LABEL.get(role) if row['kind'] in ('design', 'drawing')
+    return ' '.join('<a href="%s">%s</a>' % (esc(link(path)), esc(ROLE_LABEL.get(role) if row['kind'] in ('design', 'drawing', 'electronics')
                                                                   and role in ROLE_LABEL else (
                                                                       path.rsplit('.', 1)[-1].upper()
                                                                       if '.' in path.rsplit('/', 1)[-1] else 'File')))
@@ -510,8 +519,9 @@ def render_html(manifest, run_info, counts):
         then = (NEXT_STEP.get(run_info.get('stopped_code'))
                 if run_info.get('stopped_code') in ('memory', 'account_changed') else None)
         out.append('<p class="stop">The run stopped itself: %s</p>' % esc(reason + (' ' + then if then else '')))
-    designs = [row for row in rows if row['kind'] not in ('file', 'drawing')]
+    designs = [row for row in rows if row['kind'] not in ('file', 'drawing', 'electronics')]
     drawings = [row for row in rows if row['kind'] == 'drawing']
+    electronics = [row for row in rows if row['kind'] == 'electronics']
     others = [row for row in rows if row['kind'] == 'file']
     totals = {}
     for row in designs:
@@ -555,6 +565,8 @@ def render_html(manifest, run_info, counts):
     out += slow_html(rows)
     out += assemblies_html(assemblies, manifest, run_info)
     out += designs_html(designs, drawings)
+    if electronics:
+        out += table_html(electronics, 'Electronics', 'Electronics file')
     if others:
         out += table_html(others, 'Other files', 'File')
     out += tool_libraries_html(manifest, run_info)
@@ -922,6 +934,8 @@ def summary(counts, run_info, manifest, output, page=None):
     rows = [['Exported now', counts.get('exported', 0)]]
     if counts.get('drawings'):
         rows.append(['Drawings exported (%s)' % drawing_formats_text(run_info.get('drawing_formats')), counts['drawings']])
+    if counts.get('electronics'):
+        rows.append(['Electronics files exported', counts['electronics']])
     for label, value in (('Already up to date', counts.get('up_to_date', 0)),
                          ('Other files saved', counts.get('files', 0)),
                          ('Other files up to date', counts.get('files_up_to_date', 0)),
@@ -934,6 +948,8 @@ def summary(counts, run_info, manifest, output, page=None):
     notes = []
     if counts.get('drawings'):
         notes.append('Exported %s (%s).' % (plural(counts['drawings'], 'drawing'), drawing_formats_text(run_info.get('drawing_formats'))))
+    if counts.get('electronics'):
+        notes.append('Exported %s (EAGLE files, PDF and STEP).' % plural(counts['electronics'], 'electronics file'))
     off = drawings_off_count(manifest)
     if off:
         notes.append('%s not exported (drawing export is off).' % plural(off, 'drawing'))
@@ -979,6 +995,8 @@ def summary(counts, run_info, manifest, output, page=None):
                      % (plural(slow, 'item'), '' if slow == 1 else ' each', form(slow, 'it', 'them')))
     if run_info.get('drawings_stuck'):
         notes.append(DRAWINGS_STUCK_NOTE)
+    if run_info.get('electronics_stuck'):
+        notes.append(ELECTRONICS_STUCK_NOTE)
     unreadable = len(run_info.get('discovery_errors') or [])
     if unreadable:
         notes.append('%s could not be read.' % plural(unreadable, 'folder'))
@@ -988,6 +1006,7 @@ def summary(counts, run_info, manifest, output, page=None):
                 notes=notes, output=str(output), report=str(page) if page else '')
 
 
+ELECTRONICS_STUCK_NOTE = 'Electronics export stopped: Fusion stayed stuck on electronics files. The other items were exported. Save your work, quit Fusion, open it again and run the export again for the rest.'
 DRAWINGS_STUCK_NOTE = 'Drawing export stopped: Fusion stayed stuck on drawings. The other items were exported. Save your work, quit Fusion, open it again and run the export again for the rest.'
 
 

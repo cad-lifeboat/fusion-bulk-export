@@ -594,7 +594,7 @@ class ExportTests(unittest.TestCase):
             self.assertIn(reason, entries[mode]['error'])
             self.assertEqual(entries[mode]['files'], [])
         self.assertEqual(entries['board']['error'],
-                         'Electronics file (.fbrd) not exported: Fusion offers no export for it to add-ins.')
+                         'Electronics file (.fbrd) not exported: turn on the Electronics option to export it.')
         self.assertEqual([b.downloads for b in boards], [[], []])  # not even asked: no extra API calls
         self.assertEqual([p.name for p in (self.root / 'Hub' / 'Project').iterdir()], [])  # nothing left over
         for file in files:

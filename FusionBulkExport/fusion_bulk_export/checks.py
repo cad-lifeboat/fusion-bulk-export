@@ -10,6 +10,7 @@ adsk), so they also run outside Fusion.
   with no solid bodies at all only a note (see step_verdict(); other differences are only
   recorded).
 - drawing_facts(): do a DXF, DWG or PDF drawing file start and end the way its format does.
+- electronics_facts(): is an exported electronics file whole: EAGLE XML (.brd, .sch, .lbr), STEP or PDF.
 - format_facts(): the optional design formats (IGES, SAT, SMT, STL, 3MF, OBJ, USD) are not empty
   or cut off.
 - check_folder(): "Check this folder": every finished item of an export folder checked again,
@@ -22,6 +23,7 @@ import json
 import os
 from pathlib import Path
 import re
+from xml.parsers import expat
 import zipfile
 
 from .journal import Journal, replay
@@ -104,6 +106,48 @@ def drawing_facts(path, role):
     if b'%%EOF' not in tail:
         problems.append('PDF truncated (no %%EOF)')
     return problems
+
+
+ELECTRONICS_XML = {'brd': 'BRD', 'sch': 'SCH', 'lbr': 'LBR'}
+
+
+def eagle_problems(path, label):
+    """Problems for an EAGLE XML file (a board, schematic or library): it must be well-formed XML
+    whose root element is "eagle". Read in chunks; no external file or entity is ever fetched."""
+    size = os.stat(long_path(path)).st_size
+    if size == 0:
+        return [label + ' file is empty']
+    root = []
+    parser = expat.ParserCreate()
+    parser.SetParamEntityParsing(expat.XML_PARAM_ENTITY_PARSING_NEVER)
+    parser.StartElementHandler = lambda name, attributes: root.append(name) if not root else None
+    try:
+        with open(long_path(path), 'rb') as stream:
+            while True:
+                chunk = stream.read(CHUNK)
+                parser.Parse(chunk, not chunk)
+                if not chunk:
+                    break
+    except expat.ExpatError:
+        return [label + ' is not whole XML (cut off or damaged)']
+    if root != ['eagle']:
+        return [label + ' is not an EAGLE file (its first element is not "eagle")']
+    return []
+
+
+def electronics_facts(path, role):
+    """Problems (short texts, no names) for one exported electronics file of this role: brd, sch
+    and lbr are EAGLE XML (eagle_problems), step the usual STEP start and end (step_facts), pdf the
+    drawing PDF check. Other roles are not checked."""
+    if role in ELECTRONICS_XML:
+        return eagle_problems(path, ELECTRONICS_XML[role])
+    if role == 'step':
+        if os.stat(long_path(path)).st_size == 0:
+            return ['STEP file is empty']
+        return step_facts(path)[0]
+    if role == 'pdf':
+        return drawing_facts(path, 'pdf')
+    return []
 
 
 def archive_facts(path, full=True):
@@ -650,6 +694,17 @@ def check_folder(root, strict=False, show=None):
                     problems.extend(found)
                     bad += bool(found)
             totals['drawings_bad'] = totals.get('drawings_bad', 0) + bad
+        elif entry.get('kind') == 'electronics':
+            totals['electronics'] = totals.get('electronics', 0) + 1
+            line = 'electronics, ' + (plural(len(files), 'file') if files else 'covered by its own files')
+            bad = 0
+            for info in files:
+                path = root / info.get('path', '')
+                if os.path.isfile(long_path(path)):
+                    found = electronics_facts(path, file_role(info))
+                    problems.extend(found)
+                    bad += bool(found)
+            totals['electronics_bad'] = totals.get('electronics_bad', 0) + bad
         elif entry.get('kind') == 'file':
             totals['other_files'] += 1
             line = 'other file, ' + plural(len(files), 'file')

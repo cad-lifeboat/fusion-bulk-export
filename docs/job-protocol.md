@@ -66,7 +66,7 @@ reads every `*.json` in `agents/` and picks an agent by its `exporter` and `feat
   "jobs_dir": "/Users/someone/.cad-export/jobs",
   "features": ["export", "inventory", "designs_by_id", "include_references", "hubs", "step", "step_only",
                "f3z_bundles", "tool_libraries", "older_versions", "cancel", "canceled", "drawings",
-               "design_formats"]
+               "design_formats", "electronics"]
 }
 ```
 
@@ -194,7 +194,36 @@ Each drawing gets an entry in `manifest.json` `entries` with `kind: "drawing"` (
 - `open_seconds` is how long Fusion took to open the drawing.
 - `status` is `crashed` when Fusion closed while exporting the drawing. The entry says so in
   `error`, and later runs skip the drawing until a run sets `retry_drawings`.
-- Run counts have `drawings` and `drawings_up_to_date` (see the manifest schema).
+- Run counts have `drawings` and `drawings_up_to_date` (see the manifest schema); the job status `counts` has them once a drawing was exported.
+
+#### Electronics
+
+An agent lists `electronics` in `features` when it takes these two keys; an older agent refuses
+them with `invalid_job` ("Unknown field"). They are checked as in an `autorun.json` job.
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `electronics` | boolean | `false` | Also export electronics, after the designs and drawings: a board (`.fbrd`) as an EAGLE `.brd`, a `.pdf` and a `.step` (the 3D board); a schematic (`.fsch`) as an EAGLE `.sch` and a `.pdf`; a library (`.flbr`) as an EAGLE `.lbr`. A project (`.fprj`) writes nothing: its schematic and board are separate files. Off by default: they are recorded as `unsupported` ("turn on the Electronics option"). |
+| `retry_electronics` | boolean | `false` | Try again electronics files recorded as `crashed` (Fusion closed while exporting them). Without it they are skipped. |
+
+It needs Fusion from May 2026 or later (the electronics API is a preview). On an older Fusion each
+file is recorded as `unsupported` ("Electronics files need Fusion from May 2026 or later.") and the
+export goes on. A wrong type is refused with a message naming the key.
+
+#### Electronics records
+
+Each electronics file gets an entry in `manifest.json` `entries` with `kind: "electronics"` (fields:
+[manifest-schema.md](manifest-schema.md#electronics)).
+
+- `files` hold one item per written file, with role `brd`, `sch`, `lbr`, `pdf` or `step`. The
+  entry is `done` when the EAGLE file was written, else `failed`. A `pdf` or `step` Fusion would not
+  write is named in `format_errors` and the entry is still `done`.
+- A project is `done` with no `files` and a `covered` note.
+- Each file is opened alone and closed without saving, and Fusion is given a few seconds to settle
+  before the next one. `status` is `crashed` when Fusion closed while exporting the file; later runs
+  skip it until a run sets `retry_electronics`.
+- Run counts, and the job status `counts` once one was exported, have `electronics` and
+  `electronics_up_to_date`.
 
 ### Claiming, queuing and running
 
@@ -425,6 +454,7 @@ minus reading `autorun.json`).
 | `max_designs` | `limit` | Renamed. |
 | `memory_guard` | `memory_guard` | Exists. |
 | `drawings`, `drawing_formats`, `retry_drawings`, `design_formats` | the same names | The same meaning (see [Drawings and extra design formats](#drawings-and-extra-design-formats)). |
+| `electronics`, `retry_electronics` | the same names | The same meaning (see [Electronics](#electronics)). |
 | `hub_timeout_seconds` | `hub_timeout_seconds` | Exists. |
 | `.cancel` file | `STOP` in the output folder | **New** place; the export's `cancelled()` check looks at both. |
 | status file | `autorun.log` lines, `autorun-result.json` at the end | **New** (progress callback already gives every value). |

@@ -300,6 +300,8 @@ class Execute(adsk.core.CommandEventHandler):
                 _code['export'](app, selection, _picker.output, show=show_results,
                                 other_files=_picker.other_files, drawings=getattr(_picker, 'drawings', False),
                                 retry_drawings=getattr(_picker, 'retry_drawings', False), step=getattr(_picker, 'step', None),
+                                electronics=getattr(_picker, 'electronics', False),
+                                retry_electronics=getattr(_picker, 'retry_electronics', False),
                                 design_formats=getattr(_picker, 'design_formats', []),
                                 older_versions=getattr(_picker, 'older_versions', None),
                                 tool_libraries=getattr(_picker, 'tool_libraries', None),

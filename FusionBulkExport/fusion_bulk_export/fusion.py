@@ -8,8 +8,10 @@ import time
 
 import adsk.core
 import adsk.fusion
-from .core import (DRAWING_REASON, RECIPE_BOTH, RECIPE_COMPUTE, RECIPE_INNERMOST, UNSUPPORTED, native_reason,
-                   DrawingTimeout, NonDesign, NotSaved, OpenInFusion, StepNotWritten, collection, disk_full, is_drawing)
+from . import checks
+from .core import (DRAWING_REASON, ELECTRONICS_OLD_FUSION, RECIPE_BOTH, RECIPE_COMPUTE, RECIPE_INNERMOST, UNSUPPORTED,
+                   native_reason, DrawingTimeout, electronics_ending, ElectronicsTimeout, ElectronicsUnavailable, NonDesign, NotSaved,
+                   OpenInFusion, StepNotWritten, collection, disk_full, extension_of, is_drawing, is_electronics)
 from .names import LINKED_SUFFIX, fusion_path, long_path
 from .staging import Staging
 from .upaxis import up_axis
@@ -18,7 +20,7 @@ from .upaxis import up_axis
 # asking Fusion; download() refuses them too, in case it is ever handed one.
 FUSION_NATIVE = UNSUPPORTED | {'f2d'}
 # A drawing opened hidden never finished opening on Fusion 2707 (no sheets after 40 minutes,
-# mini512 2026-12-07); opened shown it was ready in seconds. It is closed again after export.
+# macOS, 2026-12-07); opened shown it was ready in seconds. It is closed again after export.
 DRAWING_OPEN_VISIBLE = True
 # The whole wait for one drawing (opening it and its sheets showing) is at most this long; then it is
 # closed without saving, recorded as failed, and the run goes on (core.DRAWING_TIMEOUT_LIMIT in a
@@ -27,6 +29,14 @@ DRAWING_OPEN_TIMEOUT = 10 * 60
 DRAWING_SETTLE_SECONDS = 10
 # Seconds each try waits for Fusion to write a drawing file after its export call returned; two tries.
 DRAWING_WRITE_WAITS = (3, 10)
+# Electronics files (the preview adsk.electron API, Fusion from May 2026): one is open at a time,
+# opened shown (as the drawings are), waited for within a bound, closed without saving, and Fusion is
+# let settle before the next one (real Fusion crashed on a board closed and a schematic opened at
+# once).
+ELECTRONICS_OPEN_TIMEOUT = 5 * 60
+ELECTRONICS_SETTLE_SECONDS = 5
+ELECTRONICS_WRITE_WAIT = 10   # seconds to wait for a file Fusion was asked to write
+ELECTRONICS_PRODUCTS = {'fbrd': 'Board', 'fsch': 'Schematic', 'flbr': 'Library'}
 POLL_SECONDS = 0.25
 STABLE_POLLS = 4
 PRODUCT_TRIES = 5         # a just-opened document's products can fail to read the first time
@@ -325,7 +335,7 @@ class FusionAdapter:
             return candidate, False
         existing = None
         before = self.snapshot()
-        document = self.app.documents.open(data_file, DRAWING_OPEN_VISIBLE if is_drawing(data_file) else False)
+        document = self.app.documents.open(data_file, DRAWING_OPEN_VISIBLE if (is_drawing(data_file) or is_electronics(data_file)) else False)
         if not document:
             raise failure('Fusion could not open the %s' % what)
         # Fusion may hand back a document that was open already: that one is not closed.
@@ -370,7 +380,7 @@ class FusionAdapter:
             shutil.rmtree(long_path(folder), ignore_errors=True)
 
     def export_drawing(self, data_file, stem, formats, cancelled=lambda: False):
-        before = self.open_ids()
+        before = self.snapshot()
         document, opened = None, False
         paths, unavailable = [], []
         self.drawing_paths = paths
@@ -441,6 +451,77 @@ class FusionAdapter:
                 if timed_out and not closed:
                     self.drawing_stuck = True
             self.close_opened(before)
+
+    def export_electronics(self, data_file, stem, formats, cancelled=lambda: False):
+        """Write an electronics file's exports (formats, in order: brd or sch or lbr first, then pdf and
+        step) as <stem>.<format>; returns the paths. The first format is the file's own EAGLE export:
+        when it fails, this raises. A later one that fails is recorded in details['format_errors'] and
+        the rest go on. Raises ElectronicsUnavailable when this Fusion has no adsk.electron.
+        The file is opened alone, never saved, closed, and Fusion is let settle before the next."""
+        self.details = {}
+        paths = []
+        self.electronics_paths = paths
+        self.electronics_stuck = False
+        try:
+            electron = importlib.import_module('adsk.electron')
+        except ImportError:
+            raise ElectronicsUnavailable(ELECTRONICS_OLD_FUSION)
+        before = self.snapshot()
+        document, opened = None, False
+        began = time.monotonic()
+        timed_out = False
+        errors = {}
+        try:
+            document, opened = self.acquire(data_file, 'electronics file', NotSaved, OpenInFusion)
+            deadline = began + ELECTRONICS_OPEN_TIMEOUT
+            kind = ELECTRONICS_PRODUCTS[extension_of(data_file)]
+            while True:
+                if cancelled():
+                    raise NotSaved('Electronics export canceled')
+                product = electronics_product(document, electron, kind)
+                if product is not None:
+                    break
+                if time.monotonic() >= deadline:
+                    timed_out = True
+                    raise ElectronicsTimeout('Timed out waiting for the electronics file to open')
+                adsk.doEvents()
+                time.sleep(POLL_SECONDS)
+            self.details['open_seconds'] = round(time.monotonic() - began, 3)
+            staging = self.stage()
+            for number, fmt in enumerate(formats):
+                if cancelled():
+                    raise NotSaved('Electronics export canceled')
+                staged = staging.path('.' + fmt)
+                try:
+                    write_electronics(product, fmt, staged)
+                    problems = wait_for_electronics(staged, fmt)
+                    if problems:
+                        raise NotSaved(problems)
+                    paths.append(staging.place(staged, str(stem) + electronics_ending(extension_of(data_file), fmt)))
+                except (AttributeError, RuntimeError, NotSaved, ValueError, TypeError) as error:
+                    if number == 0:
+                        raise NotSaved('Fusion could not export it as %s: %s' % (fmt.upper(), error_text(error)))
+                    errors[fmt] = error_text(error)
+            if errors:
+                self.details['format_errors'] = errors
+            return paths
+        finally:
+            product = None
+            if document is not None and opened:
+                closed = self.close(document)
+                if timed_out and not closed:
+                    self.electronics_stuck = True
+            document = None
+            self.close_opened(before)
+            before = None
+            self.settle_electronics()
+
+    def settle_electronics(self):
+        """Let Fusion finish with a closed electronics file before the next item is touched."""
+        until = time.monotonic() + ELECTRONICS_SETTLE_SECONDS
+        while time.monotonic() < until:
+            adsk.doEvents()
+            time.sleep(POLL_SECONDS)
 
     def export(self, data_file, stem):
         """Write <stem>.f3d and (when self.step) <stem>.step; returns their paths, plus <stem>.png
@@ -1173,6 +1254,78 @@ def drawing_product(document):
         except Exception:
             continue
     return None
+
+
+def electronics_product(document, electron, kind):
+    """The Board, Schematic or Library (kind) of an opened electronics document, or None while it
+    has none yet. Each product is cast with adsk.electron.<kind>.cast, guarded: reading the
+    products right after opening can fail once while the file loads. A missing class on this Fusion
+    raises NotSaved."""
+    cast = getattr(getattr(electron, kind, None), 'cast', None)
+    if cast is None:
+        raise NotSaved("This Fusion's electronics API has no %s." % kind)
+    try:
+        products = list(collection(read_products(document)))
+    except Exception:
+        return None
+    for product in products:
+        try:
+            found = cast(product)
+        except Exception:
+            found = None
+        if found:
+            return found
+    return None
+
+
+def error_text(error):
+    return str(error).strip() or type(error).__name__
+
+
+def write_electronics(product, fmt, path):
+    """Ask Fusion for one export of a Board, Schematic or Library at path (a failed answer raises).
+    The 3D PCB (step) comes from the board's own 3D design."""
+    path = fusion_path(path)
+    if fmt == 'step':
+        design = product.get3dPcbDesign()
+        if not design:
+            raise NotSaved('Fusion made no 3D model of the board')
+        manager = design.exportManager
+        options = manager.createSTEPExportOptions(path)
+    else:
+        manager = product.exportManager
+        create = {'brd': 'createEagleBrdExportOptions', 'sch': 'createEagleSchExportOptions',
+                  'lbr': 'createEagleLbrExportOptions', 'pdf': 'createPdfExportOptions'}[fmt]
+        options = getattr(manager, create)(path)
+        if fmt == 'pdf':
+            try:
+                options.allSheets = True
+            except Exception:
+                pass  # a board has one sheet; the option is not offered everywhere
+    if manager.execute(options) is False:
+        raise NotSaved('Fusion did not export it')
+
+
+def wait_for_electronics(path, fmt):
+    """Wait (letting Fusion work) for the file of an export that returned, up to
+    ELECTRONICS_WRITE_WAIT seconds, until it is there, has stopped growing and checks out
+    (checks.electronics_facts). None when it is whole, else the plain problem."""
+    looks = max(int(ELECTRONICS_WRITE_WAIT / POLL_SECONDS), 1)
+    size, steady = -1, 0
+    for _ in range(looks):
+        try:
+            now_size = os.path.getsize(long_path(path))
+        except OSError:
+            now_size = -1
+        steady = steady + 1 if now_size == size and now_size > 0 else 0
+        size = now_size
+        if steady >= STABLE_POLLS - 1 and not checks.electronics_facts(path, fmt):
+            return None
+        adsk.doEvents()
+        time.sleep(POLL_SECONDS)
+    if size <= 0:
+        return 'Fusion wrote no file'
+    return (checks.electronics_facts(path, fmt) or [None])[0]
 
 
 def pdf_complete(path):

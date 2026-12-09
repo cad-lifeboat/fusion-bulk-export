@@ -312,6 +312,94 @@ class DrawingManager:
         return True
 
 
+EAGLE = b'<?xml version="1.0" encoding="utf-8"?>\n<!DOCTYPE eagle SYSTEM "eagle.dtd">\n<eagle version="9.7.0"><drawing/></eagle>\n'
+
+
+class ElectronicsProducts(Collection):
+    """The products of an opened electronics document: one Board, Schematic or Library; none yet
+    while the file loads (file.electron_delay do_events calls), none at all for a project."""
+    def __init__(self, file):
+        kind = ELECTRONICS_CLASSES[str(file.fileExtension).lower()]
+        super().__init__(*([kind(file)] if kind else []))
+        self.ready_at = DRAWING_EVENTS[0] + getattr(file, 'electron_delay', 0)
+
+    @property
+    def count(self):
+        return len(self.items) if DRAWING_EVENTS[0] >= self.ready_at else 0
+
+
+class ElectronExportManager:
+    """createEagle*ExportOptions and createPdfExportOptions of a Board, Schematic or Library; the
+    files are written when execute runs. file.electron_fail maps a format to the error it raises,
+    file.electron_false lists formats whose execute answers False, file.electron_content maps a
+    format to the bytes written instead of valid content."""
+    def __init__(self, file, formats):
+        self.file, self.formats = file, formats
+        for name in formats:
+            setattr(self, name, self.make(name))
+
+    def make(self, name):
+        fmt = {'createEagleBrdExportOptions': 'brd', 'createEagleSchExportOptions': 'sch',
+               'createEagleLbrExportOptions': 'lbr', 'createPdfExportOptions': 'pdf',
+               'createSTEPExportOptions': 'step'}[name]
+        return lambda path: NS(path=path, format=fmt)
+
+    def execute(self, options):
+        fmt = options.format
+        file = self.file
+        file.electron_executions = getattr(file, 'electron_executions', []) + [fmt]
+        if fmt in getattr(file, 'electron_fail', {}):
+            raise RuntimeError(file.electron_fail[fmt])
+        if fmt in getattr(file, 'electron_false', ()):
+            return False
+        content = {'brd': EAGLE, 'sch': EAGLE, 'lbr': EAGLE, 'pdf': b'%PDF-1.7\n%%EOF',
+                   'step': step_text(1)}[fmt]
+        content = getattr(file, 'electron_content', {}).get(fmt, content)
+        Path(options.path).write_bytes(content)
+        return True
+
+
+class ElectronProduct:
+    formats = ()
+
+    def __init__(self, file):
+        self.file = file
+        self.exportManager = ElectronExportManager(file, self.formats)
+
+
+class Board(ElectronProduct):
+    formats = ('createEagleBrdExportOptions', 'createPdfExportOptions')
+
+    def get3dPcbDesign(self):
+        if 'step' in getattr(self.file, 'electron_fail', {}) and self.file.electron_fail['step'] == '3d':
+            raise RuntimeError('3 : no 3D model')
+        return NS(exportManager=ElectronExportManager(self.file, ('createSTEPExportOptions',)))
+
+
+class Schematic(ElectronProduct):
+    formats = ('createEagleSchExportOptions', 'createPdfExportOptions')
+
+
+class Library(ElectronProduct):
+    formats = ('createEagleLbrExportOptions',)
+
+
+class EcadDesign(ElectronProduct):
+    pass
+
+
+ELECTRONICS_CLASSES = {'fbrd': Board, 'fsch': Schematic, 'flbr': Library, 'fprj': EcadDesign}
+ELECTRONICS_CLASSES['fprj'] = None  # a project's products are not exported: nothing is opened for it
+
+
+def electron_module():
+    """adsk.electron (the preview API): each class casts its own kind and answers None for any other."""
+    module = ModuleType('adsk.electron')
+    for kind in (Board, Schematic, Library, EcadDesign):
+        module.__dict__[kind.__name__] = NS(cast=(lambda value, kind=kind: value if isinstance(value, kind) else None))
+    return module
+
+
 class FusionCrashed(BaseException):
     """Fusion itself died. A BaseException, so no `except Exception` in the add-in can hide it."""
 
@@ -606,6 +694,8 @@ class Document:
                             if file.design else None)
         if str(file.fileExtension).lower() == 'f2d':
             self._products = Collection(Drawing(file))
+        elif str(file.fileExtension).lower() in ELECTRONICS_CLASSES:
+            self._products = ElectronicsProducts(file)
 
     @property
     def products(self):
@@ -694,8 +784,13 @@ class Documents(Collection):
 
     def open(self, file, visible):
         # Designs open hidden; drawings open shown (a hidden drawing never finished opening on
-        # Fusion 2707, mini512 2026-12-07).
-        assert visible is (getattr(file, 'fileExtension', None) == 'f2d'), (file, visible)
+        # Fusion 2707, macOS, 2026-12-07).
+        assert visible is (getattr(file, 'fileExtension', None) in ('f2d',) + tuple(ELECTRONICS_CLASSES)), (file, visible)
+        if str(getattr(file, 'fileExtension', '')) in ELECTRONICS_CLASSES:
+            # Real Fusion crashed on a reopened board and then a schematic opened at once: one
+            # electronics file at a time, with Fusion let settle in between.
+            assert not any(str(getattr(d.dataFile, 'fileExtension', '')) in ELECTRONICS_CLASSES
+                           for d in self.items if getattr(d, 'dataFile', None) is not None), 'one electronics file at a time'
         file.opened_visible = visible
         file.calls += 1
         CLOCK[0] += file.open_seconds
@@ -785,8 +880,9 @@ def install():
     adsk.core.FutureStates = NS(ProcessingFutureState=0, FinishedFutureState=1, FailedFutureState=2)
     adsk.core.DialogResults = NS(DialogError=-1, DialogOK=0, DialogCancel=1, DialogNo=2, DialogYes=3)
     adsk.cam = cam_module(ToolLibraries())  # a Fusion with the CAM API and no tool libraries
+    adsk.electron = electron_module()  # a Fusion from May 2026 on
     for name, module in [('adsk', adsk), ('adsk.core', adsk.core), ('adsk.fusion', adsk.fusion),
-                         ('adsk.cam', adsk.cam)]:
+                         ('adsk.cam', adsk.cam), ('adsk.electron', adsk.electron)]:
         sys.modules[name] = module
 
 

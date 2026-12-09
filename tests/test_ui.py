@@ -757,7 +757,7 @@ class UItests(UIBase):
         self.page(command, 'selection', {'project-2': None})
         command.execute.handlers[0].notify(None)
         self.assertEqual(json.loads(self.settings.read_text(encoding='utf-8')),
-                         dict(output=self.temp.name, mode='Choose projects or folders', design_formats=[], drawings=False, drawing_formats=['dxf', 'dwg', 'pdf'], other_files=True, step=True,
+                         dict(output=self.temp.name, mode='Choose projects or folders', design_formats=[], drawings=False, electronics=False, drawing_formats=['dxf', 'dwg', 'pdf'], other_files=True, step=True,
                               older_versions='move', tool_libraries=True, f3z_bundles=False))
         inputs = self.open_dialog().commandInputs
         self.assertEqual(inputs.find('fbx_mode').selectedItem.name, 'Choose projects or folders')
@@ -1109,7 +1109,7 @@ class FriendlyErrorTests(UIBase):
         # The tree comes last: nothing but tree rows can be pushed below the fold.
         order = [control.id for control in inputs.added]
         self.assertEqual(order, ['fbx_version', 'fbx_browse', 'fbx_folder', 'fbx_note', 'fbx_step', 'fbx_step_note', 'fbx_design_formats',
-                                 'fbx_files', 'fbx_drawings', 'fbx_retry_drawings', 'fbx_tools', 'fbx_tools_note', 'fbx_f3z', 'fbx_f3z_note', 'fbx_older',
+                                 'fbx_files', 'fbx_drawings', 'fbx_retry_drawings', 'fbx_electronics', 'fbx_retry_electronics', 'fbx_tools', 'fbx_tools_note', 'fbx_f3z', 'fbx_f3z_note', 'fbx_older',
                                  'fbx_older_note', 'fbx_mode',
                                  'fbx_tip', 'fbx_summary', 'fbx_tree'])
 
@@ -1320,7 +1320,7 @@ class TreeLayoutContractTests(UIBase):
         self.choose(command)
         shown = [control.id for control in command.commandInputs.added if control.isVisible]
         self.assertEqual(shown, ['fbx_version', 'fbx_browse', 'fbx_folder', 'fbx_note', 'fbx_step', 'fbx_design_formats', 'fbx_files', 'fbx_drawings',
-                                 'fbx_tools', 'fbx_tools_note', 'fbx_f3z', 'fbx_f3z_note', 'fbx_older', 'fbx_older_note',
+                                 'fbx_electronics', 'fbx_tools', 'fbx_tools_note', 'fbx_f3z', 'fbx_f3z_note', 'fbx_older', 'fbx_older_note',
                                  'fbx_mode', 'fbx_summary', 'fbx_tree'])
         _width, height = picker.DIALOG_SIZE
         self.assertLessEqual(height, 1080 - 200)  # menu bar, dock or taskbar, title bar, margins
