@@ -9,8 +9,8 @@ adsk), so they also run outside Fusion.
   expected, hidden bodies left out) is only a warning stored on the manifest entry, and a design
   with no solid bodies at all only a note (see step_verdict(); other differences are only
   recorded).
-- drawing_facts(): do a DXF, DWG or PDF drawing file start and end the way its format does.
-- electronics_facts(): is an exported electronics file whole: EAGLE XML (.brd, .sch, .lbr), STEP or PDF.
+- drawing_facts(): do a DXF, DWG, or PDF drawing file start and end the way its format does.
+- electronics_facts(): is an exported electronics file whole: EAGLE XML (.brd, .sch, .lbr), STEP, or PDF.
 - format_facts(): the optional design formats (IGES, SAT, SMT, STL, 3MF, OBJ, USD) are not empty
   or cut off.
 - check_folder(): "Check this folder": every finished item of an export folder checked again,
@@ -28,7 +28,7 @@ import zipfile
 
 from .journal import Journal, replay
 from .names import long_path
-from .words import form, plural
+from .words import form, plural, join_list
 
 SOLID = re.compile(rb'=\s*(MANIFOLD_SOLID_BREP|BREP_WITH_VOIDS)\s*\(')
 CHUNK = 1 << 20
@@ -112,7 +112,7 @@ ELECTRONICS_XML = {'brd': 'BRD', 'sch': 'SCH', 'lbr': 'LBR'}
 
 
 def eagle_problems(path, label):
-    """Problems for an EAGLE XML file (a board, schematic or library): it must be well-formed XML
+    """Problems for an EAGLE XML file (a board, schematic, or library): it must be well-formed XML
     whose root element is "eagle". Read in chunks; no external file or entity is ever fetched."""
     size = os.stat(long_path(path)).st_size
     if size == 0:
@@ -136,9 +136,8 @@ def eagle_problems(path, label):
 
 
 def electronics_facts(path, role):
-    """Problems (short texts, no names) for one exported electronics file of this role: brd, sch
-    and lbr are EAGLE XML (eagle_problems), step the usual STEP start and end (step_facts), pdf the
-    drawing PDF check. Other roles are not checked."""
+    """Problems (short texts, no names) for one exported electronics file of this role: brd, sch,
+    and lbr are EAGLE XML (eagle_problems). STEP uses step_facts; PDF uses the drawing PDF check. Other roles are not checked."""
     if role in ELECTRONICS_XML:
         return eagle_problems(path, ELECTRONICS_XML[role])
     if role == 'step':
@@ -233,7 +232,7 @@ def _iges_problems(path):
 
 def format_facts(path, role):
     """Problems (a list of short texts, never a name) for one optional design format file of
-    this role (core.EXTRA_SUFFIX_ROLE): iges, sat, smt, stl, 3mf, obj or usd. Empty or cut-off
+    this role (core.EXTRA_SUFFIX_ROLE): iges, sat, smt, stl, 3mf, obj, or usd. Empty or cut-off
     files are problems. Other roles are not checked."""
     label = {'iges': 'IGES', 'sat': 'SAT', 'smt': 'SMT', 'stl': 'STL', '3mf': '3MF', 'obj': 'OBJ',
              'usd': 'USD'}.get(role)
@@ -271,7 +270,7 @@ def format_facts(path, role):
 
 
 def public_diagnostic(message):
-    """Keep diagnostic types, omitting private paths, member names and exception text."""
+    """Keep diagnostic types, omitting private paths, member names, and exception text."""
     for prefix in ('file missing:', 'file changed since export:', 'file changed since it was built:',
                    'corrupt archive member', 'archive is not a zip:', '.f3z not built:'):
         if message.startswith(prefix):
@@ -310,13 +309,13 @@ def solids_agree(solids, expected, distinct=None):
 
 
 def no_solids_note(surfaces=None, meshes=None):
-    """The quiet note for a design with no solid bodies at all (only sketches, surfaces or
+    """The quiet note for a design with no solid bodies at all (only sketches, surfaces, or
     meshes): its STEP has no solids, which is expected and not a warning."""
     if surfaces is None or meshes is None:
         return 'No solid bodies (sketches or surfaces only): its STEP is empty.'
     if not surfaces and not meshes:
         return 'No solid bodies (sketches only): its STEP is empty.'
-    kinds = ' and '.join(kind for kind, count in (('surfaces', surfaces), ('meshes', meshes)) if count)
+    kinds = join_list(kind for kind, count in (('surfaces', surfaces), ('meshes', meshes)) if count)
     return 'No solid bodies (%s only): its STEP has no solids.' % kinds
 
 
@@ -491,7 +490,7 @@ def exporter_version(manifest_path=ADDIN_MANIFEST):
 
 
 def stamped(manifest, version=None):
-    """manifest as it is written: schema, schema_id and exporter first (set on manifest too),
+    """manifest as it is written: schema, schema_id, and exporter first (set on manifest too),
     then everything else in its order."""
     manifest['schema_id'] = SCHEMA_ID
     manifest['exporter'] = dict(name=EXPORTER, version=version if version is not None else exporter_version())
@@ -548,7 +547,7 @@ def inserted_designs(manifest):
     """The assemblies of an export folder: designs whose newest exported version records at least
     one design inserted from another design (its manifest "references"), each design once,
     whether exported in this run or an earlier one. [{'entry': the entry, 'inserted': [{'id',
-    'name', 'path'}]}], by project, folder and name. path is the inserted design's newest
+    'name', 'path'}]}], by project, folder, and name. path is the inserted design's newest
     exported .f3d here, or None when it is not in this export; worked out from the folder now,
     so a folder from an older version (references without paths, or paths of an earlier run)
     reads the same."""
@@ -608,7 +607,9 @@ def inserted_note(assemblies, bundles=None, on=False):
         clauses.append('every inserted design is in this folder too')
     from .f3z import note
     return ('%s %s designs inserted from other designs. %s .f3d holds only links to them; %s. %s'
-            % (plural(count, 'assembly'), form(count, 'uses'), its.capitalize(), ', and '.join(clauses),
+            % (plural(count, 'assembly'), form(count, 'uses'), its.capitalize(),
+               # Two whole clauses: a comma before "and".
+               clauses[0] + ', and ' + clauses[1] if len(clauses) == 2 else clauses[0],
                note(count, bundles, on)))
 
 

@@ -3,9 +3,9 @@
 You are helping a person back up **their own** Fusion account to **their own computer**
 (macOS or Windows). This tool exports every design they can access as `.f3d` plus a
 `.step` under its real name, in the hub/project/folder layout, and saves their other files
-(PDFs, uploads) beside them. Drawings are exported after the designs, as DXF, DWG and PDF
+(PDFs, uploads) beside them. Drawings are exported after the designs, as DXF, DWG, and PDF
 (off by default; see `--drawings`). Electronics (boards, schematics, libraries) are exported as
-EAGLE files, PDF and STEP only with `--electronics` (off by default); otherwise they are listed as
+EAGLE files, PDF, and STEP only with `--electronics` (off by default); otherwise they are listed as
 not supported and never opened. Links
 between designs are mapped in the manifest (`references`, each with the `path` of the
 linked design's exported `.f3d`, or null). Fusion's API cannot write `.f3z` bundles; on
@@ -16,13 +16,13 @@ files (never changing them). It only reads from the account. Work on the person'
 
 - **Only the signed-in person's own account.** Do not run it for an account that is not
   theirs, and do not sign in for them.
-- **Never upload, change or delete anything in the account.** The export only reads.
+- **Never upload, change, or delete anything in the account.** The export only reads.
 - **Names are private.** `manifest.json` (and its `.recovery` and `.damaged-…` copies), `manifest.journal`, `index.html`, `index.csv`,
   `inventory.json`, `export.log`, `autorun.log` and `autorun-result.json` contain hub,
   project and design names, and so does the output folder's own layout. Error text in
   those files can carry names too (the add-in's own `errors.log` leaves paths and names out,
   but check it before quoting it). Never paste any of it into chat transcripts, issues, pull requests,
-  pastebins or anything that leaves the machine. Report counts, sizes and error *types*
+  pastebins or anything that leaves the machine. Report counts, sizes, and error *types*
   only; `scripts/autorun.py status` and `scripts/autorun.py check` (without `--names`)
   print counts only.
 - Ask before deleting anything on disk, including a previous export folder.
@@ -51,7 +51,7 @@ Below, `python3` means `py` on Windows and `OUT` is the output folder.
    Windows. Relative OUT paths use the current folder; a leading `~` expands to home; OUT cannot be a file.
    On Windows OUT may be at most 200 UTF-16 code units. Use the same OUT for every run.
 4. **Inventory** (opens no design): `python3 scripts/autorun.py inventory OUT`. It prints
-   hub, project, file and design counts; tell the person the counts only. If it says the
+   hub, project, file, and design counts; tell the person the counts only. If it says the
    add-in has not started, ask the person to switch it on (above); the command keeps
    waiting and carries on by itself. On a large account the inventory takes minutes.
 5. **Check disk space.** Compare free space (`df -h ~`, or `Get-PSDrive C` on Windows)
@@ -111,8 +111,8 @@ Below, `python3` means `py` on Windows and `OUT` is the output folder.
      Export `.f3z`). For a folder already exported: `python3 scripts/autorun.py bundle OUT`
      (no Fusion; Python 3.14 or newer also adds the links' neutronRole). The `.f3d` files are
      never changed.
-     Drawings are off by default. `--drawings` exports them after the designs, as DXF, DWG
-     and PDF. Fusion may show an Autodesk error report after a drawing; tell the person their
+     Drawings are off by default. `--drawings` exports them after the designs, as DXF, DWG,
+    and PDF. Fusion may show an Autodesk error report after a drawing; tell the person their
      files are complete and they can close it. Each drawing opens in a Fusion tab
      while it is exported and closes again. `--no-drawings` is still accepted;
      `--drawing-formats dxf,pdf` picks formats. A drawing
@@ -194,7 +194,7 @@ Below, `python3` means `py` on Windows and `OUT` is the output folder.
   command stops cleanly: have the person save their work if they can and quit Fusion (Force Quit
   if it will not close), then rerun the same command; that drawing is recorded as "Fusion closed"
   and skipped (add `--retry-drawings` to try it again). Do not quit or end Fusion for them. From
-  the dialog (no command line) nothing watches: save your work, quit Fusion and export again.
+  the dialog (no command line) nothing watches: save your work, quit Fusion, and export again.
 - **"Your Fusion license doesn't include X export."**: the person's Fusion license refuses
   that format (reported once per run). Not a failure; leave X out of `--formats`.
 - **"Fusion wrote no X file"**: Fusion accepted the format but wrote nothing for that design.
@@ -207,7 +207,7 @@ Below, `python3` means `py` on Windows and `OUT` is the output folder.
   the stale `export.lock` and `.staging` are cleared by themselves. Do not delete them by
   hand while an export may be running.
 - **"Links: N designs failed with a linked design missing or not opening (see the report)"** in `status`: those designs
-  link to a design that was deleted, moved or cannot be read. The person fixes the links in
+  link to a design that was deleted, moved, or cannot be read. The person fixes the links in
   Fusion, then reruns. **"Note: N designs with out-of-date links (exported as they are, not a failure)"** is a note, not a failure.
   `inventory.json` has `has_references` and `references_out_of_date` per design.
   **"Warning: N designs whose links to other designs could not be read; they were exported all the same"** is a warning: Fusion raised on reading

@@ -4,7 +4,7 @@ Status: draft for review. Describes `manifest.json` as written by version 0.3.4 
 Fusion Bulk Export, for other programs that read an export folder. A machine-readable JSON Schema
 (draft 2020-12) is in [`manifest-schema.json`](manifest-schema.json).
 
-`manifest.json` holds hub, project and design names. It stays on the person's computer; a program
+`manifest.json` holds hub, project, and design names. It stays on the person's computer; a program
 reading it must not send it, or anything quoted from it, anywhere else.
 
 ## Identification and versioning
@@ -96,7 +96,7 @@ exported (`v3`, then `v4`); older versions stay in the list with status `done` (
 | Field | Type | Stable | Meaning |
 |---|---|---|---|
 | `key` | string | yes | Unique within the manifest. A JSON-encoded array `[hub id, project id, item id, version]`. Treat it as opaque. |
-| `kind` | string | yes | `"design"` (a Fusion design, `.f3d`), `"drawing"` (a Fusion drawing: DXF, DWG and PDF files, see [drawings](#drawings-and-extra-design-formats)) `"electronics"` (an electronics file exported on request: EAGLE files, PDF and STEP, see [electronics](#electronics)) or `"file"` (anything else: PDF, image, upload, and electronics when the Electronics option is off). Entries from version 0.2 may lack it: read as `"design"`. |
+| `kind` | string | yes | `"design"` (a Fusion design, `.f3d`), `"drawing"` (a Fusion drawing: DXF, DWG, and PDF files, see [drawings](#drawings-and-extra-design-formats)) `"electronics"` (an electronics file exported on request: EAGLE files, PDF, and STEP, see [electronics](#electronics)) or `"file"` (anything else: PDF, image, upload, and electronics when the Electronics option is off). Entries from version 0.2 may lack it: read as `"design"`. |
 | `id` | string | yes | The item's cloud id. For a design this is its **lineage URN** (`urn:adsk.wipprod:dm.lineage:...`): the same for all its versions. |
 | `version` | integer | yes | The version number exported (`3` for v3). |
 | `name` | string | yes | The item's name in Fusion. |
@@ -105,7 +105,7 @@ exported (`v3`, then `v4`); older versions stay in the list with status `done` (
 | `path` | array of strings | yes | Folder names from the project root down to the item's folder (`[]` for the root). Names in Fusion, not the cleaned names on disk; use `files[].path` for the disk location. |
 | `date` | integer | yes | When the version was saved in Fusion: Fusion's `dateModified`, **seconds since 1970-01-01 UTC**. Readers should tolerate a non-integer (an unreadable date is kept as Fusion gave it). |
 | `status` | string | yes | See [status values](#status-values). |
-| `error` | string or null | yes | Why the item is `failed`, `crashed`, `skipped` or `unsupported`; `null` when `done`. |
+| `error` | string or null | yes | Why the item is `failed`, `crashed`, `skipped`, or `unsupported`; `null` when `done`. |
 | `files` | array | yes | Files written for this item: see [files](#files). Empty unless `status` is `done` (or partly, `moved`/`removed`). |
 | `thumbnail` | object | yes | The design's thumbnail, same shape as a `files[]` item with role `thumbnail`. Optional. |
 | `step` | string | yes | Absent when the STEP was written. `"off"`: the run did not ask for STEP. `"failed"`: Fusion could not write it (`step_error` says why); the `.f3d` is still there. |
@@ -195,7 +195,7 @@ Each item of `files` (and `thumbnail`, and `f3z` with extra fields) is:
 | `step` | design `files` | The design's `.step` (all solid bodies, linked parts included). One per `done` design unless `step` is `"off"` or `"failed"`; always one when `archive` is `"off"`. |
 | `thumbnail` | `thumbnail` (design), `files` (drawing) | The `.png` thumbnail of a design (in `thumbnail`) or of a drawing (in its `files`). |
 | `dxf`, `dwg`, `pdf` | drawing `files` | The drawing as that format. One each for the formats the run chose, unless listed in `unavailable_formats`. A drawing is `done` with at least one of them. |
-| `brd`, `sch`, `lbr` | electronics `files` | The board, schematic or library as an EAGLE XML file. One per `done` electronics file (not for a project). |
+| `brd`, `sch`, `lbr` | electronics `files` | The board, schematic, or library as an EAGLE XML file. One per `done` electronics file (not for a project). |
 | `pdf`, `step` | electronics `files` | A board or schematic as a PDF; a board's 3D model as STEP. Not written for a format in `format_errors`. |
 | `iges`, `sat`, `smt`, `stl`, `3mf`, `obj`, `usd` | design `files` | An extra design format asked for with `--formats` (the `.igs`, `.sat`, `.smt`, `.stl`, `.3mf`, `.obj`, `.usdz` file). None for a format in `format_errors` or `unavailable_formats`. |
 | `obj_material` | design `files` | The `.mtl` file that comes with an `obj`. |
@@ -260,7 +260,7 @@ One object per CAM tool library ever exported into the folder:
 |---|---|---|---|
 | `key` | string | yes | Opaque id (a hash of the library's URL; the URL itself is not kept). |
 | `kind` | string | yes | `"tool_library"`. |
-| `location` | string | yes | `Local`, `Cloud`, `Hub` or `External`. |
+| `location` | string | yes | `Local`, `Cloud`, `Hub`, or `External`. |
 | `folder` | array of strings | yes | Library folders below the location. |
 | `name` | string | yes | Library name. |
 | `path` | string | yes | Relative path of its `.json` (under `Tool libraries/`). |
@@ -289,7 +289,7 @@ One object per run, appended at its start. Stable fields:
 | `found` | integer | Items found in the run. |
 | `selection` | string | What was asked for (`everything`, or a description). |
 | `step`, `other_files`, `f3z_bundles` | boolean | The run's options. |
-| `drawing_formats` | array of string | The drawing formats the run chose (`dxf`, `dwg`, `pdf`). The summary names these. Absent in older runs: read it as all three. The extra design formats of a run (`--formats`) are not recorded in `runs[]`; read each design's `files`, `unavailable_formats` and `format_errors`. |
+| `drawing_formats` | array of string | The drawing formats the run chose (`dxf`, `dwg`, `pdf`). The summary names these. Absent in older runs: read it as all three. The extra design formats of a run (`--formats`) are not recorded in `runs[]`; read each design's `files`, `unavailable_formats`, and `format_errors`. |
 | `archive` | boolean | The run wrote `.f3d` files (`false`: STEP only). New; absent in older runs (read as `true`). |
 | `older_versions` | string | `move`, `keep` or `delete`. |
 | `limit_reached` | boolean | The run stopped at its design limit. |
@@ -728,7 +728,7 @@ are required on bundles as on file records. The narrative above explains stable 
 
 ## Drawings and extra design formats
 
-Drawings are exported after designs as DXF, DWG and PDF by default. Opening can take minutes.
+Drawings are exported after designs as DXF, DWG, and PDF by default. Opening can take minutes.
 Jobs accept `drawings` (boolean), `drawing_formats` (a nonempty list of `dxf`, `dwg`, `pdf`)
 and `retry_drawings` (boolean, default false). Drawing records have kind `drawing`,
 format file roles (`dxf`, `dwg`, `pdf`, and a `thumbnail`) and `open_seconds`. A `crashed` drawing is skipped until explicitly retried.
@@ -740,7 +740,7 @@ Extra design file roles are `iges`, `sat`, `smt`, `stl`, `3mf`, `obj` (with `obj
 Electronics are off by default. Jobs accept `electronics` (boolean) and `retry_electronics`
 (boolean, default false). They are exported after the designs and drawings, through Fusion's
 preview electronics API, which needs Fusion from May 2026 or later. Records have kind `electronics`
-and `extension` (`fbrd`, `fsch`, `flbr` or `fprj`). Each file is opened alone, never saved, and closed.
+and `extension` (`fbrd`, `fsch`, `flbr`, or `fprj`). Each file is opened alone, never saved, and closed.
 
 | Type | Files written | Roles |
 |---|---|---|

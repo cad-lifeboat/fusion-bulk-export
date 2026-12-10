@@ -1,6 +1,6 @@
 // The results page's buttons. The summary itself is already in the page as plain HTML (the
 // add-in writes the page for each run, see results.py), so it shows with no script and no
-// message from Fusion. This script only wires Open report, Open folder, Enter and Escape to the
+// message from Fusion. This script only wires Open report, Open folder, Enter, and Escape to the
 // add-in (adsk.fusionSendData, answered through incomingFromHTML). A click that gets no answer
 // within CLICK_TIMEOUT_MS shows the path as selectable text with a Copy button, so nobody is
 // stuck. Pure logic first (tested with node), then the page wiring. Text is set with

@@ -400,7 +400,7 @@ class RunTests(JobTestCase):
         self.assertEqual(status['counts'], dict(exported=8, up_to_date=0, files=1, files_up_to_date=0, skipped=0,
                                                 unsupported=0, failed=0))
         self.assertEqual(status['progress'], dict(done=9, total=9, current=None, current_number=None))
-        self.assertEqual(status['message'], 'Exported 8 designs, 0 already up to date, 1 other file saved.')
+        self.assertEqual(status['message'], 'Exported 8 designs, 0 already up to date, and 1 other file saved.')
         self.assertEqual(status['manifest'], str(self.output / 'manifest.json'))
         self.assertEqual(status['result'], str(self.output / 'autorun-result.json'))
         self.assertEqual((status['agent'], status['agent_version'], status['agent_pid']),

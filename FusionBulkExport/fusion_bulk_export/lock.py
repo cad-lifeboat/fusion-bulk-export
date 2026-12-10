@@ -2,7 +2,7 @@
 
 The busy flag in the add-in covers one Fusion; two Fusion processes (or a second job into the
 same folder) would otherwise clean each other's staged files mid-export and overwrite each
-other's manifest. The lock file holds the process id, the computer's name and the start time.
+other's manifest. The lock file holds the process id, the computer's name, and the start time.
 It counts as stale (and is taken over) when its process is gone on this computer, when it is
 older than STALE_SECONDS, or when it cannot be read (another computer's lock: only by age, so a
 crash there does not lock the folder forever). Takeover is serialized across processes.

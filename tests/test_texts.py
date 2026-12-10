@@ -191,5 +191,82 @@ class TextTests(unittest.TestCase):
             self.assertLessEqual(len(sentences), 3 if text.startswith('The export has paused') else 2, text)
 
 
+# This is a grammar guard, not a general English parser. A short comma-delimited
+# noun phrase followed by a conjunction is a list candidate. Clause markers and
+# finite verbs distinguish ordinary two-part sentences from lists.
+SERIAL = re.compile(r',\s+([^,.;:!?\n()]{1,70}?)\s+(and|or)\s+')
+CLAUSE = re.compile(
+    r'\b(any|either|and|or|but|so|when|while|which|who|that|if|since|because|although|'
+    r'as|after|before|for|from|through|with|without|under|over|on|in|into|by|at|'
+    r'then|than|never|only|every|each|it|they|you|we|your|their|this|those|'
+    r'is|are|was|were|has|have|had|can|cannot|could|may|must|will|would|'
+    r'does|do|did|means|opens|open|close|closes|quit|restart|click|check|'
+    r'run|runs|read|write|waits|waited|keeps|keep|holds|shows|says|saves|'
+    r'gets|goes|needs|takes|makes|made|starts|stops|stopped|looks|leaves|'
+    r'renames|replaces|trims|guards|recall|set|save|export|fix|retry|claiming|'
+    r'enabled|checking|naming|loaded|accepted|downloaded|modified|moved|removed|kept)\b', re.I)
+
+
+def serial_candidates(text):
+    text = re.sub(r'\s+', ' ', text)
+    for match in SERIAL.finditer(text):
+        middle = match[1]
+        if len(middle.split()) <= 5 and not CLAUSE.search(middle):
+            yield match
+
+
+def serial_sources():
+    for path in user_facing():
+        # Published history is immutable. Only Unreleased notes are checked.
+        if path.name == 'CHANGELOG.md':
+            source = path.read_text(encoding='utf-8')
+            active = False
+            for number, line in enumerate(source.splitlines(), 1):
+                if line.startswith('## '):
+                    active = line == '## Unreleased'
+                if active:
+                    yield path, number, line
+        else:
+            for number, text in prose(path):
+                yield path, number, text
+
+
+class SerialCommaTests(unittest.TestCase):
+    def test_shipped_text(self):
+        hits = ['%s:%d: %s' % (p.relative_to(ROOT.parent), n, m[0])
+                for p, n, text in serial_sources() for m in serial_candidates(text)]
+        self.assertEqual(hits, [], '\n'.join(hits))
+
+    def test_candidates(self):
+        for text in ('a, b and c', 'a, b or c', 'hubs, projects and folders',
+                     'PDFs, uploaded images or other files'):
+            self.assertTrue(list(serial_candidates(text)), text)
+        for text in ('a and b', 'a, b, and c', 'a, b, or c',
+                     'When ready, open Fusion and sign in.'):
+            self.assertFalse(list(serial_candidates(text)), text)
+
+    def test_no_ad_hoc_english_joins(self):
+        found = []
+        for path in list(sources()) + list((ROOT.parent / 'scripts').glob('*.py')):
+            if path.name == 'words.py':
+                continue
+            for node in ast.walk(ast.parse(path.read_text(encoding='utf-8'))):
+                if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                        and node.func.attr == 'join' and isinstance(node.func.value, ast.Constant)
+                        and node.func.value.value in (', ', ' and ', ' or ', ', and ', ', or ')):
+                    found.append('%s:%d' % (path.name, node.lineno))
+        self.assertEqual(found, [])
+
+    def test_join_list(self):
+        import sys
+        sys.path.insert(0, str(ROOT))
+        from fusion_bulk_export.words import join_list
+        self.assertEqual(join_list([]), '')
+        self.assertEqual(join_list(['a']), 'a')
+        self.assertEqual(join_list(['a', 'b']), 'a and b')
+        self.assertEqual(join_list(iter(['a', 'b', 'c'])), 'a, b, and c')
+        self.assertEqual(join_list(['a', 'b', 'c'], 'or'), 'a, b, or c')
+
+
 if __name__ == '__main__':
     unittest.main()

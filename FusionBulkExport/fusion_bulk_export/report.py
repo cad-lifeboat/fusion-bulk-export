@@ -3,7 +3,7 @@ opening the folder or report in the system's file browser.
 
 index.html is self-contained (inline style and script, no network), readable in light and dark
 mode and works when opened straight from disk: every item with its status, links to its files
-(relative to the folder) and, for failures (listed first), the reason and what to do next. The
+(relative to the folder) and, for failures (listed first), the reason plus what to do next. The
 designs can also be seen as a grid of pictures; without JavaScript the page shows the list only.
 """
 import csv
@@ -20,7 +20,7 @@ from .core import (ARCHIVE_NOT_REQUESTED, ARCHIVE_OFF, ARCHIVE_OFF_NOTE, LEGACY_
                    LINKS_UNREADABLE, LOW_MEMORY_NOTE, MOVED, OLDER_FOLDER, REMOVED, STEP_FAILED,
                    STEP_OFF, STEP_NOT_REQUESTED, STEP_OFF_NOTE, was_canceled)
 from .names import long_path
-from .words import form, plural
+from .words import form, plural, join_list
 
 ORDER = {'crashed': 0, 'failed': 0, 'unreadable': 1, 'skipped': 2, 'unsupported': 3, 'warning': 4, 'done': 5}
 LABEL = {'crashed': 'Fusion closed', 'failed': 'Failed', 'unreadable': 'Not read', 'skipped': 'Skipped', 'unsupported': 'Not supported',
@@ -103,7 +103,7 @@ def next_step(status, error):
     if 'disk is full' in text or 'no space' in text:
         return 'Free some disk space, then export again.'
     if 'linked design is missing' in text:
-        return ('Open the design in Fusion and fix its links (a linked design was deleted, moved or cannot be '
+        return ('Open the design in Fusion and fix its links (a linked design was deleted, moved, or cannot be '
                 'read), then export again. The linked designs themselves are exported in their own right.')
     return 'Export again to retry; if it keeps failing, open the design in Fusion to check it.'
 
@@ -163,7 +163,7 @@ def items(manifest, run_info=None):
 
 
 def up_axis_of(entry):
-    """An entry's recorded up axis, "y" or "z"; None when unknown (unreadable, or recorded
+    """An entry's recorded up axis ("y" or "z"); None when unknown (unreadable, or recorded
     before the field existed)."""
     axis = entry.get('up_axis')
     return axis if axis in ('y', 'z') else None
@@ -417,7 +417,7 @@ def file_links(row):
 
 def picture_groups(rows):
     """[((hub, project, folder, ...), rows)] for the designs, in the order the manifest records
-    them (the export's order). A hub, project or folder stays together, ahead of its subfolders,
+    them (the export's order). A hub, project, or folder stays together, ahead of its subfolders,
     when a later run adds to it."""
     first = {}
     groups = {}
@@ -443,7 +443,7 @@ def card_mark(row):
 
 
 def card_html(row):
-    """One design as a card: its picture (or a placeholder), name, status mark and file links."""
+    """One design as a card: its picture (or a placeholder), name, status mark, and file links."""
     esc = html.escape
     if row['thumbnail']:
         url = esc(link(row['thumbnail']))
@@ -639,14 +639,14 @@ def assemblies_html(assemblies, manifest=None, run_info=None):
             inserted.append('<a href="%s">%s</a>' % (esc(link(design['path'])), name) if design['path']
                             else '%s <span class="muted">(%s)</span>' % (name, NOT_IN_EXPORT))
         out.append('<li><b>%s</b> <span class="muted">(%s)</span>%s<br>Inserted: %s</li>' % (
-            esc(str(entry.get('name') or '') + version), where, ' ' + own if own else '', ', '.join(inserted)))
+            esc(str(entry.get('name') or '') + version), where, ' ' + own if own else '', join_list(inserted)))
     out.append('</ul>')
     return out
 
 
 def tool_libraries_html(manifest, run_info=None):
     """The "Tool libraries" section: every CAM tool library saved into this folder, with its
-    location, folder, tool count and file, and notes (gone from Fusion, previous copies). Also
+    location, folder, tool count, and file, and notes (gone from Fusion, previous copies). Also
     this run's warning when they could not be read at all. Nothing when there are none."""
     found = toollibs.entries(manifest)
     tally = (run_info or {}).get('tool_libraries') or {}
@@ -721,7 +721,7 @@ def memory_line(run_info):
         more.append('at most %s during the last run' % peak)
     if start is not None:
         more.append('%s at its start' % start)
-    return 'Fusion memory: %s%s.' % (last, ' (%s)' % ', '.join(more) if more else '')
+    return 'Fusion memory: %s%s.' % (last, ' (%s)' % join_list(more) if more else '')
 
 
 def duration_text(seconds):
@@ -907,7 +907,7 @@ def older_notes(run_info):
 
 def drawing_formats_text(formats=None):
     """'DXF, DWG, PDF' for the drawing formats the run chose (all three when it did not say)."""
-    return ', '.join(ROLE_LABEL.get(f, str(f).upper()) for f in (formats or ['dxf', 'dwg', 'pdf']))
+    return join_list(ROLE_LABEL.get(f, str(f).upper()) for f in (formats or ['dxf', 'dwg', 'pdf']))
 
 
 DRAWINGS_OFF = 'Drawing export is switched off'
@@ -949,7 +949,7 @@ def summary(counts, run_info, manifest, output, page=None):
     if counts.get('drawings'):
         notes.append('Exported %s (%s).' % (plural(counts['drawings'], 'drawing'), drawing_formats_text(run_info.get('drawing_formats'))))
     if counts.get('electronics'):
-        notes.append('Exported %s (EAGLE files, PDF and STEP).' % plural(counts['electronics'], 'electronics file'))
+        notes.append('Exported %s (EAGLE files, PDF, and STEP).' % plural(counts['electronics'], 'electronics file'))
     off = drawings_off_count(manifest)
     if off:
         notes.append('%s not exported (drawing export is off).' % plural(off, 'drawing'))
@@ -1022,7 +1022,7 @@ def bundle_notes(tally):
         if tally.get(key):
             changed.append('%s %s' % (plural(tally[key], 'previous .f3z file'), words))
     if changed:
-        notes.append('Rebuilt .f3z files: %s.' % ', '.join(changed))
+        notes.append('Rebuilt .f3z files: %s.' % join_list(changed))
     if tally.get('error'):
         notes.append('Building the .f3z files stopped (%s); export again to build the rest.' % tally['error'])
     return notes

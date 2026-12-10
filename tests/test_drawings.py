@@ -213,7 +213,7 @@ class DrawingTests(unittest.TestCase):
         self.assertIn('Drawing:', html)
         self.assertIn('DXF', html)
         self.assertIn('drawing', Path(csv_path).read_text(encoding='utf-8-sig'))
-        self.assertIn('Exported 1 drawing (DXF, DWG, PDF).', report.summary_text(exporter.run_info['counts'], exporter.run_info, exporter.manifest, self.root))
+        self.assertIn('Exported 1 drawing (DXF, DWG, and PDF).', report.summary_text(exporter.run_info['counts'], exporter.run_info, exporter.manifest, self.root))
         result = checks.check_folder(self.root)
         self.assertEqual(result['drawings'], 1)
 
@@ -240,7 +240,7 @@ class DrawingSummaryTextTests(unittest.TestCase):
     def test_report_names_the_chosen_formats(self):
         from fusion_bulk_export import report
         counts = {'exported': 1, 'drawings': 2}
-        for formats, text in ((None, '(DXF, DWG, PDF)'), (['dxf', 'pdf'], '(DXF, PDF)'), (['dxf'], '(DXF)')):
+        for formats, text in ((None, '(DXF, DWG, and PDF)'), (['dxf', 'pdf'], '(DXF and PDF)'), (['dxf'], '(DXF)')):
             info = {} if formats is None else {'drawing_formats': formats}
             data = report.summary_text(counts, info, {'entries': []}, '')
             self.assertIn('Exported 2 drawings %s.' % text, data)
@@ -252,6 +252,6 @@ class DrawingSummaryTextTests(unittest.TestCase):
         script = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(script)
         counts = {'exported': 3, 'drawings': 1}
-        self.assertTrue(script.count_line(counts).endswith('; Exported 1 drawing (DXF, DWG, PDF).'))
+        self.assertTrue(script.count_line(counts).endswith('; Exported 1 drawing (DXF, DWG, and PDF).'))
         self.assertTrue(script.count_line(counts, ['dxf']).endswith('; Exported 1 drawing (DXF).'))
-        self.assertTrue(script.count_line({'exported': 3, 'drawings': 4}, ['dxf', 'pdf']).endswith('; Exported 4 drawings (DXF, PDF).'))
+        self.assertTrue(script.count_line({'exported': 3, 'drawings': 4}, ['dxf', 'pdf']).endswith('; Exported 4 drawings (DXF and PDF).'))

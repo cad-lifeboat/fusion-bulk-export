@@ -1,4 +1,4 @@
-"""The command dialog's choice of what to export: everything, or a tree of hubs, projects and
+"""The command dialog's choice of what to export: everything, or a tree of hubs, projects, and
 folders shown in an HTML browser input (ui/tree.html) with tri-state checkboxes."""
 import json
 import os
@@ -17,12 +17,12 @@ CHOOSE = 'Choose projects or folders'
 # left column, sizes that column to its longest label and cuts the label off at its limit, which
 # leaves the right-hand column (and anything in it) a sliver.
 STEP = 'Also save a STEP file for each design'
-DRAWINGS_WHY = ('Each drawing as DXF (with its layers), DWG and PDF, after the designs. '
+DRAWINGS_WHY = ('Each drawing as DXF (with its layers), DWG, and PDF, after the designs. '
                 'Fusion can take minutes to open a drawing. '
                 'Off by default. Fusion may show an Autodesk error report after a drawing; '
                 'your files are complete; you can close it. If Fusion stops responding while exporting a drawing, '
-                'save your work, quit Fusion and export again; that drawing is skipped next time.')
-ELECTRONICS_WHY = ('Each board as an EAGLE .brd, a PDF and a STEP (the 3D board); each schematic as an EAGLE '
+                'save your work, quit Fusion, and export again; that drawing is skipped next time.')
+ELECTRONICS_WHY = ('Each board as an EAGLE .brd, a PDF, and a STEP (the 3D board); each schematic as an EAGLE '
                    '.sch and a PDF; each library as an EAGLE .lbr. After the designs and drawings. '
                    'Needs Fusion from May 2026 or later: its electronics export is a preview. '
                    'Off by default. If Fusion stops responding while exporting one, save your work, quit Fusion '
@@ -31,12 +31,12 @@ STEP_WHY = ('A STEP file opens in almost any CAD program; the .f3d opens only in
             'STEP is the file that holds the geometry of all its linked parts.')
 STEP_OFF_NOTE = 'Without STEP you get only .f3d files, which open only in Fusion.'
 OTHER_FILES = 'Also save other files (PDFs, uploads)'
-OTHER_FILES_WHY = 'PDFs, images and other uploaded files are copied as they are, beside the designs.'
+OTHER_FILES_WHY = 'PDFs, images, and other uploaded files are copied as they are, beside the designs.'
 # The CAM tool libraries (toollibs.py), saved once per export, at its start. The note under the box is
 # always shown and, like STEP_OFF_NOTE, stays one short line.
 TOOL_LIBRARIES = 'Tool libraries'
 TOOL_LIBRARIES_NOTE = 'Your CAM tool libraries, one .json file each.'
-TOOL_LIBRARIES_WHY = ('Your own tool libraries from Manufacture > Tool Library (local, cloud and hub ones; not '
+TOOL_LIBRARIES_WHY = ('Your own tool libraries from Manufacture > Tool Library (local, cloud, and hub ones; not '
                       "Autodesk's sample libraries) go into the Tool libraries folder, ready to import into Fusion "
                       'again. Nothing in Fusion is changed.')
 # The .f3z built beside each assembly's .f3d at the end of the export (f3z.py), off by default. Its
@@ -48,7 +48,7 @@ F3Z_WHY = ("An assembly's .f3d holds only links to the designs inserted into it.
            'design it inserts, in one file. The .f3d files Fusion wrote are never changed; nothing in your Fusion '
            'account is touched.')
 # What happens to a design's older versions once its newest is saved (core.OLDER_VERSIONS): a
-# dropdown, Move first and the default. The note under it changes with the choice; like
+# dropdown, Move first, and the default. The note under it changes with the choice; like
 # STEP_OFF_NOTE it stays one short line, since a longer one is cut off at the dialog's width.
 OLDER = 'Older versions of a design'
 OLDER_CHOICES = ((OLDER_MOVE, 'Move to the Older versions folder'), (OLDER_KEEP, 'Keep beside the newest'),
@@ -203,10 +203,10 @@ class Picker:
                                               remembered.get('other_files') is not False)
         describe(self.files, OTHER_FILES_WHY, trace)
         # On unless the user switched it off last time.
-        self.drawings_box = inputs.addBoolValueInput('fbx_drawings', 'Drawings (DXF, DWG and PDF)', True, '', remembered.get('drawings') is True)
+        self.drawings_box = inputs.addBoolValueInput('fbx_drawings', 'Drawings (DXF, DWG, and PDF)', True, '', remembered.get('drawings') is True)
         describe(self.drawings_box, DRAWINGS_WHY, trace)
         self.retry_drawings_box = inputs.addBoolValueInput('fbx_retry_drawings', 'Retry drawings that closed Fusion', True, '', False)
-        self.electronics_box = inputs.addBoolValueInput('fbx_electronics', 'Electronics (EAGLE, PDF and STEP)', True, '', remembered.get('electronics') is True)
+        self.electronics_box = inputs.addBoolValueInput('fbx_electronics', 'Electronics (EAGLE, PDF, and STEP)', True, '', remembered.get('electronics') is True)
         describe(self.electronics_box, ELECTRONICS_WHY, trace)
         self.retry_electronics_box = inputs.addBoolValueInput('fbx_retry_electronics', 'Retry electronics that closed Fusion', True, '', False)
         self.refresh_drawing_retry()

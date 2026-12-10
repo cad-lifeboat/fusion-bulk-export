@@ -4,13 +4,13 @@
                                     # with cairosvg installed also the matching .png files
 
 They follow the real dialogs: the inputs picker.py adds, in its order (version line, Save to
-with Browse…, the folder and its note, the Export choice, the tree across the whole dialog, what
+with Browse…, the folder, and its note, the Export choice, the tree across the whole dialog, what
 is chosen, the checkboxes with the notes of the tool libraries and .f3z boxes), the tree page (ui/tree.html and
-ui/tree.js: hint, filter box, hubs, projects and folders with tri-state boxes, file counts and
+ui/tree.js: hint, filter box, hubs, projects, and folders with tri-state boxes, file counts, and
 "N exported" marks), the progress text of command.describe() and the results dialog at the end
 (results.py with ui/summary.html: the data of report.summary(), Open report and Open folder on the
 page, Close below). tests/test_screens.py checks that the words drawn here are the ones the
-add-in uses. Every hub, project, folder and design name is invented.
+add-in uses. Every hub, project, folder, and design name is invented.
 
 The report is the top of index.html in its light colors, as report.py lays it out: the rows come
 from report.items() of a made-up manifest, in its order, and the thumbnails are flat drawn shapes.
@@ -37,9 +37,9 @@ SAVE_TO = 'Save to'
 BROWSE = 'Browse…'
 STEP = 'Also save a STEP file for each design'
 OTHER_FILES = 'Also save other files (PDFs, uploads)'
-DRAWINGS = 'Drawings (DXF, DWG and PDF)'
+DRAWINGS = 'Drawings (DXF, DWG, and PDF)'
 DESIGN_FORMATS = 'Also save designs as'
-DESIGN_FORMATS_NONE = 'None (IGES, STL, 3MF and more)'
+DESIGN_FORMATS_NONE = 'None (IGES, STL, 3MF, and more)'
 TOOL_LIBRARIES = 'Tool libraries'
 TOOL_LIBRARIES_NOTE = 'Your CAM tool libraries, one .json file each.'
 F3Z = 'Also build .f3z for assemblies'  # off by default

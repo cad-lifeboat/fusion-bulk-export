@@ -7,7 +7,7 @@ is and shows the details in a box they can be copied from for a bug report.
 
 Those details hold no names: the error's type, its message with paths and quoted text left
 out, and the lines of the add-in's own code it passed through (describe()). Paths and names
-of the user's hubs, projects and designs stay out of errors.log and of the copyable text.
+of the user's hubs, projects, and designs stay out of errors.log and of the copyable text.
 """
 import json
 import os
@@ -98,7 +98,7 @@ def friendly(error):
 
 
 # A path (from a separator or drive letter up to a quote or the end of the line) and quoted
-# text: either may hold user, hub, project or design names.
+# text: either may hold user, hub, project, or design names.
 PATH = re.compile(r'(?:\b[A-Za-z]:)?[\\/][^\'"\n]*')
 QUOTED = re.compile(r"'[^'\n]*'|\"[^\"\n]*\"")
 OWN_CODE = ('fusion_bulk_export', 'FusionBulkExport.py')
@@ -177,7 +177,7 @@ def show(ui, title, error, log_dir):
     path = log_unexpected(log_dir, title, detail)
     where = ('details in %s' % path) if path else 'the details could not be saved to errors.log'
     prompt = ('Something unexpected went wrong (%s).\n\nTo report it, copy the text below into a new issue: '
-              'it names no files, projects or designs, and nothing is sent anywhere.' % where)
+              'it names no files, projects, or designs, and nothing is sent anywhere.' % where)
     # A one-line box, so the whole text can be selected and copied.
     ui.inputBox(prompt, title, ' | '.join(line.rstrip() for line in detail.strip().splitlines()))
     return 'unexpected'

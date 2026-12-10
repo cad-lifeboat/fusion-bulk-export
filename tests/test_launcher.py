@@ -186,7 +186,7 @@ class LauncherTests(unittest.TestCase):
         gb = 1 << 30
         (out / 'autorun-result.json').write_text(json.dumps(dict(
             mode='export', counts=dict(exported=1), memory=dict(start_rss=gb // 2, peak_rss=2 * gb, last_rss=3 * gb // 2))))
-        self.assertIn('Fusion memory: 1.5 GB at the end (at most 2.0 GB, 0.5 GB at the start)', launcher.summary(out))
+        self.assertIn('Fusion memory: 1.5 GB at the end (at most 2.0 GB and 0.5 GB at the start)', launcher.summary(out))
         (out / 'autorun-result.json').write_text(json.dumps(dict(mode='export', counts={}, memory=None)))
         self.assertFalse([line for line in launcher.summary(out) if 'memory' in line])
 
@@ -200,10 +200,10 @@ class LauncherTests(unittest.TestCase):
         (out / 'manifest.json').write_text(json.dumps(dict(schema=2, runs=runs, entries=[])))
         (out / 'autorun-result.json').write_text(json.dumps(dict(mode='export', counts={}, memory=runs[2]['memory'])))
         lines = [line for line in launcher.summary(out) if line.startswith('Fusion memory')]
-        self.assertEqual(lines, ['Fusion memory: 0.9 GB at the end (at most 1.1 GB over the 2 runs into this folder, '
+        self.assertEqual(lines, ['Fusion memory: 0.9 GB at the end (at most 1.1 GB over the 2 runs into this folder and '
                                  '0.7 GB at the start of the first)'])
         self.assertEqual(launcher.folder_memory_line(dict(runs=runs[:1])),
-                         'Fusion memory: 0.8 GB at the end (at most 1.1 GB, 0.7 GB at the start)')
+                         'Fusion memory: 0.8 GB at the end (at most 1.1 GB and 0.7 GB at the start)')
 
     def test_status_counts_link_problems_without_names(self):
         out = self.root / 'out'

@@ -206,7 +206,7 @@ class MemoryGuard:
         self.low_memory = False
 
     def check(self, start, sample):
-        """The rule that stops the run now ('fusion', 'growth' or 'test'), or None."""
+        """The rule that stops the run now ('fusion', 'growth', or 'test'), or None."""
         now = self.clock()
         self.items += 1
         sample = sample or {}
@@ -328,10 +328,10 @@ class FolderPath(list):
 
 
 def walk(data, on_error=None, selection=None, visiting=None, prepare=None, name_limit=NAME_LIMIT, cancelled=None):
-    """Yield (hub, project, path, file) for files in every hub, project and folder (including
+    """Yield (hub, project, path, file) for files in every hub, project, and folder (including
     project roots). path is a FolderPath: a list of folder names that also carries their ids.
 
-    With on_error, a project or folder that cannot be read is reported as
+    With on_error enabled, any project or folder that cannot be read is reported as
     on_error(where, error) and skipped instead of stopping the walk.
     """
     def ordered(items):
@@ -448,7 +448,7 @@ def path_matches(segments, path):
 
 
 class Selection:
-    """What to export: everything, or chosen projects, whole or by folder.
+    """What to export: everything, or chosen projects (whole or by folder).
 
     projects maps a project id to None (the whole project) or to a list of folder
     paths, each a list of segments below the project root: a folder name, or {"id": folder id}
@@ -536,7 +536,7 @@ def sanitize(value, limit=42):
 
 DRAWING = 'f2d'
 # Drawings use their export manager, rather than DataFile.download.
-DRAWING_REASON = 'Drawings must be exported as DXF, DWG or PDF.'
+DRAWING_REASON = 'Drawings must be exported as DXF, DWG, or PDF.'
 
 
 def is_drawing(file):
@@ -622,7 +622,7 @@ def unavailable_file(facts):
 
 
 def file_info(path, root):
-    """A file's manifest record: relative path, SHA-256, size and modified time (mtime_ns, the
+    """A file's manifest record: relative path, SHA-256, size, and modified time (mtime_ns, the
     fast check on resume). Taken after the file is complete, its time included."""
     before = os.stat(long_path(path))
     if unavailable_file(before):
@@ -706,7 +706,7 @@ ARCHIVE_NOT_REQUESTED = '.f3d not requested'
 ARCHIVE_OFF_NOTE = 'Only STEP files were requested for this export: no .f3d files were written.'
 
 
-# What happens to a design's older versions once its newest is in the folder, complete and checked
+# What happens to a design's older versions once its newest is in the folder and has been checked
 # (the dialog's "Older versions of a design", the job's "older_versions"; Exporter.tidy_older_versions):
 # OLDER_MOVE (the default) moves the files this export wrote for them into the "Older versions"
 # folder (names.OLDER_FOLDER) at the top of the export folder, under the same relative path; their
@@ -724,7 +724,7 @@ KEPT_NOT_FILE = 'kept: not a plain file'
 
 
 def older_versions_choice(value):
-    """OLDER_MOVE, OLDER_KEEP or OLDER_DELETE; anything else (a setting from a test build, a
+    """OLDER_MOVE, OLDER_KEEP, or OLDER_DELETE; anything else (a setting from a test build, a
     typo) is OLDER_MOVE, the default."""
     return value if isinstance(value, str) and value in OLDER_VERSIONS else OLDER_MOVE
 
@@ -736,7 +736,7 @@ def numbered(path, number):
 
 
 def recorded_files(entry):
-    """Every file a manifest entry records: its files, its thumbnail and the .f3z built beside an
+    """Every file a manifest entry records: its files, its thumbnail, and the .f3z built beside an
     assembly (f3z.py)."""
     infos = list(entry.get('files') or [])
     if (entry.get('thumbnail') or {}).get('path'):
@@ -877,7 +877,7 @@ class Trouble(Exception):
 
 def forget_frames(error):
     """Drop the variables of the finished frames an exception passed through (the Fusion document,
-    design and export manager of a failed export among them), so that nothing that still holds the
+    design, and export manager of a failed export among them), so that nothing that still holds the
     exception for a moment keeps them alive. The frame running now is left as it is."""
     try:
         traceback.clear_frames(error.__traceback__)
@@ -1060,7 +1060,7 @@ class Exporter:
 
     def trouble(self, error):
         """A Trouble when error (or the state of the output folder) means no design can be
-        written now: disk full, output folder gone or read-only. None for a single bad design."""
+        written now: disk full, output folder gone, or read-only. None for a single bad design."""
         if disk_full(error):
             return Trouble('disk_full', 'The disk is full.', error)
         if not os.path.isdir(long_path(self.root)):
@@ -1198,7 +1198,7 @@ class Exporter:
 
     def mark_long_path(self, entry):
         """On Windows, long_path: true on an entry with a file whose full path is over 259
-        characters: it is written (with the long-path prefix), but Explorer, many programs and
+        characters: it is written (with the long-path prefix), but Explorer, many programs, and
         Fusion's own Open cannot use it. The report lists such items."""
         entry.pop('long_path', None)
         if self.platform != 'win32':
@@ -1350,12 +1350,12 @@ class Exporter:
         libraries: the command line's --tool-libraries-only).
 
         limit: stop once this many designs were exported in this run (designs already up to
-        date, failures and other files do not count). Other files are saved in every folder
+        date, failures, and other files do not count). Other files are saved in every folder
         visited until then, including the rest of the folder in which the limit was reached;
         its remaining designs, and every later folder, are left for the next run.
 
         progress(state) is called while listing and before each item, with a dict:
-        phase ('listing' or 'design'), project and projects (position among the chosen projects),
+        phase ('listing' or 'design') plus project and projects (position among the chosen projects),
         project_name, path (folder names), design (items found so far: designs and other files),
         name, id (its cloud id) and kind ('design', or 'file' for another file); also
         folder_files (the current folder's file count, or None when not known), folder_item
@@ -1406,7 +1406,7 @@ class Exporter:
         export is using it.
         """
         if not archive and not step:
-            raise ValueError('Each design needs its .f3d, its STEP or both.')
+            raise ValueError('Each design needs its .f3d, its STEP, or both formats.')
         self.archive = bool(archive)
         lock = FolderLock(self.root)
         lock.acquire()
@@ -1724,7 +1724,7 @@ class Exporter:
         return self.kind_of(file)
 
     def kind_of(self, file):
-        """'drawing', 'electronics' (only while the Electronics option is on), 'design' or 'file'."""
+        """'drawing', 'electronics' (only while the Electronics option is on), 'design', or 'file'."""
         if is_drawing(file):
             return 'drawing'
         if self.electronics and is_electronics(file):
@@ -2062,7 +2062,7 @@ class Exporter:
                     info['moved_to'] = target
 
     def older_plan(self, entry, protected, action):
-        """([(info, full path or None, None), ...], the run's tally for action) for an older
+        """([(info, full path (or None), None), ...], the run's tally for action) for an older
         version whose recorded files may all be moved or deleted; (None, tally) when one must be
         kept (the entry then records why: kept)."""
         plan = [(info,) + self.removable(info, protected) for info in self.older_files(entry)]
@@ -2217,8 +2217,8 @@ class Exporter:
 
     def links(self, file, entry):
         """Record a design's links on its entry: references (the linked designs, by id and name),
-        has_references and references_out_of_date. Read from the cloud file in hand, never by
-        opening anything; reading them never stops, fails or skips an export (unknown is None).
+        has_references, and references_out_of_date. Read from the cloud file in hand, never by
+        opening anything; reading them never stops, fails, or skips an export (unknown is None).
         When Fusion raises on reading them, references_unreadable is true and
         references_error holds the first error's text; the design is exported all the same."""
         problems = []
@@ -2243,7 +2243,7 @@ class Exporter:
 
         A design with links (see links()) that fails to open or export gets the plain reason
         link_reason() in error, and Fusion's own message in fusion_error: the usual cause is a
-        linked design that was deleted, moved or cannot be read. The export is attempted as
+        linked design that was deleted, moved, or cannot be read. The export is attempted as
         for any design; only the reason differs."""
         self.links(file, entry)
         self.design_archive = bool(self.archive or had_archive)
@@ -2351,7 +2351,7 @@ class Exporter:
 
     def export_checked(self, file, stem, entry):
         """adapter.export(file, stem), guarded: when the adapter removed links in memory
-        (details['links_broken']), the cloud file's version numbers and date (cloud_state, read
+        (details['links_broken']), the cloud file’s version numbers plus its date (cloud_state, read
         before and after) must be the same; if not, the entry gets account_changed: true, the log
         an error, and self.alarm the Trouble that stops the run. Nothing is ever saved, so this
         should never happen; if it does, the run must not go on."""

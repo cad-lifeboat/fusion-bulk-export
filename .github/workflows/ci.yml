@@ -50,7 +50,7 @@ jobs:
       - name: Unit tests (the tree test runs through node)
         # Verbose output records each skipped test and its reason for this OS/Python.
         # test_real_zstandard_manifest needs 3.14's compression.zstd; it skips on
-        # 3.9, 3.12 and 3.13. Other skips depend on OS, permissions or symlink support.
+        # 3.9, 3.12 and 3.13. Other skips depend on OS, permissions, or symlink support.
         run: python -m unittest discover -s tests -v
       - name: Tree logic test
         run: node tests/tree_logic_test.js

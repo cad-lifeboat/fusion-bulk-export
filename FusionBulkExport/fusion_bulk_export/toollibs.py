@@ -41,7 +41,7 @@ from urllib.parse import unquote
 
 from . import checks
 from .names import OLDER_FOLDER, TOOL_FOLDER, Names, clean, long_path
-from .words import plural
+from .words import plural, join_list
 
 # (adsk.cam.LibraryLocations member, its folder in the export, exported). Autodesk's own sample
 # libraries are not the user's: skipped. On real Fusion (2706, macOS) Local was toollibraryroot://,
@@ -116,7 +116,7 @@ def tool_libraries_api(cam):
     missing = [name for name in ('urlByLocation', 'childFolderURLs', 'childAssetURLs', 'toolLibraryAtURL')
                if not hasattr(libraries, name)]
     if missing:
-        raise Unavailable("This Fusion's CAM API lacks " + ', '.join(missing) + '.')
+        raise Unavailable("This Fusion's CAM API lacks " + join_list(missing) + '.')
     if getattr(cam, 'LibraryLocations', None) is None:
         raise Unavailable("This Fusion's CAM API lacks LibraryLocations.")
     return libraries
@@ -175,7 +175,7 @@ def library_key(url):
 
 
 class Found:
-    """A library found in Fusion: where (location label and folder names), its name and URL."""
+    """A library found in Fusion: where (location label and folder names), its name, and URL."""
     def __init__(self, location, folder, url, scheme_name):
         self.location, self.folder, self.url = location, list(folder), url
         self.name = library_name(url)
@@ -531,7 +531,7 @@ class ToolLibraryExport:
         entry.setdefault('older', []).append(record)
 
 
-# The words of the summary, the report and the command line.
+# The words of the summary, the report, and the command line.
 
 def summary_notes(tally):
     """The results dialog's lines about tool libraries in this run (none when they were off)."""
@@ -553,7 +553,7 @@ def summary_notes(tally):
         if tally.get(key):
             changed.append('%s %s' % (plural(tally[key], 'previous copy'), words))
     if changed:
-        notes.append('Changed tool libraries: %s.' % ', '.join(changed))
+        notes.append('Changed tool libraries: %s.' % join_list(changed))
     if failed:
         notes.append('%s could not be exported; the report says why.' % plural(failed, 'tool library'))
     unreadable = len(tally.get('unreadable') or [])
@@ -570,7 +570,7 @@ IMPORT_HINT = ('To use one in Fusion again: Manufacture > Tool Library, right-cl
 
 
 def entries(manifest):
-    """The tool library entries of a manifest, by location, folder and name."""
+    """The tool library entries of a manifest, by location, folder, and name."""
     found = [entry for entry in (manifest or {}).get('tool_libraries') or [] if isinstance(entry, dict)]
     found.sort(key=lambda e: (str(e.get('location') or '').casefold(), '/'.join(e.get('folder') or []).casefold(),
                               str(e.get('name') or '').casefold()))

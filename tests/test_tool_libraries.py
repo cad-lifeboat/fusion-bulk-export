@@ -403,7 +403,7 @@ class ToolLibraryTests(unittest.TestCase):
             self.assertNotIn('(s)', line)
         self.assertEqual(launcher.tool_library_lines(dict(exported=2, tools_exported=3, kept=1, unreadable=1)),
                          ['Tool libraries: exported 2 tool libraries (3 tools), 1 previous copy kept beside, '
-                          '1 location or folder could not be read'])
+                          'and 1 location or folder could not be read'])
 
     def test_the_tool_count_comes_from_the_json_when_the_library_has_no_count(self):
         self.locations['CloudLibraryLocation']['Router bits'] = fake.ToolLibrary(7, count=False)
@@ -455,7 +455,7 @@ class ToolLibraryJobTests(unittest.TestCase):
         self.assertEqual(result['tool_libraries_choice'], 'off')
         self.assertNotIn('tool_libraries', result)
         result = self.run_with(tool_libraries='sometimes')
-        self.assertIn('tool_libraries must be true, false or "only"', result['errors'][0]['error'])
+        self.assertIn('tool_libraries must be true, false, or "only"', result['errors'][0]['error'])
 
     def test_only_the_libraries_opens_no_design(self):
         result = self.run_with(tool_libraries='only')

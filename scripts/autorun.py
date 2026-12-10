@@ -11,10 +11,10 @@
                                                     with --no-step); other files (PDFs,
                                                     uploads) are saved too unless
                                                     --designs-only; --drawings adds
-                                                    drawings as DXF, DWG and PDF (off
+                                                    drawings as DXF, DWG, and PDF (off
                                                     by default; --drawing-formats,
                                                     --retry-drawings); --electronics adds
-                                                    boards, schematics and libraries (off
+                                                    boards, schematics, and libraries (off
                                                     by default; --retry-electronics);
                                                     --formats also
                                                     saves designs as iges,sat,smt,stl,
@@ -105,6 +105,10 @@ def words():
         sys.path.insert(0, str(package))
     from fusion_bulk_export import words as module
     return module
+
+
+def join_list(items, conjunction="and"):
+    return words().join_list(items, conjunction)
 
 
 def plural(count, word, many=None):
@@ -465,7 +469,7 @@ def memory_guard_wanted(environ=None):
 
 # Testing only, not for users: the add-in's core.LINKED_COPIES_ENV. Passed on in the job like
 # MEMORY_GUARD_ENV, so a test run started here can switch the experimental copies with linked
-# parts on ("1", "innermost" or "compute"); unset or anything else leaves them off.
+# parts on ("1", "innermost", or "compute"); unset or anything else leaves them off.
 LINKED_COPIES_ENV = 'FUSION_BULK_EXPORT_EXPERIMENT_LINKED_COPIES'
 LINKED_COPIES_VALUES = ('1', 'both', 'innermost', 'compute')  # the add-in's core.LINK_RECIPES
 
@@ -512,7 +516,7 @@ def tool_library_lines(tally):
         parts.append('%d failed (see the report)' % tally['failed'])
     if tally.get('unreadable'):
         parts.append('%s could not be read' % plural(tally['unreadable'], 'location or folder', 'locations or folders'))
-    return ['Tool libraries: ' + (', '.join(parts) if parts else 'none of your own found')]
+    return ['Tool libraries: ' + (join_list(parts) if parts else 'none of your own found')]
 
 
 def removed_text(versions, files):
@@ -550,7 +554,7 @@ def memory_line(facts):
     if last is None:
         return None
     more = [text for text in ('at most ' + peak if peak else None, start + ' at the start' if start else None) if text]
-    return 'Fusion memory: %s at the end%s' % (last, ' (%s)' % ', '.join(more) if more else '')
+    return 'Fusion memory: %s at the end%s' % (last, ' (%s)' % join_list(more) if more else '')
 
 
 def folder_memory_line(manifest):
@@ -570,7 +574,7 @@ def folder_memory_line(manifest):
         more.append('at most %s over the %d runs into this folder' % (size(max(peaks)), len(measured)))
     if isinstance(first, int):
         more.append('%s at the start of the first' % size(first))
-    return 'Fusion memory: %s at the end%s' % (size(measured[-1]['last_rss']), ' (%s)' % ', '.join(more) if more else '')
+    return 'Fusion memory: %s at the end%s' % (size(measured[-1]['last_rss']), ' (%s)' % join_list(more) if more else '')
 
 
 def summary(output):
@@ -920,7 +924,7 @@ def _run_job(args, name, output, installed, restarting=False):
 
 
 def tool_libraries_choice(args):
-    """The job's "tool_libraries" from the flags: True (the default), False or "only"."""
+    """The job's "tool_libraries" from the flags: True (the default), False, or "only"."""
     if getattr(args, 'tool_libraries_only', False):
         return TOOL_LIBRARIES_ONLY
     return not getattr(args, 'no_tool_libraries', False)
@@ -1229,7 +1233,7 @@ def reset(installed):
         except FileNotFoundError:
             pass
     print('Nothing to reset: the Fusion Bulk Export button is always available%s.'
-          % (' (removed stale ' + ', '.join(removed) + ')' if removed else ''))
+          % (' (removed stale ' + join_list(removed) + ')' if removed else ''))
     return 0
 
 
@@ -1360,7 +1364,7 @@ def main(argv=None):
             p.add_argument('--drawing-formats', type=drawing_formats, help='Comma-separated dxf,dwg,pdf')
             p.add_argument('--retry-drawings', action='store_true', help='Retry drawings that closed Fusion')
             p.add_argument('--electronics', action='store_true',
-                           help='Also export electronics: boards as EAGLE .brd, PDF and STEP, schematics as .sch and PDF, '
+                           help='Also export electronics: boards as EAGLE .brd, PDF, and STEP, schematics as .sch and PDF, '
                                 'libraries as .lbr. Off by default. Needs Fusion from May 2026 or later (a preview API)')
             p.add_argument('--retry-electronics', action='store_true', help='Retry electronics files that closed Fusion')
     sub.add_parser('reset', help='clear stale job files (the button is always available)')
@@ -1391,7 +1395,7 @@ def main(argv=None):
                                            ('--f3z', args.f3z))
                   if value]
         if chosen:
-            parser.error('--tool-libraries-only exports no designs; leave out ' + ', '.join(chosen))
+            parser.error('--tool-libraries-only exports no designs; leave out ' + join_list(chosen))
     try:
         return start(args)
     except KeyboardInterrupt:  # before the job was sent (start handles it once it is)

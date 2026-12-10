@@ -31,17 +31,17 @@ Configuration (all paths absolute):
                                      the files Fusion wrote are never changed)
    "experiment_linked_copies": "1",  testing only, not for users: the launcher passes on
                                      FUSION_BULK_EXPORT_EXPERIMENT_LINKED_COPIES ("1",
-                                     "innermost" or "compute"; see core.LINKED_COPIES_ENV).
+                                     "innermost", or "compute"; see core.LINKED_COPIES_ENV).
                                      Absent: Fusion's own environment decides (off by default)
    "linked_copies": ...,             accepted and ignored (from test builds before the
                                      copies with linked parts became an experiment)
    "drawings": true,                 optional; true: export drawings after the designs as
-                                     DXF, DWG and PDF. Off by default: Fusion may show an
+                                     DXF, DWG, and PDF. Off by default: Fusion may show an
                                      Autodesk error report after a drawing;
                                      the files are complete; it can be closed.
                                      Drawings left out are listed as skipped
    "electronics": true,              optional; true: export electronics after the drawings:
-                                     boards as .brd, PDF and STEP, schematics as .sch and
+                                     boards as .brd, PDF, and STEP, schematics as .sch and
                                      PDF, libraries as .lbr (EAGLE files). Off by default; needs
                                      Fusion from May 2026 or later
    "retry_electronics": false,       optional; true: try again electronics files that closed
@@ -57,12 +57,12 @@ Configuration (all paths absolute):
 
 "diagnostics" writes diagnostics.json (Fusion version, the export-related API
 members and text commands this build offers) for bug reports; it reads no designs.
-"inventory" writes inventory.json (every hub, project and design with ids and
-versions; for designs also has_references and references_out_of_date, true, false or null when
+"inventory" writes inventory.json (every hub, project, and design with ids and
+versions; for designs also has_references and references_out_of_date, true, false, or null when
 Fusion does not say, and references_unreadable with the error when Fusion raised on reading
 them) without opening anything. An export also writes index.html and index.csv (the
 human-readable report) into the output folder; counts in autorun-result.json are exported,
-up_to_date (designs), files (other files saved), files_up_to_date, skipped and failed. Creating a file named STOP in the output
+up_to_date (designs), files (other files saved), files_up_to_date, skipped, and failed. Creating a file named STOP in the output
 folder ends an export between designs; run again to resume.
 
 A job that arrives while an export from the toolbar button is running is not started: an
@@ -83,7 +83,7 @@ from .core import (LINK_RECIPES, OLDER_MOVE, OLDER_VERSIONS, Exporter, FolderPat
 from .fusion import FusionAdapter
 from .lock import FolderBusy
 from .report import memory_line, write as write_report
-from .words import plural
+from .words import plural, join_list
 
 
 # The documented schema inventory.json follows (docs/inventory-schema.md); additive changes keep /1.
@@ -91,7 +91,7 @@ INVENTORY_SCHEMA_ID = 'cad-export-inventory/1'
 
 
 class NotFound(ValueError):
-    """A hub, project, folder or design id the job names is not in the account."""
+    """A hub, project, folder, or design id the job names is not in the account."""
 
 
 class Log:
@@ -138,7 +138,7 @@ def read_config(config_path):
 def check_settings(config):
     mode = config.get('mode', 'export')
     if mode not in ('export', 'inventory', 'diagnostics'):
-        raise ValueError('mode must be "export", "inventory" or "diagnostics"')
+        raise ValueError('mode must be "export", "inventory", or "diagnostics"')
     projects = config.get('projects')
     if projects is not None and (not isinstance(projects, list) or not projects):
         raise ValueError('projects must be a nonempty list of project ids')
@@ -175,13 +175,13 @@ def check_settings(config):
         raise ValueError('archive and step cannot both be false: each design needs one of them')
     older_versions = config.get('older_versions', OLDER_MOVE)
     if not isinstance(older_versions, str) or older_versions not in OLDER_VERSIONS:
-        raise ValueError('older_versions must be one of: ' + ', '.join(OLDER_VERSIONS))
+        raise ValueError('older_versions must be one of: ' + join_list(OLDER_VERSIONS, 'or'))
     linked_copies = config.get('experiment_linked_copies')
     if linked_copies is not None and link_recipe(linked_copies) is None:
-        raise ValueError('experiment_linked_copies must be one of: ' + ', '.join(sorted(LINK_RECIPES)))
+        raise ValueError('experiment_linked_copies must be one of: ' + join_list(sorted(LINK_RECIPES), 'or'))
     tool_libraries = config.get('tool_libraries', True)
     if not (isinstance(tool_libraries, bool) or tool_libraries == TOOL_LIBRARIES_ONLY):
-        raise ValueError('tool_libraries must be true, false or "only"')
+        raise ValueError('tool_libraries must be true, false, or "only"')
     memory_guard = config.get('memory_guard', True)
     if not isinstance(memory_guard, bool):
         raise ValueError('memory_guard must be true or false')
@@ -196,7 +196,7 @@ def check_settings(config):
     if not isinstance(drawings, bool) or not isinstance(retry, bool):
         raise ValueError('drawings and retry_drawings must be true or false')
     if not isinstance(formats, list) or not formats or any(f not in ('dxf', 'dwg', 'pdf') for f in formats):
-        raise ValueError('drawing_formats must contain dxf, dwg or pdf')
+        raise ValueError('drawing_formats must contain dxf, dwg, or pdf')
     electronics = config.get('electronics', False)
     retry_electronics = config.get('retry_electronics', False)
     if not isinstance(electronics, bool) or not isinstance(retry_electronics, bool):
@@ -285,8 +285,8 @@ def select_hubs(data, hubs):
 
 
 class _Folder:
-    """A folder of a design list's data view: only the chosen files, below the real folders' names
-    and ids (walk() and the Exporter see the account's own layout)."""
+    """A folder of a design list's data view: only the chosen files. They sit below the real
+    folders' names and ids (walk() and the Exporter see the account's own layout)."""
     def __init__(self, name=None, identity=None):
         self.name, self.id = name, identity
         self.files, self.children = [], {}
@@ -347,7 +347,7 @@ def place_of(data, file):
 
 def design_list(data, identities, include_references=True, log=None):
     """A data view holding exactly the designs with these lineage ids (their current version), in
-    their own hub, project and folders, so the export lands in the usual layout; with
+    their own hub, project, and folders, so the export lands in the usual layout; with
     include_references also every design they link to (DataFile.childReferences, recursively, each
     once, at its current version). Returns (view, number of designs). NotFound when a listed id is
     not in the account; a linked design that cannot be found is left out (the assembly records
@@ -438,7 +438,7 @@ def diagnostics(app):
 
 
 def inventory(data, log, stop=lambda: False, output=None):
-    """List every hub, project and file without opening anything.
+    """List every hub, project, and file without opening anything.
 
     Logs one counts-only line per project, saves inventory.json after each project so a long
     listing can be used (or resumed by eye) before it ends. Cancellation is checked
@@ -604,7 +604,7 @@ def reason_of(error):
 
 class Hooks:
     """What a job from another program (jobs.py) adds to a run: more ways to cancel, progress
-    reports, a hub filter and a design list. The defaults change nothing (autorun.json jobs)."""
+    reports, a hub filter, and a design list. The defaults change nothing (autorun.json jobs)."""
     hubs = None          # hub ids: only their projects (with designs "all")
     designs = None       # lineage ids: exactly these designs (and, with include_references, theirs)
     include_references = True

@@ -63,7 +63,7 @@ from datetime import datetime, timezone
 
 from . import checks
 from .names import OLDER_FOLDER, long_path
-from .words import form, plural
+from .words import form, plural, join_list
 
 ROLE = 'f3z_bundle'
 SUFFIX = '.f3z'
@@ -78,7 +78,7 @@ NAMESPACE = uuid.UUID('8f3c3f26-2f7a-4f43-9a3b-5f1d2f0c6e11')  # this tool's mem
 CHUNK = 1 << 20
 MEMBER_ATTRIBUTES = 0o100664 << 16  # a plain file, as in Fusion's own .f3z
 
-# Why a .f3z was not built (entry["f3z_not_built"]). Never names a design, project or path: the
+# Why a .f3z was not built (entry["f3z_not_built"]). Never names a design, project, or path: the
 # command line prints counts only.
 NO_ARCHIVE = 'its .f3d is not recorded in this folder'
 ARCHIVE_CHANGED = 'its .f3d changed since it was exported'
@@ -221,8 +221,7 @@ class Archives:
 
 
 def links_of(entry):
-    """The designs an exported design inserts, from its manifest "references": [(id, version or
-    None)], each design once. None when they are not known (references not recorded)."""
+    """The designs an exported design inserts, from its manifest "references": [(id, optional_version)], each design once. None when they are not known (references not recorded)."""
     references = entry.get('references')
     if references is None:
         return None
@@ -302,7 +301,7 @@ def recorded(entry):
 def plan(archives, entry):
     """The members of an assembly's .f3z: [{'name', 'path', 'sha256', 'bytes', 'entry', 'id',
     'version', 'pinned', 'object', 'links': [member, ...]}], the assembly first, one per distinct
-    design and version. Raises NotBuilt."""
+    design, and version. Raises NotBuilt."""
     found = archive_of(entry)
     if found is None:
         raise NotBuilt(NO_ARCHIVE)
@@ -633,7 +632,7 @@ def new_tally():
 def folder_counts(manifest, assemblies=None):
     """The .f3z state of a folder's assemblies, from the manifest only: built (recorded and still
     holding the right .f3d files), stale (recorded, but a member changed since), not_built (the
-    last attempt recorded why), missing (none of these), recorded (built, stale or not_built).
+    last attempt recorded why), missing (none of these), recorded (built, stale, or not_built).
     Counts only."""
     assemblies = checks.inserted_designs(manifest) if assemblies is None else assemblies
     archives = Archives(manifest)
@@ -653,7 +652,7 @@ def folder_counts(manifest, assemblies=None):
     return counts
 
 
-# The words of the summary, the report and the command line.
+# The words of the summary, the report, and the command line.
 OPTION = 'Also build .f3z for assemblies'
 HOW = 'run the export again with "%s" checked, or: python3 scripts/autorun.py bundle <folder>' % OPTION
 
@@ -688,7 +687,7 @@ def tally_lines(tally):
                        ('removed', 'previous %s replaced')):
         if tally.get(key):
             parts.append('%d %s' % (tally[key], words % form(tally[key], 'copy')))
-    lines = ['.f3z for %s: %s' % (plural(tally.get('assemblies', 0), 'assembly'), ', '.join(parts))]
+    lines = ['.f3z for %s: %s' % (plural(tally.get('assemblies', 0), 'assembly'), join_list(parts))]
     if tally.get('without_roles'):
         lines.append('%s built without the links\' neutronRole: this Python cannot read the compression Fusion '
                      'uses inside the .f3d. Python 3.14 or newer can: python3 scripts/autorun.py bundle <folder> '

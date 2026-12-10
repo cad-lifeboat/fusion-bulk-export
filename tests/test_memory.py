@@ -248,7 +248,7 @@ class RunMemoryTests(Base):
     def test_memory_line_wording(self):
         self.assertIsNone(report.memory_line({}))
         line = report.memory_line(dict(memory=dict(last_rss=int(1.4 * GB), peak_rss=int(1.6 * GB), start_rss=int(0.8 * GB))))
-        self.assertEqual(line, 'Fusion memory: 1.4 GB (at most 1.6 GB during the last run, 0.8 GB at its start).')
+        self.assertEqual(line, 'Fusion memory: 1.4 GB (at most 1.6 GB during the last run and 0.8 GB at its start).')
 
 
 MAC_8GB = 8 * GB

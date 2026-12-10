@@ -11,7 +11,7 @@
    dist/FusionBulkExport-release.json ({version, zip_url, sha256, protocol}: the same name in
    every release, so other programs can read the newest one from
    releases/latest/download/FusionBulkExport-release.json; see docs/job-protocol.md).
-5. Prints the git and GitHub commands that commit, tag and publish it (all three assets). It
+5. Prints the git and GitHub commands that commit, tag, and publish it (all three assets). It
    runs none of them: nothing here touches the network.
 """
 import argparse
@@ -118,7 +118,7 @@ def commands(new, zip_path, notes_path, root, assets=()):
 
 
 def prepare(new, root=ROOT, out_dir=None, tests=run_tests, echo=print):
-    """Bump, move the changelog, test and build. Returns the zip path."""
+    """Bump, move the changelog, test, and build. Returns the zip path."""
     if not VERSION.match(new):
         raise ReleaseError('Version must look like 1.2.3, got %r.' % new)
     root = Path(root).resolve()
@@ -160,7 +160,7 @@ def prepare(new, root=ROOT, out_dir=None, tests=run_tests, echo=print):
 def main(argv=None):
     parser = argparse.ArgumentParser(description='Prepare a Fusion Bulk Export release (no network).')
     sub = parser.add_subparsers(dest='command')
-    prep = sub.add_parser('prepare', help='bump the version, move the changelog, test and build the zip')
+    prep = sub.add_parser('prepare', help='bump the version, move the changelog, test, and build the zip')
     prep.add_argument('version', help='new version, e.g. 0.3.0')
     args = parser.parse_args(argv)
     if args.command != 'prepare':

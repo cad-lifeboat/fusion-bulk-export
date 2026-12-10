@@ -375,7 +375,7 @@ class ReportTests(Base):
         self.assertIn('electronics', Path(table).read_text(encoding='utf-8-sig'))
         data = report.summary(counts, exporter.run_info, exporter.manifest, self.root)
         self.assertIn(['Electronics files exported', 3], data['rows'])
-        self.assertIn('Exported 3 electronics files (EAGLE files, PDF and STEP).', data['notes'])
+        self.assertIn('Exported 3 electronics files (EAGLE files, PDF, and STEP).', data['notes'])
 
     def test_a_note_says_a_project_is_covered(self):
         exporter, _ = self.run_files([board('P', 'p', 'fprj')])
