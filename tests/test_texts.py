@@ -207,6 +207,22 @@ CLAUSE = re.compile(
     r'enabled|checking|naming|loaded|accepted|downloaded|modified|moved|removed|kept)\b', re.I)
 
 
+# Candidates that are not lists of three or more, by file and the flagged words. Each needs a
+# reason. A comma added here would be wrong (review of the serial-comma change, 2026-12-10).
+SERIAL_ALLOWED = {
+    ('README.md', ', scroll down and '): 'two steps after "open System Settings", not a list',
+    ('README.txt', ', scroll down and '): 'two steps after "open System Settings", not a list',
+    ('README.md', ', the tool-libraries box and '): 'one item: the box and its note',
+    ('README.md', ', little commit and '): 'two kinds of memory after "on Windows", not a list',
+    ('screens.py', ', the folder and '): 'one item: the folder and its note',
+    ('f3z.py', ', one per distinct design and '): 'two keys: one per design and version',
+    ('memory.py', ', "commit_total" and '): 'one pair of keys with one description',
+    ('memory.py', ', its peak and '): 'one item: its peak and last value',
+    ('picker.py', ', Move first and '): 'Move is first and the default: two predicates',
+    ('upaxis.py', ', reason or '): 'a tuple of two: (axis, reason or None)',
+}
+
+
 def serial_candidates(text):
     text = re.sub(r'\s+', ' ', text)
     for match in SERIAL.finditer(text):
@@ -234,8 +250,13 @@ def serial_sources():
 class SerialCommaTests(unittest.TestCase):
     def test_shipped_text(self):
         hits = ['%s:%d: %s' % (p.relative_to(ROOT.parent), n, m[0])
-                for p, n, text in serial_sources() for m in serial_candidates(text)]
+                for p, n, text in serial_sources() for m in serial_candidates(text)
+                if (p.name, m[0]) not in SERIAL_ALLOWED]
         self.assertEqual(hits, [], '\n'.join(hits))
+
+    def test_allowlist_is_still_needed(self):
+        found = {(p.name, m[0]) for p, _, text in serial_sources() for m in serial_candidates(text)}
+        self.assertEqual(sorted(set(SERIAL_ALLOWED) - found), [])
 
     def test_candidates(self):
         for text in ('a, b and c', 'a, b or c', 'hubs, projects and folders',

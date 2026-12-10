@@ -20,7 +20,7 @@ You need Fusion installed and signed in, on macOS or Windows. Nothing else.
 macOS:   double-click "Install (macOS).command".
          It is not signed, so the first time macOS (Gatekeeper) refuses to open it:
          right-click it, choose Open, then Open again. If there is no Open button, go
-         to System Settings > Privacy & Security, scroll down, and click Open Anyway.
+         to System Settings > Privacy & Security, scroll down and click Open Anyway.
 Windows: double-click "Install (Windows).bat".
          If Windows SmartScreen warns you, click More info, then Run anyway.
 

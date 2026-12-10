@@ -301,7 +301,7 @@ def recorded(entry):
 def plan(archives, entry):
     """The members of an assembly's .f3z: [{'name', 'path', 'sha256', 'bytes', 'entry', 'id',
     'version', 'pinned', 'object', 'links': [member, ...]}], the assembly first, one per distinct
-    design, and version. Raises NotBuilt."""
+    design and version. Raises NotBuilt."""
     found = archive_of(entry)
     if found is None:
         raise NotBuilt(NO_ARCHIVE)
