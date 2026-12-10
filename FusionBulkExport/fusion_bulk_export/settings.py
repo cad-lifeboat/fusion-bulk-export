@@ -73,7 +73,7 @@ def default_output(home=None):
 
 def folder_facts(folder):
     """What an output folder already holds, without changing it: dict(state, done, projects,
-    error). state is 'new' (no such folder), 'empty' (no manifest), 'continues' or 'unreadable';
+    error). state is 'new' (no such folder), 'empty' (no manifest), 'continues', or 'unreadable';
     projects maps a project id to how many of its items are exported there."""
     facts = dict(state='new', done=0, projects={}, error=None)
     if not folder:

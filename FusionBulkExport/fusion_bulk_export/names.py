@@ -3,8 +3,7 @@
 - clean(): keeps Unicode (NFC), replaces only characters Windows or macOS cannot store,
   trims trailing dots and spaces, guards reserved Windows names and caps a name at 100
   characters.
-- Names: decides the name of each folder and file inside one output directory. Folders,
-  a design's files and other files share one namespace of full names; a short suffix ("~1a2b",
+- Names: decides the name of each folder and file inside one output directory. Folders and files share one namespace of full names; a short suffix ("~1a2b",
   from the item's identity) is added only when two different items would get the same name,
   compared without regard to case. The choices are rebuilt from the manifest
   on every run, so an item keeps its name from run to run.
@@ -60,7 +59,7 @@ def output_root_problem(path, platform=None):
 
 
 def clean(value, limit=NAME_LIMIT):
-    """One readable, portable file or folder name for a Fusion name."""
+    """One readable name for a file or folder for a Fusion name."""
     value = unicodedata.normalize('NFC', str(value))
     value = ILLEGAL.sub('_', value).strip().rstrip(' .')
     if value.split('.')[0].rstrip(' ').upper() in RESERVED:

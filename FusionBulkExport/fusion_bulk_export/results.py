@@ -1,7 +1,7 @@
 """The results dialog shown when an export from the button ends.
 
 A second Fusion command ("Fusion Bulk Export results") whose dialog holds one HTML page across
-its whole width: the headline, the counts, the first failures, notes and the output folder, with
+its whole width: the headline, the counts, the first failures, notes, and the output folder, with
 the buttons Open report and Open folder on the page and the dialog's own button renamed Close.
 
 The page is written for each run (write_page()), with the summary already in it as plain HTML

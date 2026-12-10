@@ -8,6 +8,7 @@ import time
 
 import adsk.core
 import adsk.fusion
+from .words import join_list
 from . import checks
 from .core import (DRAWING_REASON, ELECTRONICS_OLD_FUSION, RECIPE_BOTH, RECIPE_COMPUTE, RECIPE_INNERMOST, UNSUPPORTED,
                    native_reason, DrawingTimeout, electronics_ending, ElectronicsTimeout, ElectronicsUnavailable, NonDesign, NotSaved,
@@ -89,7 +90,7 @@ class FusionAdapter:
         self.clock = time.monotonic
 
     def references(self, data_file):
-        """Designs this one references (linked components, derives), by cloud id, name and the
+        """Designs this one references (linked components, derives), by cloud id, name, and the
         version it uses (versionNumber of the DataFile Fusion lists; left out when unreadable).
 
         The Fusion API can only write a design's own archive (.f3d), never a .f3z bundle with
@@ -116,7 +117,7 @@ class FusionAdapter:
         if problem:
             self.details['up_axis_error'] = problem
         try:
-            # Distinct solid bodies over all components, hidden or not (the .f3d keeps all).
+            # Distinct solid bodies over all components (including hidden ones) (the .f3d keeps all).
             self.details['solid_bodies'] = sum(
                 1 for component in collection(design.allComponents)
                 for body in collection(component.bRepBodies) if body.isSolid)
@@ -343,7 +344,7 @@ class FusionAdapter:
 
     def download(self, data_file, target):
         """Save a file that is not a design to target, its readable final path. Uploaded files
-        (PDF, images, STEP...) come down as they are; drawings, electronics and other Fusion-only
+        (PDF, images, STEP...) come down as they are; drawings, electronics, and other Fusion-only
         types cannot be had through the API and are refused without asking Fusion (the exporter
         records them as unsupported before getting here). Raises NotSaved with the reason when nothing could be saved.
         Reads only: nothing in the account changes."""
@@ -725,7 +726,7 @@ class FusionAdapter:
             except Exception as error:
                 problem = '%s: %s' % (name, str(error) or type(error).__name__)
         if problem is None and missing:
-            problem = 'this Fusion has no ' + ', '.join(missing)
+            problem = 'this Fusion has no ' + join_list(missing)
         self.details['step_includes_hidden'] = None if problem else True
         if problem:
             self.details['step_hidden_error'] = problem
@@ -1153,7 +1154,7 @@ EMPTY_PARTS = ('bRepBodies', 'allOccurrences', 'sketches', 'meshBodies', 'constr
 
 
 def empty_design(document):
-    """Whether a document holds an empty design: no bodies, components, sketches, meshes or
+    """Whether a document holds an empty design: no bodies, components, sketches, meshes, or
     construction planes in its root component. Unknown counts as not empty. Never raises."""
     try:
         design = adsk.fusion.Design.cast(document.products.itemByProductType('DesignProductType'))
@@ -1201,7 +1202,7 @@ def place_obj(staging, staged, stem):
     "mtllib" line): as <stem>.obj and <stem>.mtl, the OBJ's line pointing at the new name.
 
     stem is the final stem (already shortened and collision-suffixed by names.py), so its last
-    part is the name written into "mtllib": the whole rest of the line, spaces and non-ASCII
+    part is the name written into "mtllib": the whole rest of the line including spaces and non-ASCII
     kept as they are (readers take everything after "mtllib " as the file name). A tab after
     "mtllib" and a line ending of either kind are handled. The material file goes first, so an
     OBJ is never left pointing at a file that was not placed."""
@@ -1257,7 +1258,7 @@ def drawing_product(document):
 
 
 def electronics_product(document, electron, kind):
-    """The Board, Schematic or Library (kind) of an opened electronics document, or None while it
+    """The Board, Schematic, or Library (kind) of an opened electronics document, or None while it
     has none yet. Each product is cast with adsk.electron.<kind>.cast, guarded: reading the
     products right after opening can fail once while the file loads. A missing class on this Fusion
     raises NotSaved."""
@@ -1283,7 +1284,7 @@ def error_text(error):
 
 
 def write_electronics(product, fmt, path):
-    """Ask Fusion for one export of a Board, Schematic or Library at path (a failed answer raises).
+    """Ask Fusion for one export of a Board, Schematic, or Library at path (a failed answer raises).
     The 3D PCB (step) comes from the board's own 3D design."""
     path = fusion_path(path)
     if fmt == 'step':

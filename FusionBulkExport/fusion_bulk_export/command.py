@@ -45,7 +45,7 @@ def describe(state):
         return 'Opening the drawing: this can take minutes.'
     if state.get('kind') == 'electronics':
         return 'Opening the electronics file: this can take a minute.'
-    """Progress text: where it is, what it is doing, and time, rate and failures so far."""
+    """Progress text: where it is, what it is doing, and time, rate, and failures so far."""
     if state['phase'] == 'tool_libraries':  # at the start of the run, before any design
         where = ' / '.join([state.get('location') or ''] + list(state['path']))
         return ('Tool library %d: %s\n%s' % (state['design'], state['name'], where)).replace('%', '%%')
@@ -127,8 +127,8 @@ def export(app, selection, output, show=None, other_files=True, drawings=None, l
     the CAM tool libraries first (the dialog's box); None takes the remembered choice (on unless
     switched off), as for step. f3z_bundles: at the end, build an .f3z beside each assembly's .f3d
     (the dialog's "Also build .f3z for assemblies", f3z.py); None takes the remembered choice (off
-    unless switched on). drawings (off by default) enables DXF, DWG and PDF drawing export.
-    electronics (off by default) enables the export of boards, schematics and libraries.
+    unless switched on). drawings (off by default) enables DXF, DWG, and PDF drawing export.
+    electronics (off by default) enables the export of boards, schematics, and libraries.
     linked_copies is ignored: the copies with linked parts are
     a testing-only experiment switched on in Fusion's environment (core.LINKED_COPIES_ENV), never
     from the dialog (both are still accepted from an entry file loaded before an update, until

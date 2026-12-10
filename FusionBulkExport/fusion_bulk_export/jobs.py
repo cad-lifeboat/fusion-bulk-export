@@ -28,7 +28,7 @@ from . import autorun
 from .core import OLDER_VERSIONS, now, was_canceled
 from .lock import NAME as LOCK_NAME, FolderLock, process_alive
 from .names import absolute_path, output_root_problem
-from .words import plural
+from .words import plural, join_list
 
 PROTOCOL = 1
 PROTOCOLS = (1,)
@@ -164,7 +164,7 @@ def read_request_file(path):
     try:
         info = os.lstat(str(path))
         if not S_ISREG(info.st_mode):
-            raise invalid('The job file must be a regular file, not a link or folder')
+            raise invalid('The job file must be a regular file. Links and folders are refused')
         if info.st_size > MAX_JOB_BYTES:
             raise invalid('The job file exceeds 1 MB')
         if hasattr(os, 'getuid') and info.st_uid != os.getuid():
@@ -210,7 +210,7 @@ def request_object(data):
 
 
 def read_json(path):
-    """A JSON object from path, or None when it is missing, unreadable or not an object."""
+    """A JSON object from path, or None when it is missing, unreadable, or not an object."""
     try:
         with open(str(path), 'rb') as stream:
             value = request_object(stream.read(MAX_JOB_BYTES + 1))
@@ -249,7 +249,7 @@ def strings(value, name):
 
 
 class Job:
-    """A valid job: its id, when it was requested (a timestamp, for the order), its action and
+    """A valid job: its id, when it was requested (a timestamp, for the order), its action, and
     output folder, the autorun settings it stands for (config), and what autorun.json cannot say
     (hubs, designs, include_references)."""
     def __init__(self, stem, job):
@@ -277,7 +277,7 @@ def validate(job, stem):
         raise invalid('protocol must be an integer')
     if protocol not in PROTOCOLS:
         raise JobError('unsupported_protocol', 'Protocol %d is not supported; this add-in accepts protocol %s.'
-                       % (protocol, ', '.join(str(p) for p in PROTOCOLS)))
+                       % (protocol, join_list(str(p) for p in PROTOCOLS)))
     unknown = sorted(key for key in job if key not in FIELDS and not str(key).startswith('x-'))
     if unknown:
         raise invalid('Unknown field: %s' % str(unknown[0])[:64])
@@ -330,18 +330,18 @@ def validate(job, stem):
     formats = job.get('formats', list(FORMATS))
     if (not isinstance(formats, list) or not formats or len(set(map(str, formats))) != len(formats)
             or not all(isinstance(item, str) and item in FORMATS for item in formats)):
-        raise invalid('formats must be ["f3d", "step"], ["f3d"] or ["step"]')
+        raise invalid('formats must be ["f3d", "step"], ["f3d"], or ["step"]')
     config.update(step='step' in formats, archive='f3d' in formats)
     if job.get('rebuilt_f3z', False) and 'f3d' not in formats:
         raise invalid('rebuilt_f3z needs "f3d" in formats')
     config['f3z_bundles'] = job.get('rebuilt_f3z', False)
     older = job.get('older_versions', 'move')
     if not isinstance(older, str) or older not in OLDER_VERSIONS:
-        raise invalid('older_versions must be one of: ' + ', '.join(OLDER_VERSIONS))
+        raise invalid('older_versions must be one of: ' + join_list(OLDER_VERSIONS, 'or'))
     config['older_versions'] = older
     tools = job.get('tool_libraries', designs == 'all')
     if not (isinstance(tools, bool) or tools == 'only'):
-        raise invalid('tool_libraries must be true, false or "only"')
+        raise invalid('tool_libraries must be true, false, or "only"')
     if tools == 'only' and designs != 'all':
         raise invalid('tool_libraries "only" cannot be used with a design list')
     config['tool_libraries'] = tools
@@ -370,7 +370,7 @@ def validate(job, stem):
 
 class JobHooks(autorun.Hooks):
     """A protocol job's part in autorun.run_settings: its .cancel file, its status as items go by,
-    its hub filter and design list."""
+    its hub filter plus design list."""
     def __init__(self, service, job, status):
         self.service, self.job, self.status = service, job, status
         self.hubs = job.hubs
@@ -430,7 +430,7 @@ class Service:
 
     # ---- folders and the agent file ----------------------------------------------------------
     def setup(self):
-        """Create ~/.cad-export, agents and jobs owner-only when missing. Refused (ValueError) when
+        """Create ~/.cad-export, agents, and jobs owner-only when missing. Refused (ValueError) when
         they would lie outside the user's home (a link elsewhere)."""
         home = self.home.resolve()
         for folder in (self.base, self.agents, self.jobs):
@@ -488,7 +488,7 @@ class Service:
     @staticmethod
     def job_ids(names):
         """Ids of the job files among names: <id>.json with a valid id, never a status file, a
-        temporary file or a dot-named one."""
+        temporary file (including a dot-named one)."""
         found = []
         for name in names:
             if name.startswith('.') or not name.endswith('.json') or name.endswith('.status.json'):
@@ -769,7 +769,7 @@ class Service:
             parts.append('%s saved' % plural(counts['files'], 'other file'))
         if counts.get('failed'):
             parts.append('%d failed' % counts['failed'])
-        text = ', '.join(parts) + '.'
+        text = join_list(parts) + '.'
         built = (result.get('f3z') or {}).get('built')
         if built:
             text += ' Built %s.' % plural(built, '.f3z file')

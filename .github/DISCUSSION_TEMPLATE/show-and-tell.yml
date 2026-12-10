@@ -26,4 +26,4 @@ body:
   - type: textarea
     id: notes
     attributes:
-      label: Anything that was confusing, slow or could be better
+      label: Anything that was confusing, slow, or could be better

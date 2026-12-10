@@ -4,7 +4,7 @@ under memory pressure. Standard library only.
 sample() returns {"rss": bytes this process holds in physical memory now (not its peak),
 "total": the computer's physical memory, "available": what can still be had without swapping,
 "pressure_level": macOS's own memory pressure level (1 normal, 2 warning, 4 critical),
-"commit_total" and "commit_available": Windows' commit limit and what is left of it}, each None
+"commit_total", and "commit_available": Windows' commit limit and what is left of it}, each None
 when it cannot be read (or does not exist on this system). Nothing here ever raises: memory
 figures are for the report and the memory guard, and an export never fails for want of them.
 Whether the figures mean "under pressure" is decided in core (system_pressure), next to the
@@ -233,7 +233,7 @@ SERIES_MAX = 200    # ...and never more points: past this, every other one goes 
 
 class Tracker:
     """Fusion's memory over one run, kept in info (run_info['memory']): total and available
-    physical memory, rss at the start, its peak and last value, and a bounded series of
+    physical memory, rss at the start, its peak, and its last value, and a bounded series of
     [designs, rss, available] at SERIES_FIRST designs, then every SERIES_EVERY designs. sampler() is sample() inside Fusion and
     a fake in tests; with none (the synthetic test API) nothing is recorded."""
     def __init__(self, sampler, info, log=None):

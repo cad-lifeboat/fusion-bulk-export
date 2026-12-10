@@ -6,7 +6,7 @@ release is out: details may still change.
 Another program on the same computer, run by the same person, can ask Fusion Bulk Export (running
 inside that person's Fusion) to export their designs into a folder, follow its progress, cancel
 it, and read the result. Everything goes through files in one folder in the person's home. There
-is no network port, no server and no account access beyond what the add-in already does.
+is no network port, no server, and no account access beyond what the add-in already does.
 
 The add-in still only reads from the Fusion account. A job can never make it upload, change or
 delete anything in the account, or run anything but its own export.
@@ -29,7 +29,7 @@ design list.
     <job id>.cancel                 a request to cancel it (created by the other program)
 ```
 
-- The add-in creates `~/.cad-export`, `agents` and `jobs` if missing, owner-only (mode 0700 on
+- The add-in creates `~/.cad-export`, `agents`, and `jobs` if missing, owner-only (mode 0700 on
   macOS). `~` is the home of the person running Fusion (`Path.home()`; on Windows
   `%USERPROFILE%`).
 - All JSON is UTF-8; incoming jobs may start with a byte-order mark. Duplicate keys are refused. Times are ISO 8601 with a UTC offset.
@@ -127,7 +127,7 @@ never changes, renames or deletes it.
 | `id` | string | required | Equal to the file name without `.json`. |
 | `requested` | string | required | When the job was written (ISO 8601; an omitted offset is treated as UTC). Jobs run in this order. |
 | `requester` | string | `""` | Free text naming the requesting program; validated but not copied to the log or status. At most 200 characters. |
-| `action` | string | `"export"` | `"export"`, or `"inventory"`: list every hub, project and design with ids and versions into `output_dir/inventory.json`, opening nothing (gives the ids a design list needs; its fields: [inventory-schema.md](inventory-schema.md)). |
+| `action` | string | `"export"` | `"export"`, or `"inventory"`: list every hub, project, and design with ids and versions into `output_dir/inventory.json`, opening nothing (gives the ids a design list needs; its fields: [inventory-schema.md](inventory-schema.md)). |
 | `output_dir` | string | required | Absolute path of the export folder. The same folder resumes an earlier export. |
 | `designs` | `"all"` or array | `"all"` | `"all"`: everything the account holds, narrowed by `hubs`, `projects`, `folders`. Or a list of design ids (lineage URNs, as in `manifest.json` `entries[].id` and `inventory.json`): only those designs (their current version). |
 | `include_references` | boolean | `true` | With a design list: also export every design those link to, and theirs, each once (so assemblies are complete and their `.f3z` can be built). Each linked design is exported at its current version, as an export of everything does; the version a link names is in `manifest.json` `references[].version`. Ignored with `"all"`. |
@@ -170,7 +170,7 @@ takes that key; an older agent refuses them with `invalid_job` ("Unknown field")
 | Field | Type | Default | Meaning |
 |---|---|---|---|
 | `drawings` | boolean | `false` | Export each drawing after the designs. Off by default: a drawing left out is recorded as `skipped` ("Drawing export is switched off"). `true` turns it on. |
-| `drawing_formats` | array | `["dxf", "dwg", "pdf"]` | Which formats to write for each drawing: a nonempty list of `"dxf"`, `"dwg"` and `"pdf"`. Repeats are dropped. |
+| `drawing_formats` | array | `["dxf", "dwg", "pdf"]` | Which formats to write for each drawing: a nonempty list of `"dxf"`, `"dwg"`, and `"pdf"`. Repeats are dropped. |
 | `retry_drawings` | boolean | `false` | Try again drawings recorded as `crashed` (Fusion closed while exporting them). Without it they are skipped. |
 | `design_formats` | array | `[]` | Also save each design as these, beside the `.f3d` and STEP: `"iges"`, `"sat"`, `"smt"`, `"stl"`, `"3mf"`, `"obj"`, `"usd"`. Repeats are dropped. |
 
@@ -188,7 +188,7 @@ exported. A format added later is written to designs already exported, without s
 Each drawing gets an entry in `manifest.json` `entries` with `kind: "drawing"` (fields:
 [manifest-schema.md](manifest-schema.md#entries)).
 
-- `files` hold one item per written format, with role `dxf`, `dwg` or `pdf`, and a `thumbnail`
+- `files` hold one item per written format, with role `dxf`, `dwg`, or `pdf`, and a `thumbnail`
   (PNG) when Fusion wrote one. The drawing is `done` when at least one of the three formats was
   written, else `failed`.
 - `open_seconds` is how long Fusion took to open the drawing.
@@ -215,7 +215,7 @@ export goes on. A wrong type is refused with a message naming the key.
 Each electronics file gets an entry in `manifest.json` `entries` with `kind: "electronics"` (fields:
 [manifest-schema.md](manifest-schema.md#electronics)).
 
-- `files` hold one item per written file, with role `brd`, `sch`, `lbr`, `pdf` or `step`. The
+- `files` hold one item per written file, with role `brd`, `sch`, `lbr`, `pdf`, or `step`. The
   entry is `done` when the EAGLE file was written, else `failed`. A `pdf` or `step` Fusion would not
   write is named in `format_errors` and the entry is still `done`.
 - A project is `done` with no `files` and a `covered` note.
@@ -225,7 +225,7 @@ Each electronics file gets an entry in `manifest.json` `entries` with `kind: "el
 - Run counts, and the job status `counts` once one was exported, have `electronics` and
   `electronics_up_to_date`.
 
-### Claiming, queuing and running
+### Claiming, queuing, and running
 
 1. The add-in scans `jobs/` every few seconds (its existing watcher polls every 3 s) for
    `<id>.json` files that have no `<id>.status.json`.
@@ -277,7 +277,7 @@ hard-linked to `export.lock`, which fails when a lock exists. Where a drive has 
 network or FAT drives), it is created exclusively (`O_CREAT | O_EXCL`) and then written, so there
 it can be empty for an instant. It is one line of JSON, not indented.
 
-**Stale rule.** The add-in, the command line and `bundle` all use the same rule (`lock.py`). A
+**Stale rule.** The add-in, the command line, and `bundle` all use the same rule (`lock.py`). A
 lock is **stale** (left behind, taken over) when, in this order:
 1. it cannot be read, or is not a JSON object: stale, unless the file was changed less than
    **10 seconds** ago (then it is an export creating it: held);
@@ -364,7 +364,7 @@ When finished:
 |---|---|
 | `state` | `queued`, `running`, `done`, `failed`, `canceled`. The last three are final: the file does not change again. A job can go from claimed to `running` (or straight to `failed` when invalid) without `queued` ever being seen. |
 | `reason` | `null` for `done`; else a code (below). |
-| `message` | One line in plain words. Counts only: never a design, project or hub name. |
+| `message` | One line in plain words. Counts only: never a design, project, or hub name. |
 | `claimed`, `started`, `updated`, `finished` | Times; `started`/`finished` are `null` until then. |
 | `progress.done` | Items finished in this job (designs and other files, whatever the outcome). |
 | `progress.total` | Items the job will handle, when known: the design count for a design list (with the linked designs once found); for `"all"`, `null` until the whole account has been listed (the export works folder by folder as it lists). |
@@ -388,7 +388,7 @@ Reason codes:
 | `unsupported_protocol` | failed | `protocol` is not in the agent's `protocols`. | Use a protocol the agent lists, or update the add-in. |
 | `folder_busy` | failed | Another export holds `output_dir/export.lock` (see [export.lock](#exportlock)). | Submit again later. |
 | `output_unusable` | failed | Fusion cannot create or write `output_dir` (a network drive not connected in Fusion's session, no permission). | Use another folder. |
-| `not_found` | failed | A hub, project, folder or design id the job names is not in the account. (A linked design that cannot be found is no failure: it is left out, and the assembly's link has `path: null`.) | Fix the ids (run an `inventory` job). |
+| `not_found` | failed | A hub, project, folder, or design id the job names is not in the account. (A linked design that cannot be found is no failure: it is left out, and the assembly's link has `path: null`.) | Fix the ids (run an `inventory` job). |
 | `not_signed_in` | failed | No hubs appeared within `hub_timeout_seconds`. | Ask the person to sign in to Fusion. |
 | `failing` | failed | 5 designs in a row failed (offline, signed out). | Check sign-in; resubmit (it resumes). |
 | `disk_full`, `output_missing`, `output_unwritable` | failed | The folder filled up, went away, or cannot be written. | Fix; resubmit. |
@@ -474,7 +474,7 @@ minus reading `autorun.json`).
   command, loaded as code or used as a URL; paths in a job are used only as the export folder.
 - `output_dir` must be absolute and contain no `..` steps (network shares and linked output folders are allowed); the existing checks on the export folder apply (on Windows at
   most 200 characters; a folder Fusion cannot use is refused).
-- It never uploads, changes or deletes anything in the Fusion account. The only deleting a job
+- It never uploads, changes, or deletes anything in the Fusion account. The only deleting a job
   can cause is `older_versions: "delete"` of files this export wrote earlier in `output_dir`.
 - Unknown `protocol` versions and unknown fields are refused, not guessed.
 - Status messages hold counts and error types, never names. `manifest.json` and the export hold

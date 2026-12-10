@@ -177,7 +177,7 @@ def start_watching():
 
 def start_jobs():
     """Jobs from other programs: the folders in ~/.cad-export, jobs a Fusion that is gone left
-    behind, the agent file and the custom event. A failure here leaves the button and autorun.json
+    behind, the agent file, and the custom event. A failure here leaves the button and autorun.json
     working; it is written to jobs-error.txt."""
     if _jobs['home'] is False:
         return

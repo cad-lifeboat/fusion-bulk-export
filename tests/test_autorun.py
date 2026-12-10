@@ -282,7 +282,7 @@ class AutorunTests(unittest.TestCase):
         self.assertFalse(list(older.rglob('B v*')))
         self.assertEqual(len(list(older.rglob('A v3.*'))), 3)  # what was moved is never deleted
         result = self.run_with(older_versions=True)
-        self.assertIn('older_versions must be one of: move, keep, delete', result['errors'][0]['error'])
+        self.assertIn('older_versions must be one of: move, keep, or delete', result['errors'][0]['error'])
 
     def test_designs_only(self):
         result = self.run_with(designs_only=True)

@@ -5,7 +5,7 @@ Layout:
   FusionBulkExport-<version>/README.txt                 the three steps (packaging/README.txt)
   FusionBulkExport-<version>/Install (macOS).command    copies the add-in into Fusion (executable)
   FusionBulkExport-<version>/Install (Windows).bat      the same for Windows (CRLF line endings)
-  FusionBulkExport-<version>/FusionBulkExport/          the add-in, its manifest, icons and LICENSE
+  FusionBulkExport-<version>/FusionBulkExport/          the add-in, its manifest, icons, and LICENSE
 
 Run-time files and caches are left out (the list lives in install.py).
 """

@@ -4,7 +4,7 @@ Status: draft for review. Describes `inventory.json` as written by Fusion Bulk E
 release after 0.3.5, for other programs that read it. A machine-readable JSON Schema (draft
 2020-12) is in [`inventory-schema.json`](inventory-schema.json).
 
-An inventory lists every hub, project and file the signed-in account can see, with their ids and
+An inventory lists every hub, project, and file the signed-in account can see, with their ids and
 versions, **without opening anything** in Fusion. It is what a program reads to find the ids a
 [job](job-protocol.md) needs (`designs`, `hubs`, `projects`, `folders`), and to compare an export
 folder's `manifest.json` (see [manifest-schema.md](manifest-schema.md)) with the whole account.
@@ -15,7 +15,7 @@ It is written by:
 - `python3 scripts/autorun.py inventory OUT` (an `autorun.json` job with `"mode": "inventory"`):
   into `OUT`.
 
-`inventory.json` holds hub, project, folder and file names. It stays on the person's computer;
+`inventory.json` holds hub, project, folder, and file names. It stays on the person's computer;
 a program reading it must not send it, or anything quoted from it, anywhere else.
 
 ## Identification and versioning
@@ -38,7 +38,7 @@ a program reading it must not send it, or anything quoted from it, anywhere else
   (`agent_version`).
 
 Rules (as for `manifest.json`):
-- **Additive changes keep `/1`**: a new optional field on a file, a project or a hub, a new key
+- **Additive changes keep `/1`**: a new optional field on a file, a project, or a hub, a new key
   in `counts`. Readers must ignore fields they do not know.
 - **Breaking changes go to `/2`**: removing or renaming a field documented as stable below,
   changing its type or meaning. A reader that sees a `schema_id` it does not know must stop and
@@ -68,7 +68,7 @@ Rules (as for `manifest.json`):
 | `schema_id` | string | yes | `"cad-export-inventory/1"` (may be absent in older files). |
 | `hubs` | object | yes | Hub id → [hub](#hubs). |
 | `unreadable` | array | yes | Places that could not be listed: see [unreadable](#unreadable). Successfully read portions remain in `hubs`. |
-| `stopped` | boolean | yes | `true`: the listing was canceled (the job's `.cancel` file, or `STOP` in the folder) before listing finished. Cancellation is checked between projects, folders and files: the last project can be partial, and later projects and hubs can be absent. A present hub can have no projects. |
+| `stopped` | boolean | yes | `true`: the listing was canceled (the job's `.cancel` file, or `STOP` in the folder) before listing finished. Cancellation is checked between projects, folders, and files: the last project can be partial, and later projects and hubs can be absent. A present hub can have no projects. |
 | `counts` | object | yes | See [counts](#counts). |
 
 ## hubs
@@ -161,7 +161,7 @@ inventory.
 |---|---|
 | Every design's id | `files[].id` of the files with `extension` `f3d`, over all hubs and projects. |
 | Its current version | `files[].version`. |
-| Is the export folder up to date with the account? | For each design, an entry in `manifest.json` with the same `id`, the same `version` and `status: "done"`. A higher `version` here means a newer version was saved since. |
+| Is the export folder up to date with the account? | For each design, an entry in `manifest.json` with the same `id`, the same `version`, and `status: "done"`. A higher `version` here means a newer version was saved since. |
 | Which designs are assemblies? | `has_references: true` (`null`: unknown until exported). |
 | Ids for a job of one folder | `{"project": <project id>, "folder": <last of folder_ids>}` of any file in that folder. |
 | Was everything listed? | `stopped` is `false` and `unreadable` is empty, and the job is final. |
@@ -170,6 +170,6 @@ inventory.
 
 - The order of keys in `hubs` and `projects`, and the order of `files` beyond "root first, then
   each folder".
-- The form of hub, project and folder ids: they are Fusion's, opaque, and may change between
+- The form of hub, project, and folder ids: they are Fusion's, opaque, and may change between
   Fusion versions. Lineage URNs of designs are stable for the life of the design.
 - Error texts.

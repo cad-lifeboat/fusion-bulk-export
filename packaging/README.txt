@@ -5,9 +5,9 @@ Saves your Autodesk Fusion designs to your own computer, as Fusion archives (.f3
 and STEP files under their real names, in your project and folder layout, together
 with your other files (PDFs, uploads). Drawings (DXF, DWG, PDF) are off by default: check "Drawings" in the dialog to save them. More formats for each design
 (IGES, SAT, SMT, STL, 3MF, OBJ, USD) are off by default: choose them under
-"Also save designs as". Fusion for personal use writes SMT, STL, 3MF and OBJ;
+"Also save designs as". Fusion for personal use writes SMT, STL, 3MF, and OBJ;
 its license refuses IGES and SAT, and the report says so.
-Electronics (boards, schematics, libraries: EAGLE files, PDF and STEP) are off by default:
+Electronics (boards, schematics, libraries: EAGLE files, PDF, and STEP) are off by default:
 check "Electronics" in the dialog to save them. This needs Fusion from May 2026 or later (its
 electronics export is a preview). It only reads: nothing in your Fusion
 account is changed.
@@ -20,7 +20,7 @@ You need Fusion installed and signed in, on macOS or Windows. Nothing else.
 macOS:   double-click "Install (macOS).command".
          It is not signed, so the first time macOS (Gatekeeper) refuses to open it:
          right-click it, choose Open, then Open again. If there is no Open button, go
-         to System Settings > Privacy & Security, scroll down and click Open Anyway.
+         to System Settings > Privacy & Security, scroll down, and click Open Anyway.
 Windows: double-click "Install (Windows).bat".
          If Windows SmartScreen warns you, click More info, then Run anyway.
 
@@ -95,7 +95,7 @@ programs may speed it up.
 
 Help
 ----
-Instructions, questions and bug reports:
+Instructions, questions, and bug reports:
 https://github.com/cad-lifeboat/fusion-bulk-export
 
 Your output folder's manifest.json, index.html, index.csv and logs contain your

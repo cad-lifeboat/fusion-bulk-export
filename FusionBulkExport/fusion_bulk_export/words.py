@@ -21,3 +21,13 @@ def form(count, word, many=None):
 def plural(count, word, many=None):
     """"1 design", "8 designs", "0 designs" (see form())."""
     return '%d %s' % (count, form(count, word, many))
+
+
+def join_list(items, conjunction='and'):
+    """Join English list items with a serial comma; accept iterables too."""
+    items = list(items)
+    if len(items) < 2:
+        return ''.join(items)
+    if len(items) == 2:
+        return (' ' + conjunction + ' ').join(items)
+    return ', '.join(items[:-1]) + ', ' + conjunction + ' ' + items[-1]

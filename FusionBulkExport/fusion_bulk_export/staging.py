@@ -89,7 +89,7 @@ class Staging:
                     raise
             if attempt < 19:
                 time.sleep(0.05)
-        raise OSError(errno.EIO, 'Fusion output is missing, empty or locked')
+        raise OSError(errno.EIO, 'Fusion output is missing, empty, or locked')
 
     def place(self, staged, final):
         """Move output into place, replacing the destination selected by resume."""
