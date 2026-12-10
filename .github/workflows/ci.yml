@@ -14,11 +14,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # macOS on the Intel pool only: GitHub's arm64 pool (macos-15, macos-latest) keeps canceling
-        # jobs in the queue ("not acquired by Runner of type hosted", capacity), which left every PR
-        # with red or pending jobs that meant nothing. The add-in is plain Python, so the Intel
-        # runner covers macOS; setup-python's x64 builds of 3.9 are certain there.
-        os: [ubuntu-latest, macos-15-intel, windows-latest]
+        # macOS runs only on pushes to main. GitHub stopped assigning runners to our macOS jobs on
+        # every label we tried (macos-15-intel, macos-15, macos-26: "not acquired by Runner of type
+        # hosted"; macos-14 is retired), which held every pull request. The add-in is plain Python;
+        # the Intel image keeps setup-python's x64 builds of 3.9.
+        os: ${{ fromJSON(github.event_name == 'push' && github.ref == 'refs/heads/main' && '["ubuntu-latest", "macos-15-intel", "windows-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
         # 3.12: Fusion's bundled Python runs the add-in. 3.9: the oldest the scripts support.
         # Fusion runs only on macOS and Windows, and Python 3.9 is no longer built for current
         # Ubuntu images, so 3.9 runs on macOS (Intel) and Windows only.
