@@ -17,6 +17,12 @@ from fusion_bulk_export import fusion  # noqa: E402
 from fusion_bulk_export.fusion import FusionAdapter  # noqa: E402
 
 
+
+# adsk.doEvents calls a plain design export makes before its cleanup (FusionAdapter.lap after
+# reading links, opening, reading products, inspecting, .f3d, STEP and other formats): a late
+# linked design timed after them opens only after the item's own cleanup.
+ITEM_YIELDS = 7
+
 class Base(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix='fusion-')
@@ -83,7 +89,7 @@ class ItemCleanupTests(Base):
 
     def test_a_linked_design_opened_after_its_item_is_closed_later_in_the_run(self):
         assembly, other = fake.File('Assembly', 'assembly', references=1), fake.File('Other', 'other')
-        assembly.lazy_references = fusion.SETTLE_DOCUMENTS + 1  # after the item's own cleanup
+        assembly.lazy_references = ITEM_YIELDS + fusion.SETTLE_DOCUMENTS + 1  # after the item's own cleanup
         _, counts = self.run_export([assembly, other])
         self.assertEqual(counts['exported'], 2)
         self.assertEqual(len(assembly.childReferences.item(0).documents), 1)
@@ -91,7 +97,7 @@ class ItemCleanupTests(Base):
 
     def test_a_linked_design_opened_after_the_last_item_is_closed_as_the_run_ends(self):
         assembly = fake.File('Assembly', 'assembly', references=1)
-        assembly.lazy_references = fusion.SETTLE_DOCUMENTS + 1
+        assembly.lazy_references = ITEM_YIELDS + fusion.SETTLE_DOCUMENTS + 1
         exporter, _ = self.run_export([assembly])
         self.assertEqual(len(assembly.childReferences.item(0).documents), 1)
         self.assertEqual(self.documents.items, [])
@@ -104,7 +110,7 @@ class ItemCleanupTests(Base):
         assembly = fake.File('Assembly', 'assembly', references=1)
         child = assembly.childReferences.item(0)
         child.modified_on_open = True
-        assembly.lazy_references = fusion.SETTLE_DOCUMENTS + 1
+        assembly.lazy_references = ITEM_YIELDS + fusion.SETTLE_DOCUMENTS + 1
         _, _counts = self.run_export([assembly, child])
         self.assertEqual(self.statuses(), ['done', 'done'], self.manifest['entries'])
         self.assertEqual(self.documents.items, [])

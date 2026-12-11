@@ -299,6 +299,28 @@ def new_counts():
     return dict((key, 0) for key in COUNT_KEYS)
 
 
+class Phases(dict):
+    """Seconds one design spent in each step (reading its links, opening, writing each format,
+    closing...), for its "timing" line in export.log; never in the manifest. lap(name) adds the
+    time since the previous lap (or start()) to name."""
+    def __init__(self, clock=time.perf_counter):
+        super().__init__()
+        self.clock = clock
+        self.last = clock()
+
+    def start(self):
+        self.clear()
+        self.last = self.clock()
+
+    def lap(self, name):
+        moment = self.clock()
+        self[name] = self.get(name, 0.0) + moment - self.last
+        self.last = moment
+
+    def line(self):
+        return ' '.join('%s=%.1f' % (name, seconds) for name, seconds in self.items())
+
+
 def now():
     return datetime.now(timezone.utc).isoformat()
 
@@ -990,6 +1012,7 @@ class Exporter:
         self.unsaved = 0        # finished items only in the journal so far
         self.saved_at = time.monotonic()
         self.clock = time.monotonic
+        self.phases = Phases()  # where each design's time went (export.log "timing" lines)
         self.refreshed = False  # set by valid(): an entry's file times were just recorded
         self.drawings = False
         self.design_formats = []
@@ -1820,6 +1843,9 @@ class Exporter:
         if entry['status'] == 'done' and (entry.get('linked_copy') or {}).get('status') == 'saved':
             counts['linked_copies'] = counts.get('linked_copies', 0) + 1
         self.log(entry['status'] + ' ' + key)
+        if kind == 'design' and self.phases:
+            self.log('timing %s %s' % (key, self.phases.line()))
+            self.phases.clear()
         if trouble is not None:
             raise trouble  # the run's final save keeps this entry if the disk still allows
         self.record(entry)  # recorded before anything older is moved or removed
@@ -2245,7 +2271,10 @@ class Exporter:
         link_reason() in error, and Fusion's own message in fusion_error: the usual cause is a
         linked design that was deleted, moved, or cannot be read. The export is attempted as
         for any design; only the reason differs."""
+        phases = self.phases
+        phases.start()
         self.links(file, entry)
+        phases.lap('references')
         self.design_archive = bool(self.archive or had_archive)
         for attempt in range(2):
             entry['attempts'] = attempt + 1
@@ -2270,6 +2299,7 @@ class Exporter:
                 # Quick checks now: a broken archive is retried; a STEP missing bodies is a warning
                 # (an empty one of a design with no solid bodies only a note); a STEP Fusion would
                 # not write (or wrote incomplete) leaves the .f3d standing.
+                phases.lap('fusion')  # whatever the adapter did not time itself
                 facts = checks.inline(archives)
                 if steps:
                     try:
@@ -2313,6 +2343,7 @@ class Exporter:
                 entry.update(status='done', error=None)
                 entry.pop('fusion_error', None)
                 self.mark_long_path(entry)
+                phases.lap('record')
                 return self.alarm
             except NonDesign as error:
                 if self.error_callback:
@@ -2355,7 +2386,7 @@ class Exporter:
         before and after) must be the same; if not, the entry gets account_changed: true, the log
         an error, and self.alarm the Trouble that stops the run. Nothing is ever saved, so this
         should never happen; if it does, the run must not go on."""
-        for name, value in (('linked_copies', self.linked_copies), ('step', self.step),
+        for name, value in (('phases', self.phases), ('linked_copies', self.linked_copies), ('step', self.step),
                             ('archive', getattr(self, 'design_archive', self.archive))):
             try:
                 setattr(self.adapter, name, value)

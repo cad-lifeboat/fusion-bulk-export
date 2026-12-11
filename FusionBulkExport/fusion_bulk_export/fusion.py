@@ -98,7 +98,7 @@ class FusionAdapter:
         account is exported in its own right.
         """
         found = []
-        for child in collection(data_file.childReferences):
+        for child in self.children(data_file):
             reference = dict(id=str(child.id), name=child.name)
             try:
                 version = child.versionNumber  # the version of it this design uses (f3z.py matches by it)
@@ -162,6 +162,7 @@ class FusionAdapter:
         """Called by the Exporter as a run starts: remembers the documents open now, which this
         add-in never closes (the user's, and anything else that was there). Returns how many."""
         settle_documents()
+        self.child_cache = {}  # links can change between runs
         self.at_start = self.snapshot()
         self.late_closed = 0
         self.shown_links = set()
@@ -534,9 +535,34 @@ class FusionAdapter:
         try:
             paths = self.export_design(data_file, stem)
             picture = save_thumbnail(future, str(stem) + '.png', self.stage())
+            self.lap('thumbnail')
         finally:
             future = None  # the picture Fusion fetched goes with it, whatever happened
         return paths + [picture] if picture else paths
+
+    def lap(self, name):
+        """Time since the last lap goes to name in the run's Phases (core.Phases), if any. Then
+        Fusion handles its pending events once: each step of a design (open, .f3d, STEP...) is
+        one blocking call, and yielding between them keeps Fusion from showing "Not Responding"
+        for the whole design instead of for one step."""
+        phases = getattr(self, 'phases', None)
+        if phases is not None:
+            phases.lap(name)
+        try:
+            adsk.doEvents()
+        except Exception:
+            pass
+
+    def children(self, data_file):
+        """The DataFiles data_file references (childReferences), read from the cloud once per
+        run: the link walk before opening and the manifest's references both need them."""
+        cache = getattr(self, 'child_cache', None)
+        if cache is None:
+            cache = self.child_cache = {}
+        identity = str(data_file.id)
+        if identity not in cache:
+            cache[identity] = list(collection(data_file.childReferences))
+        return cache[identity]
 
     def stage(self):
         if self.staging is None:
@@ -555,16 +581,18 @@ class FusionAdapter:
                 continue
             seen.add(identity)
             try:
-                links = list(collection(file.childReferences))
+                links = self.children(file)
                 self.shown_links = getattr(self, 'shown_links', set())
                 self.shown_links.update(str(link.id) for link in links)
                 pending.extend(links)
             except Exception:
                 pass  # Unknown links do not authorize closing shown documents.
         before = self.snapshot()
+        self.lap('link_tree')
         document, opened = None, False
         try:
             document, opened = self.acquire(data_file, 'design', RuntimeError, OpenInFusion)
+            self.lap('open')
             return self.write(document, data_file, stem, opened)
         finally:
             # Never raises: a document Fusion would not close does not undo a good export; it
@@ -579,6 +607,7 @@ class FusionAdapter:
             # Also when opening or exporting failed: linked designs may be open by now.
             self.close_opened(before)
             before = None
+            self.lap('close')
 
     def write(self, document, data_file, stem, opened=False):
         """Export an open document: <stem>.f3d and (when self.step) <stem>.step as the design is, then (only while the
@@ -592,7 +621,9 @@ class FusionAdapter:
         fusion_document = adsk.fusion.FusionDocument.cast(document)
         if not fusion_document:
             raise NonDesign('Not a Fusion document')
+        self.lap('open')  # reading the products finishes the open
         self.observe(design, data_file)
+        self.lap('inspect')
         # Fusion writes .f3d whatever extension is asked for (".f3z" becomes ".f3z.f3d").
         archive = str(stem) + '.f3d'
         step = str(stem) + '.step'
@@ -611,6 +642,7 @@ class FusionAdapter:
                 if disk_full(error):
                     raise
                 raise RuntimeError('Fusion reported a successful archive export but wrote no file')
+        self.lap('f3d')
         # The STEP is not wanted, or Fusion would not write it: the archive stands on its own (the
         # exporter records why; a STEP that failed is tried again on the next run). A full disk
         # still stops the run.
@@ -632,6 +664,7 @@ class FusionAdapter:
                 if disk_full(error):
                     raise
                 problem = str(error) or type(error).__name__
+        self.lap('step')
         if not with_archive and problem is not None:
             try:
                 os.unlink(long_path(staged_step))
@@ -699,6 +732,7 @@ class FusionAdapter:
                     reason = LICENSE_REFUSED % format_label(fmt)
                     refused[fmt] = reason
                 self.details['format_errors'][fmt] = reason
+        self.lap('formats')
         if not with_archive:
             return written  # (the experimental copy with linked parts is an archive too)
         # Only now, after the design's own files are written: from here on the document in memory
