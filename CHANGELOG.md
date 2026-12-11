@@ -3,6 +3,9 @@
 ## Unreleased
 
 - Use serial commas in the interface, command output, and documentation. Share one English list helper and check shipped text in CI.
+- Fusion stays responsive during long exports: it handles its own events between each step of a design (opening, .f3d, STEP, other formats, closing), so "Not Responding" lasts one step at most instead of a whole design.
+- A design's links to other designs are read from the cloud once per run instead of twice.
+- Where the time goes: `export.log` has a "timing" line per design (seconds for opening, .f3d, STEP, other formats, closing, and the rest), the manifest's `runs[]` holds the totals (`step_seconds`, `step_designs`), and `autorun.py status` prints the average per design. No names are shown.
 
 ## 0.6.0
 

@@ -198,6 +198,8 @@
         "memory_guard": {"type": "string", "description": "off when memory guard disabled."},
         "memory_rule": {"type": "string", "description": "Memory guard rule that stopped the run."},
         "slow": {"type": "integer", "description": "Items taking over one minute."},
+        "step_seconds": {"type": "object", "additionalProperties": {"type": "number"}, "description": "Seconds the run's exported designs spent in each step, summed: references, link_tree, open, inspect, f3d, step, formats, close, thumbnail, fusion, record (checking and recording the files)."},
+        "step_designs": {"type": "integer", "description": "Designs counted in step_seconds."},
         "documents_at_start": {"type": "integer", "description": "Open documents at run start."},
         "documents_at_end": {"type": "integer", "description": "Open documents at run end."},
         "closed_leftovers": {"type": "integer", "description": "Leftover documents closed at run end."},

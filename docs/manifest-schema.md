@@ -564,6 +564,8 @@ are required on bundles as on file records. The narrative above explains stable 
 | `memory_guard` | string | optional | off when memory guard disabled. |
 | `memory_rule` | string | optional | Memory guard rule that stopped the run. |
 | `slow` | integer | optional | Items taking over one minute. |
+| `step_seconds` | object | optional | Seconds the run's exported designs spent in each step, summed: references, link_tree, open, inspect, f3d, step, formats, close, thumbnail, fusion, record (checking and recording the files). |
+| `step_designs` | integer | optional | Designs counted in step_seconds. |
 | `documents_at_start` | integer | optional | Open documents at run start. |
 | `documents_at_end` | integer | optional | Open documents at run end. |
 | `closed_leftovers` | integer | optional | Leftover documents closed at run end. |
