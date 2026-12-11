@@ -1845,6 +1845,11 @@ class Exporter:
         self.log(entry['status'] + ' ' + key)
         if kind == 'design' and self.phases:
             self.log('timing %s %s' % (key, self.phases.line()))
+            # Totals over the run (counts only, no names), for "status" and the manifest's runs[].
+            totals = self.run_info.setdefault('step_seconds', {})
+            for name, seconds in self.phases.items():
+                totals[name] = round(totals.get(name, 0.0) + seconds, 1)
+            self.run_info['step_designs'] = self.run_info.get('step_designs', 0) + 1
             self.phases.clear()
         if trouble is not None:
             raise trouble  # the run's final save keeps this entry if the disk still allows

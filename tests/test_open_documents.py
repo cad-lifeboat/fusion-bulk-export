@@ -16,12 +16,11 @@ fake.install()
 from fusion_bulk_export import fusion  # noqa: E402
 from fusion_bulk_export.fusion import FusionAdapter  # noqa: E402
 
-
-
 # adsk.doEvents calls a plain design export makes before its cleanup (FusionAdapter.lap after
 # reading links, opening, reading products, inspecting, .f3d, STEP and other formats): a late
 # linked design timed after them opens only after the item's own cleanup.
 ITEM_YIELDS = 7
+
 
 class Base(unittest.TestCase):
     def setUp(self):

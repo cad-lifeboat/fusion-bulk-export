@@ -732,6 +732,9 @@ def summary(output):
         if slow:
             lines.append('Slow: %s took Fusion over a minute%s (the report lists %s)'
                          % (plural(slow, 'item'), '' if slow == 1 else ' each', form(slow, 'it', 'them')))
+        timing = step_line((whole.get('runs') or [{}])[-1])
+        if timing:
+            lines.append(timing)
         stale = sum(1 for e in designs if e.get('references_out_of_date'))
         if stale:
             lines.append('Note: %s with out-of-date links (exported as %s, not a failure)'
@@ -1188,6 +1191,23 @@ def package_module(name):
     if str(package) not in sys.path:
         sys.path.insert(0, str(package))
     return importlib.import_module('fusion_bulk_export.' + name)
+
+
+STEP_LABELS = (('open', 'opening'), ('step', 'STEP'), ('f3d', '.f3d'), ('formats', 'other formats'))
+
+
+def step_line(run):
+    """Where a run's design time went, per design on average ("Time per design: 4.2 s: opening
+    1.1 s, STEP 2.4 s, .f3d 0.1 s, other 0.6 s"), from runs[]'s step_seconds; None without it."""
+    seconds, designs = run.get('step_seconds') or {}, run.get('step_designs') or 0
+    if not designs or not seconds:
+        return None
+    total = sum(seconds.values()) / designs
+    parts = ['%s %.1f s' % (label, seconds[name] / designs) for name, label in STEP_LABELS
+             if seconds.get(name, 0) / designs >= 0.05]
+    known = sum(seconds.get(name, 0) for name, _ in STEP_LABELS) / designs
+    parts.append('other %.1f s' % (total - known))
+    return 'Time per design (last run, %s): %.1f s: %s' % (plural(designs, 'design'), total, join_list(parts))
 
 
 def assemblies_line(manifest):
