@@ -48,7 +48,7 @@ F3Z_WHY = ("An assembly's .f3d holds only links to the designs inserted into it.
            'design it inserts, in one file. The .f3d files Fusion wrote are never changed; nothing in your Fusion '
            'account is touched.')
 # What happens to a design's older versions once its newest is saved (core.OLDER_VERSIONS): a
-# dropdown, Move first, and the default. The note under it changes with the choice; like
+# dropdown, Move first and the default. The note under it changes with the choice; like
 # STEP_OFF_NOTE it stays one short line, since a longer one is cut off at the dialog's width.
 OLDER = 'Older versions of a design'
 OLDER_CHOICES = ((OLDER_MOVE, 'Move to the Older versions folder'), (OLDER_KEEP, 'Keep beside the newest'),

@@ -16,7 +16,7 @@ AXES = ('x', 'y', 'z')
 
 
 def up_axis(design):
-    """("y" | "z" | None, reason, or None) for an open design, read only from its named views:
+    """("y" | "z" | None, reason or None) for an open design, read only from its named views:
     the Top view's view direction (target - eye) must be about -Z (or -Y), and the Front view's
     up vector about +Z (or +Y), and both must agree. Anything else (a view missing, a vector
     along neither axis, the two disagreeing, the API raising) gives None with a short reason.

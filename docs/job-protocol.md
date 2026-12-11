@@ -127,7 +127,7 @@ never changes, renames or deletes it.
 | `id` | string | required | Equal to the file name without `.json`. |
 | `requested` | string | required | When the job was written (ISO 8601; an omitted offset is treated as UTC). Jobs run in this order. |
 | `requester` | string | `""` | Free text naming the requesting program; validated but not copied to the log or status. At most 200 characters. |
-| `action` | string | `"export"` | `"export"`, or `"inventory"`: list every hub, project, and design with ids and versions into `output_dir/inventory.json`, opening nothing (gives the ids a design list needs; its fields: [inventory-schema.md](inventory-schema.md)). |
+| `action` | string | `"export"` | `"export"` or `"inventory"`: list every hub, project, and design with ids and versions into `output_dir/inventory.json`, opening nothing (gives the ids a design list needs; its fields: [inventory-schema.md](inventory-schema.md)). |
 | `output_dir` | string | required | Absolute path of the export folder. The same folder resumes an earlier export. |
 | `designs` | `"all"` or array | `"all"` | `"all"`: everything the account holds, narrowed by `hubs`, `projects`, `folders`. Or a list of design ids (lineage URNs, as in `manifest.json` `entries[].id` and `inventory.json`): only those designs (their current version). |
 | `include_references` | boolean | `true` | With a design list: also export every design those link to, and theirs, each once (so assemblies are complete and their `.f3z` can be built). Each linked design is exported at its current version, as an export of everything does; the version a link names is in `manifest.json` `references[].version`. Ignored with `"all"`. |

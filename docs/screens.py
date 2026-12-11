@@ -4,7 +4,7 @@
                                     # with cairosvg installed also the matching .png files
 
 They follow the real dialogs: the inputs picker.py adds, in its order (version line, Save to
-with Browse…, the folder, and its note, the Export choice, the tree across the whole dialog, what
+with Browse…, the folder and its note, the Export choice, the tree across the whole dialog, what
 is chosen, the checkboxes with the notes of the tool libraries and .f3z boxes), the tree page (ui/tree.html and
 ui/tree.js: hint, filter box, hubs, projects, and folders with tri-state boxes, file counts, and
 "N exported" marks), the progress text of command.describe() and the results dialog at the end
