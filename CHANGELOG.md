@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.1
 
 - Use serial commas in the interface, command output, and documentation. Share one English list helper and check shipped text in CI.
 - Fusion stays responsive during long exports: it handles its own events between each step of a design (opening, .f3d, STEP, other formats, closing), so "Not Responding" lasts one step at most instead of a whole design.
