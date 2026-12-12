@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Measure Fusion pauses during exports in the manifest, export log, and status command, including pauses over 5 s that may show Not Responding.
+
 ## 0.6.1
 
 - Use serial commas in the interface, command output, and documentation. Share one English list helper and check shipped text in CI.

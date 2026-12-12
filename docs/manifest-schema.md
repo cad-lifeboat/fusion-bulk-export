@@ -565,6 +565,8 @@ are required on bundles as on file records. The narrative above explains stable 
 | `memory_rule` | string | optional | Memory guard rule that stopped the run. |
 | `slow` | integer | optional | Items taking over one minute. |
 | `step_seconds` | object | optional | Seconds the run's exported designs spent in each step, summed: references, link_tree, open, inspect, f3d, step, formats, close, thumbnail, fusion, record (checking and recording the files). |
+| `stall_max_seconds` | number | optional | Longest main-thread event gap in seconds; the gaps at the start and the finish count too. Events are requested every 0.5 s during export. |
+| `stalls_over_5s` | integer | optional | Number of gaps strictly over 5 s, indicating possible Not Responding periods. Queued events delivered together count a gap once. This measures event delivery, not the operating system window label. |
 | `step_designs` | integer | optional | Designs counted in step_seconds. |
 | `documents_at_start` | integer | optional | Open documents at run start. |
 | `documents_at_end` | integer | optional | Open documents at run end. |

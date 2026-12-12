@@ -206,6 +206,8 @@
         "gc": {"$ref": "#/$defs/gc"},
         "moved": {"$ref": "#/$defs/versionTally"},
         "removed": {"$ref": "#/$defs/versionTally"},
+        "stall_max_seconds": {"type": "number", "minimum": 0, "description": "Longest gap in main-thread event delivery, in seconds."},
+        "stalls_over_5s": {"type": "integer", "minimum": 0, "description": "Main-thread gaps strictly over five seconds."},
         "memory": {"$ref": "#/$defs/memory"},
         "f3z": {"$ref": "#/$defs/bundleTally"},
         "tool_libraries": {"$ref": "#/$defs/libraryTally"}
