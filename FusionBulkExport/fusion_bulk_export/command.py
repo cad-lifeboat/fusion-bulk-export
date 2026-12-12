@@ -1,6 +1,8 @@
 """The button's export: progress dialog, report, summary. Lives in the package (not the
 entry file) so a reinstall takes effect at the next dialog without restarting the add-in."""
 
+import time
+
 import adsk
 import adsk.core
 
@@ -29,6 +31,38 @@ def has_hubs(app):
 
 
 STEPS = 1000  # bar resolution within one project
+
+
+class DialogProgress:
+    """Limit redraws without limiting Fusion's event handling."""
+
+    def __init__(self, dialog, clock=time.monotonic):
+        self.dialog = dialog
+        self.clock = clock
+        self.last_time = None
+        self.last_item = None
+        self.state = None
+
+    def update(self, state, force=False):
+        self.state = state
+        item = (state.get('phase'), state.get('project'), tuple(state.get('path') or []),
+                state.get('id'), state.get('design'), state.get('name'), state.get('kind'))
+        try:
+            now = self.clock()
+            if force or self.last_time is None or item != self.last_item or now - self.last_time >= 0.25:
+                self.dialog.maximumValue, self.dialog.progressValue = bar(state)
+                self.dialog.message = describe(state)
+                self.last_time, self.last_item = now, item
+        finally:
+            adsk.doEvents()
+
+    def finish(self):
+        if self.state is not None:
+            self.update(self.state, force=True)
+
+    def cancelled(self):
+        adsk.doEvents()
+        return self.dialog.wasCancelled
 
 
 def duration(seconds):
@@ -154,16 +188,8 @@ def export(app, selection, output, show=None, other_files=True, drawings=None, l
     progress = ui.createProgressDialog()
     progress.isCancelButtonShown = True
     progress.show('Fusion Bulk Export', 'Starting…', 0, 1, 0)
+    updates = DialogProgress(progress)
     try:
-        def update(state):
-            progress.maximumValue, progress.progressValue = bar(state)
-            progress.message = describe(state)
-            adsk.doEvents()
-
-        def cancelled():
-            adsk.doEvents()
-            return progress.wasCancelled
-
         def trouble(reason, last_error):
             progress.hide()
             answer = ask_trouble(ui, reason, last_error)
@@ -176,7 +202,7 @@ def export(app, selection, output, show=None, other_files=True, drawings=None, l
         exporter.retry_electronics = retry_electronics
         exporter.electronics = electronics is True
         try:
-            counts = exporter.run(app.data, cancelled, update, selection=selection, on_trouble=trouble,
+            counts = exporter.run(app.data, updates.cancelled, updates.update, selection=selection, on_trouble=trouble,
                                   other_files=other_files, step=step, design_formats=design_formats or [], older_versions=older_versions,
                                   tool_libraries=bool(tool_libraries), f3z_bundles=bool(f3z_bundles))
         except Exception as error:
@@ -185,7 +211,10 @@ def export(app, selection, output, show=None, other_files=True, drawings=None, l
                 raise
             raise known from error
     finally:
-        progress.hide()
+        try:
+            updates.finish()
+        finally:
+            progress.hide()
     try:
         page = report.write(exporter, counts)[0]
     except OSError as error:

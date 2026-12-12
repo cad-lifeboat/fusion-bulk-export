@@ -568,6 +568,8 @@ class RunTests(JobTestCase):
         self.assertEqual((run['canceled'], run['cancelled']), (True, True))  # the older name kept
         result = json.loads((self.output / 'autorun-result.json').read_text(encoding='utf-8'))
         self.assertEqual((result['canceled'], result['cancelled']), (True, True))
+        self.assertEqual(result['seconds_per_step'], {
+            step: round(seconds / run['step_designs'], 1) for step, seconds in run['step_seconds'].items()})
         # A later job into the same folder carries on.
         self.submit('job-2', projects=['project-1'])
         self.handle()

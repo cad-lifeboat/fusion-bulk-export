@@ -78,8 +78,10 @@ Below, `python3` means `py` on Windows and `OUT` is the output folder.
 8. **The rest.**
    - **Hundreds of designs or more: one project at a time.** Tell the person, then run
      `export OUT --project ID` per project into the same OUT, and `check OUT` after each.
-     About 3 to 9 seconds per design so far; complex designs take much longer,
-     so time the first project.
+     About 3 to 9 seconds per design so far; complex designs take much longer.
+     Time the first project, then read the "Time per design (last run, N designs)"
+     line from `python3 scripts/autorun.py status OUT` to see which step dominates
+     (see **Slow export** below).
    - **Over about 500 designs: add `--restart-fusion`**, after telling the person it will
      close and reopen Fusion by itself (only when no saved design or unsaved document is
      open in it; they must not work in Fusion meanwhile, and Run on Startup must be on).
@@ -201,6 +203,15 @@ Below, `python3` means `py` on Windows and `OUT` is the output folder.
   Report the count; it is tried again the next time the design is exported.
 - **Skipped items**: other files left out with `--designs-only`, or a file Fusion would not
   hand out, with a reason. Report the count.
+- **Slow export**: run `python3 scripts/autorun.py status OUT` and read
+  "Time per design (last run, N designs): X s: opening ..., STEP ..., .f3d ..., and other ...".
+  Report which step dominates, with counts and seconds only, never names or log text.
+  These are averages per design for the last run. Opening is Fusion downloading and opening
+  the design; large assemblies can take longer. STEP is Fusion's STEP writer working on
+  complex geometry. .f3d is Fusion writing the native design archive. Other formats are
+  extra exports: drop unneeded extra formats to speed up, keeping STEP unless the person
+  asks otherwise. Other covers closing and remaining work. Fusion handles its events
+  between steps, so a short "Not Responding" during one step is normal.
 - **Slow items** (`status`: "Slow: N items took Fusion over a minute each"): Fusion took over a minute on each (a design
   locked in another team can block it for minutes). Not a failure; report the count.
 - **Fusion crashed or was closed mid-export**: restart Fusion and rerun the same command;
