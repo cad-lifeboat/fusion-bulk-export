@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Measure Fusion pauses during exports in the manifest, export log, and status command, including pauses over 5 s that may show Not Responding.
 - Explain how to use the per-design timing in status to diagnose slow exports and short "Not Responding" pauses in the README and agent guide.
 - Reduce progress dialog redraws during export while still handling Fusion events on every progress and cancellation check.
 - Autorun and job results include `seconds_per_step`: average seconds per design for each export step, rounded to one decimal, when designs were exported.

@@ -1,5 +1,6 @@
 """Portable traversal, naming and resumable export orchestration."""
 from collections import Counter
+from contextlib import nullcontext
 import errno
 import gc
 import hashlib
@@ -22,6 +23,7 @@ from .names import (LINKED_SUFFIX, NAME_LIMIT, OLDER_FOLDER, WINDOWS_LIMIT, WIND
                     clean, design_suffixes, fold, long_path, output_root_problem, too_long, windows_length)
 from .power import inside_fusion, keep_awake
 from .staging import Staging
+from .stalls import StallMeter
 from .words import plural
 
 SCHEMA = 2  # manifest schema; schema-1 folders are read and saved as 2
@@ -1486,7 +1488,9 @@ class Exporter:
         failing = []  # errors of the designs that failed one after another
         stopping = None
         tracker = None
-        with keep_awake(log=self.log):
+        with keep_awake(log=self.log), (StallMeter(self.adapter.app)
+                if callable(getattr(getattr(self.adapter, 'app', None), 'registerCustomEvent', None))
+                else nullcontext()) as stall_meter:
             try:
                 self.log('run started')
                 if tool_libraries:
@@ -1632,6 +1636,11 @@ class Exporter:
                         and 'error' not in self.run_info):
                     self.build_bundles(cancelled, progress)
                 self.log_assemblies()
+                if stall_meter is not None:
+                    stall_meter.stop()
+                    self.run_info.update(stall_max_seconds=round(stall_meter.maximum, 3),
+                                         stalls_over_5s=stall_meter.count)
+                    self.log('stalls max %.3f s; %d over 5 s' % (stall_meter.maximum, stall_meter.count))
                 self.run_info.update(finished=now(), counts=counts, found=found)
                 try:
                     self.save()
