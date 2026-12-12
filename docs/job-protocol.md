@@ -530,6 +530,15 @@ minus reading `autorun.json`).
   do this for them. Until they do, no agent file appears; a requester should say so in those
   words and keep waiting. Fusion keeps the setting when the folder is replaced by a newer version.
 
+The job's `autorun-result.json` (also written for an `autorun.json` run) includes
+`seconds_per_step` only when the run exported designs (`step_designs > 0`). This object maps
+step keys from the manifest run's `step_seconds` to average seconds per design:
+`round(step_seconds[step] / step_designs, 1)`. For example, totals of 10 seconds opening and
+2 seconds writing `.f3d` across 3 designs give `{"open": 3.3, "f3d": 0.7}`. Values are numbers;
+keys describe steps, with no account or design names. It is absent for inventory runs and
+exports with no exported designs, including runs where all designs were already up to date.
+This optional result field is an additive change within protocol 1.
+
 ## Versioning and compatibility
 
 - `protocol` is an integer. The add-in lists the versions it accepts in the agent file's

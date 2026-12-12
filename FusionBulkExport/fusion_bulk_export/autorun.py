@@ -64,6 +64,9 @@ them) without opening anything. An export also writes index.html and index.csv (
 human-readable report) into the output folder; counts in autorun-result.json are exported,
 up_to_date (designs), files (other files saved), files_up_to_date, skipped, and failed. Creating a file named STOP in the output
 folder ends an export between designs; run again to resume.
+When step_designs > 0, seconds_per_step holds each step's average seconds per design,
+rounded to one decimal (step_seconds / step_designs). It contains numbers keyed by step,
+with no names, and is absent when no designs were exported.
 
 A job that arrives while an export from the toolbar button is running is not started: an
 autorun-result.json in autorun-output beside the add-in (never in the job's output folder, which
@@ -711,6 +714,10 @@ def run_settings(app, settings, beside, hooks=None):
                                         if e['status'] == 'done' for f in e['files']),
                               memory=info.get('memory'), gc=info.get('gc'), memory_rule=info.get('memory_rule'),
                               memory_guard=info.get('memory_guard', 'on'), low_memory=bool(info.get('low_memory')))
+            if info.get('step_designs', 0) > 0:
+                log.result['seconds_per_step'] = {
+                    step: round(seconds / info['step_designs'], 1)
+                    for step, seconds in info.get('step_seconds', {}).items()}
             for done in ('moved', 'removed'):
                 if info.get(done):
                     log.result[done] = info[done]

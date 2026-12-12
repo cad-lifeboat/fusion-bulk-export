@@ -60,8 +60,27 @@ class AutorunTests(unittest.TestCase):
         # The designs it opened are closed again: nothing open that would stop --restart-fusion.
         self.assertEqual((result['open_documents'], result['open_documents_with_work']), (0, 0))
 
+    def test_result_averages_step_totals(self):
+        original = core.Exporter.run
+
+        def run(exporter, *args, **kwargs):
+            counts = original(exporter, *args, **kwargs)
+            exporter.run_info.update(step_designs=3, step_seconds=dict(open=10.0, f3d=2.0, step=0.0))
+            return counts
+
+        with patch.object(core.Exporter, 'run', run):
+            result = self.run_with()
+        self.assertEqual(result['seconds_per_step'], dict(open=3.3, f3d=0.7, step=0.0))
+
+    def test_result_omits_step_averages_when_all_designs_are_up_to_date(self):
+        self.run_with()
+        result = self.run_with()
+        self.assertEqual(result['counts']['exported'], 0)
+        self.assertNotIn('seconds_per_step', result)
+
     def test_inventory_opens_nothing(self):
         result = self.run_with(mode='inventory')
+        self.assertNotIn('seconds_per_step', result)
         self.assertEqual(result['counts'], dict(hubs=1, projects=2, files=4, designs=3, links_out_of_date=0,
                                                 links_unreadable=0, unreadable=0))
         listing = json.loads((self.output / 'inventory.json').read_text(encoding='utf-8'))
