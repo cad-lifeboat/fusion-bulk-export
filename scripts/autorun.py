@@ -1193,21 +1193,9 @@ def package_module(name):
     return importlib.import_module('fusion_bulk_export.' + name)
 
 
-STEP_LABELS = (('open', 'opening'), ('step', 'STEP'), ('f3d', '.f3d'), ('formats', 'other formats'))
-
-
 def step_line(run):
-    """Where a run's design time went, per design on average ("Time per design: 4.2 s: opening
-    1.1 s, STEP 2.4 s, .f3d 0.1 s, other 0.6 s"), from runs[]'s step_seconds; None without it."""
-    seconds, designs = run.get('step_seconds') or {}, run.get('step_designs') or 0
-    if not designs or not seconds:
-        return None
-    total = sum(seconds.values()) / designs
-    parts = ['%s %.1f s' % (label, seconds[name] / designs) for name, label in STEP_LABELS
-             if seconds.get(name, 0) / designs >= 0.05]
-    known = sum(seconds.get(name, 0) for name, _ in STEP_LABELS) / designs
-    parts.append('other %.1f s' % (total - known))
-    return 'Time per design (last run, %s): %.1f s: %s' % (plural(designs, 'design'), total, join_list(parts))
+    """The shared per-design timing line, or None without totals."""
+    return words().step_line(run)
 
 
 def assemblies_line(manifest):

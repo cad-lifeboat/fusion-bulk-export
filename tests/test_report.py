@@ -23,6 +23,18 @@ def rows_of(table):
 
 
 class ReportTests(unittest.TestCase):
+    def test_last_run_timing(self):
+        run = dict(step_designs=4, step_seconds=dict(open=40, step=20, f3d=4, close=4))
+        manifest = dict(entries=[], runs=[run])
+        page = report.render_html(manifest, run, {})
+        self.assertIn('Time per design (last run, 4 designs): 17.0 s: opening 10.0 s, '
+                      'STEP 5.0 s, .f3d 1.0 s, and other 1.0 s', page)
+        manifest['runs'].append({})
+        self.assertNotIn('Time per design', report.render_html(manifest, {}, {}))
+        self.assertNotIn('Time per design', report.render_html(dict(entries=[]), {}, {}))
+        manifest['runs'][-1] = dict(step_designs=0, step_seconds={})
+        self.assertNotIn('Time per design', report.render_html(manifest, {}, {}))
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
