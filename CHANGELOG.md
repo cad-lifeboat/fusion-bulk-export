@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Explain how to use the per-design timing in status to diagnose slow exports and short "Not Responding" pauses in the README and agent guide.
+
 ## 0.6.1
 
 - Use serial commas in the interface, command output, and documentation. Share one English list helper and check shipped text in CI.
