@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.2
 
 - Measure Fusion pauses during exports in the manifest, export log, and status command, including pauses over 5 s that may show Not Responding.
 - Explain how to use the per-design timing in status to diagnose slow exports and short "Not Responding" pauses in the README and agent guide.
