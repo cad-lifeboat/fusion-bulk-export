@@ -5,6 +5,7 @@
 - Explain how to use the per-design timing in status to diagnose slow exports and short "Not Responding" pauses in the README and agent guide.
 - Reduce progress dialog redraws during export while still handling Fusion events on every progress and cancellation check.
 - Autorun and job results include `seconds_per_step`: average seconds per design for each export step, rounded to one decimal, when designs were exported.
+- The HTML report shows the last run’s average time per design, with time for each export step.
 
 ## 0.6.1
 
