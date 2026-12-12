@@ -733,7 +733,7 @@ def summary(output):
             lines.append('Slow: %s took Fusion over a minute%s (the report lists %s)'
                          % (plural(slow, 'item'), '' if slow == 1 else ' each', form(slow, 'it', 'them')))
         if 'stall_max_seconds' in latest:
-            lines.append('Fusion paused at most %g s; %d times over 5 s (Not Responding)' % (
+            lines.append('Fusion paused at most %.1f s; %d times over 5 s (Not Responding)' % (
                 latest['stall_max_seconds'], latest.get('stalls_over_5s', 0)))
         timing = step_line((whole.get('runs') or [{}])[-1])
         if timing:
