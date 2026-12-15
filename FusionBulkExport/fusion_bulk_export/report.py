@@ -16,7 +16,7 @@ from urllib.parse import quote
 
 from . import toollibs
 from .checks import bundle_info, entry_step, file_role, inserted_designs, inserted_note
-from .core import (ARCHIVE_NOT_REQUESTED, ARCHIVE_OFF, ARCHIVE_OFF_NOTE, LEGACY_NATIVE_REASON,
+from .core import (disk_full, ARCHIVE_NOT_REQUESTED, ARCHIVE_OFF, ARCHIVE_OFF_NOTE, LEGACY_NATIVE_REASON,
                    LINKS_UNREADABLE, LOW_MEMORY_NOTE, MOVED, OLDER_FOLDER, REMOVED, STEP_FAILED,
                    STEP_OFF, STEP_NOT_REQUESTED, STEP_OFF_NOTE, was_canceled)
 from .names import long_path
@@ -830,8 +830,17 @@ def write(exporter, counts=None):
     root = exporter.root
     run_info = exporter.run_info
     page, table = root / 'index.html', root / 'index.csv'
-    _write(page, render_html(exporter.manifest, run_info, counts or run_info.get('counts')), 'utf-8')
-    _write(table, render_csv(exporter.manifest, run_info), 'utf-8-sig')  # utf-8-sig: Excel reads it
+    try:
+        _write(page, render_html(exporter.manifest, run_info, counts or run_info.get('counts')), 'utf-8')
+        _write(table, render_csv(exporter.manifest, run_info), 'utf-8-sig')  # utf-8-sig: Excel reads it
+    except OSError as error:
+        if disk_full(error):
+            run_info.update(stopped_reason='The disk is full.', stopped_code='disk_full')
+            try:
+                exporter.save()
+            except OSError:
+                pass  # the journal and the previous manifest remain available for resume
+        raise
     return page, table
 
 

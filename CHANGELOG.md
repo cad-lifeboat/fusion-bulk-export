@@ -2,25 +2,19 @@
 
 ## Unreleased
 
-- Show the current design export step and its elapsed time in the progress dialog and status command.
-- On reruns, export previously slow or failed designs after the other selected designs.
-- Keep file checks within a few MB of memory even for very large exports or text lines.
-- Add a JSON Schema for numeric status output and emit run flags as 0 or 1.
-- Append export seconds and the slowest step to index.csv for designs with recorded timing data.
+- Large exports rerun much faster: the add-in's own checking of 5,000 unchanged designs takes 6 s instead of 80 s in a synthetic test.
+- The progress dialog and `autorun.py status` show the step Fusion is in for the current design (opening, `.f3d`, STEP) and for how long.
 - Cancel and `autorun.py stop` take effect between the steps of a design, not only between designs. A design stopped partway leaves no files and is exported from the start on the next run.
-- Reruns of large exports check unchanged designs much faster: 5,000 took 6 s instead of 80 s in a synthetic test.
-- Keep console commands running when names contain characters a Windows console or redirected output cannot represent.
-- Clarify the installer uninstall command in the README.
-- Recover finished exports from a damaged journal and log how many damaged records were ignored.
-- Keep long Unicode export names within filesystem limits when collisions need longer suffixes.
-- Make release ZIP entries fully sorted and exclude editor files for reproducible downloads.
-- Improve report accessibility with named tables, column headers, file link labels, and visible keyboard focus.
-- Show Fusion pause measurements in the HTML report and autorun and job results.
-- Document the run flags for drawings and electronics that timed out opening, and guard manifest fields against documentation drift.
-- Document all top-level autorun result fields and guard against undocumented additions.
-- Slow designs keep their step timings in the manifest; the report shows the two longest steps and status summarizes the main cause.
-- Add count-only JSON status output for scripts and agents.
-- Status adds a hint for the largest export step when the last run averaged over a minute per design.
+- On a rerun, designs that were slow or failed last time are exported after the others.
+- The report and `autorun.py status` show how long Fusion paused and what slow designs spent their time on. `index.csv` has the export seconds and the slowest step of each design.
+- A disk that fills up while a thumbnail, the manifest, or the report is written stops the export with the disk-full reason, and the next run carries on from the finished designs.
+- A damaged journal no longer loses the finished exports after the damage; the log says how many records were ignored.
+- Commands keep running when a name holds characters that a Windows console or redirected output cannot show.
+- Very long names with accents or emoji stay within the file system's limit when two designs share a name.
+- The report works better with a screen reader and a keyboard: named tables, column headers, labels on file links, and visible focus.
+- `autorun.py check` uses only a few MB of memory, also on very large exports.
+- For scripts and agents: `autorun.py status --json` prints counts only, with a JSON Schema; run flags are 0 or 1.
+- Documentation: every result field and run flag is described, and the uninstall command is clearer. Release ZIP files are built the same way every time.
 
 ## 0.6.2
 
