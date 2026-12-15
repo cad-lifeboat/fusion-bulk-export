@@ -1412,7 +1412,8 @@ to your home folder. Use the absolute path to this script from any current folde
 (python3 on macOS, py on Windows). OUTPUT must not be an existing file."""
 
 
-def main(argv=None):
+def build_parser():
+    """Build the command-line parser without running a command."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest='command', required=True)
     for command in ('inventory', 'export', 'diagnostics', 'status', 'stop', 'check', 'bundle'):
@@ -1486,6 +1487,11 @@ def main(argv=None):
                                 'libraries as .lbr. Off by default. Needs Fusion from May 2026 or later (a preview API)')
             p.add_argument('--retry-electronics', action='store_true', help='Retry electronics files that closed Fusion')
     sub.add_parser('reset', help='clear stale job files (the button is always available)')
+    return parser
+
+
+def main(argv=None):
+    parser = build_parser()
     args = parser.parse_args(argv)
     if args.command == 'reset':
         return reset(addins_dir(system()) / 'FusionBulkExport')

@@ -29,6 +29,58 @@ class JournalCrashTests(unittest.TestCase):
             self.assertEqual(journal.read(), [{'key': 'next'}])
 
 
+class JournalTailRecoveryTests(Base):
+    def test_every_tail_cut_and_corruption_recovers_and_can_append(self):
+        import random
+        from fusion_bulk_export.core import Exporter
+
+        path = self.root / 'manifest.journal'
+        entries = [dict(key='finished-%d' % n, status='exported', files=[]) for n in range(5)]
+        for entry in entries:
+            Journal(path).append(entry)
+        complete = path.read_bytes()
+        # Include a multibyte name so cuts through UTF-8 are covered as well.
+        tail = dict(key='tail', status='exported', files=[], name='Synthetic \u20ac')
+        Journal(path).append(tail)
+        last = path.read_bytes()[len(complete):]
+        earlier = entries
+        cases = [(last[:cut], cut > 0, False) for cut in range(len(last) - 1)]
+        # A complete JSON object without its newline is still a complete entry.
+        cases.append((last[:-1], False, True))
+        rng = random.Random(418)
+        for position in rng.sample(range(len(last) - 1), 8):
+            damaged = bytearray(last)
+            damaged[position] = 0xff
+            cases.append((bytes(damaged), True, False))
+        # Valid JSON with an invalid key used to crash replay with TypeError.
+        cases.append((b'{"entry":{"key":[]}}\n', True, False))
+        cases.append((b'{"entry":{"key":{}}}\n', True, False))
+        # JSON can also raise RecursionError rather than ValueError.
+        cases.append((b'[' * 2000 + b'0' + b']' * 2000 + b'\n', True, False))
+        following = dict(key='following', status='exported', files=[])
+        for index, (damaged, logs_damage, tail_complete) in enumerate(cases):
+            with self.subTest(case=index):
+                path.write_bytes(complete + damaged)
+                with patch.object(Exporter, 'log') as log:
+                    recovered = Exporter(self.root, self.adapter)
+                expected = earlier + ([tail] if tail_complete else [])
+                self.assertEqual(recovered.manifest['entries'], expected)
+                if logs_damage:
+                    log.assert_called_once_with('Journal recovery: ignored 1 damaged records.')
+                else:
+                    log.assert_not_called()
+                recovered.journal.append(following)
+                again = Exporter(self.root, self.adapter)
+                self.assertEqual(again.manifest['entries'], expected + [following])
+                # A normal checkpoint must also preserve recovery on the next run.
+                again.save()
+                self.assertEqual(Exporter(self.root, self.adapter).manifest['entries'],
+                                 expected + [following])
+                # Keep each damage experiment independent of the preceding checkpoint.
+                (self.root / 'manifest.json').write_text(
+                    '{"schema":2,"runs":[],"entries":[]}', encoding='utf-8')
+
+
 class ResumeIntegrityTests(Base):
     def test_replaced_file_with_same_size_and_time_is_exported_again(self):
         data = fake.data([fake.File('Part', 'part')])

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `autorun.py check` reads and hashes the files with up to eight workers; its output and counts are the same as before.
+
+- Clarify the installer uninstall command in the README.
+- Recover finished exports from a damaged journal and log how many damaged records were ignored.
+
 - Show Fusion pause measurements in the HTML report and autorun and job results.
 - Document the run flags for drawings and electronics that timed out opening, and guard manifest fields against documentation drift.
 - Document all top-level autorun result fields and guard against undocumented additions.

@@ -18,6 +18,8 @@ adsk), so they also run outside Fusion.
   are counted, not checked; CAM tool libraries, manifest["tool_libraries"], are checked by size
   and SHA-256). Used by `autorun.py check` and `verify-export.py`; it needs no Fusion.
 """
+from concurrent.futures import ThreadPoolExecutor
+from collections import deque
 import hashlib
 import json
 import os
@@ -633,16 +635,59 @@ NEW_TOTALS = ('entries', 'done', 'designs', 'other_files', 'not_designs', 'skipp
               'f3z_bundles', 'f3z_not_built', 'archive_off', 'formats_ok', 'formats_bad')
 
 
-def check_folder(root, strict=False, show=None):
+def check_folder(root, strict=False, show=None, workers=None):
     """Check every finished item in an export folder again: each file is there with its recorded
     size and SHA-256, each archive opens with every member readable, each STEP is complete and
     its solid count is compared with Fusion's.
 
     show(number, entry, line, problems, notes), when given, is called per item (the command line
     prints it). Returns a dict of counts; 'failed_checks' is the number of items with a problem
-    (0 means the folder checks out). strict makes a solid-count difference a problem."""
+    (0 means the folder checks out). strict makes a solid-count difference a problem.
+    workers defaults to at most eight CPUs; workers=1 uses the original serial checks.
+    Callbacks run on the calling thread in manifest order."""
     root = Path(root)
     manifest = read_manifest(root)
+    workers = min(8, os.cpu_count() or 1) if workers is None else workers
+    if workers < 1:
+        raise ValueError('workers must be positive')
+    if workers == 1:
+        return _check_manifest(root, manifest, strict, show)
+
+    def batch(start):
+        events = []
+        subset = dict(entries=manifest['entries'][start:start + 16])
+        counts = _check_manifest(root, subset, strict,
+                                 lambda number, *args: events.append((start + number, *args)))
+        return counts, events
+
+    totals = dict((key, 0) for key in NEW_TOTALS)
+    starts = iter(range(0, len(manifest['entries']), 16))
+    # Executor.map queues the whole input on older Python versions. Bound both
+    # pending work and results retained behind a slow archive to one batch per worker.
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        pending = deque()
+        for _ in range(workers):
+            start = next(starts, None)
+            if start is not None:
+                pending.append(pool.submit(batch, start))
+        while pending:
+            counts, events = pending.popleft().result()
+            for key, value in counts.items():
+                totals[key] = totals.get(key, 0) + value
+            if show:
+                for event in events:
+                    show(*event)
+            start = next(starts, None)
+            if start is not None:
+                pending.append(pool.submit(batch, start))
+    libraries = _check_manifest(root, dict(entries=[], tool_libraries=manifest.get('tool_libraries')), strict, show)
+    for key, value in libraries.items():
+        totals[key] = totals.get(key, 0) + value
+    return totals
+
+
+def _check_manifest(root, manifest, strict, show):
+    """Serial checks for a bounded batch; workers never print or share counters."""
     totals = dict((key, 0) for key in NEW_TOTALS)
     for number, entry in enumerate(manifest['entries'], 1):
         totals['entries'] += 1

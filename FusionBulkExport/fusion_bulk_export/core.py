@@ -999,7 +999,7 @@ class Exporter:
             self.manifest['schema'] = SCHEMA
         # Items finished after the last full save (the previous run stopped without one).
         self.journal = Journal(self.root / 'manifest.journal')
-        self.replayed = replay(self.manifest, self.journal.read())
+        self.replayed = replay(self.manifest, self.journal.read(log=self.log))
         drop_older_files(self.manifest)
         self.names = Names()
         # Who may write where: relative path -> ids of the cloud files that hold it (recorded in
