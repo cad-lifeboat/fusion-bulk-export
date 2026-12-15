@@ -133,6 +133,31 @@ class RunTimingTests(unittest.TestCase):
         self.assertEqual(reads.count(assembly.id), 1)
 
 
+class ShowStepTests(unittest.TestCase):
+    def exporter(self, root):
+        exporter = object.__new__(Exporter)
+        exporter.root, exporter.shown_step = Path(root), None
+        return exporter
+
+    def test_unchanged_step_is_not_written_again(self):
+        with tempfile.TemporaryDirectory() as folder:
+            exporter = self.exporter(folder)
+            exporter.show_step({})
+            path = Path(folder) / 'progress.json'
+            path.unlink()
+            exporter.show_step({})
+            self.assertFalse(path.exists())
+            exporter.show_step(dict(step='open', started=1))
+            self.assertEqual(json.loads(path.read_text(encoding='utf-8'))['step'], 'open')
+
+    def test_a_file_that_cannot_be_written_does_not_fail_the_design(self):
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / 'progress.json').mkdir()
+            exporter = self.exporter(folder)
+            exporter.show_step(dict(step='open', started=1))
+            self.assertIsNone(exporter.shown_step)
+
+
 class StatusLineTests(unittest.TestCase):
     def test_average_per_design_by_step(self):
         run = dict(step_designs=4, step_seconds=dict(references=2.0, open=40.0, step=20.0, f3d=4.0, close=2.0))

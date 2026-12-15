@@ -118,7 +118,7 @@ def bar(state):
     projects = max(state['projects'], 1)
     done = 0.0
     files = state.get('folder_files')
-    if state['phase'] == 'design' and files:
+    if state['phase'] in ('design', 'step') and files:
         done = min(max(state.get('folder_item', 1) - 1, 0) / float(files), 1.0)
     value = max(state['project'] - 1, 0) * STEPS + int(done * STEPS)
     return projects * STEPS, min(value, projects * STEPS)

@@ -545,11 +545,11 @@ class FusionAdapter:
         return paths + [picture] if picture else paths
 
     def begin(self, name):
-        """Publish and redraw before entering a blocking Fusion call."""
+        """Name the step before entering a blocking Fusion call: the dialog redraws (and handles
+        Fusion's events) in its progress callback."""
         callback = getattr(self, 'begin_step', None)
         if callback is not None:
             callback(name)
-        adsk.doEvents()
 
     def lap(self, name):
         """Time since the last lap goes to name in the run's Phases (core.Phases), if any. Then

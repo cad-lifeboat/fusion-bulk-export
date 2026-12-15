@@ -1014,6 +1014,7 @@ class Exporter:
         self.unsaved = 0        # finished items only in the journal so far
         self.saved_at = time.monotonic()
         self.clock = time.monotonic
+        self.shown_step = None  # what progress.json holds; None before this run wrote it
         self.phases = Phases()  # where each design's time went (export.log "timing" lines)
         self.refreshed = False  # set by valid(): an entry's file times were just recorded
         self.drawings = False
@@ -1220,6 +1221,19 @@ class Exporter:
         """Characters in one folder or file name. Shorter on Windows, so that typical layouts
         stay under its 260-character paths, which Explorer and many programs still need."""
         return WINDOWS_NAME_LIMIT if self.platform == 'win32' else NAME_LIMIT
+
+    def show_step(self, value):
+        """The step Fusion is in, for `autorun.py status` (progress.json; {} between designs).
+        Best effort: a file that cannot be written (a reader has it open on Windows) never fails
+        a design, and nothing is written when nothing changed (reruns pass thousands of items)."""
+        if value == self.shown_step:
+            return
+        try:
+            with open(long_path(self.root / 'progress.json'), 'w', encoding='utf-8') as stream:
+                json.dump(value, stream)
+            self.shown_step = value
+        except OSError:
+            self.shown_step = None
 
     def mark_long_path(self, entry):
         """On Windows, long_path: true on an entry with a file whose full path is over 259
@@ -1525,8 +1539,8 @@ class Exporter:
 
                 def begin_step(name):
                     state.update(step=name, step_started=self.clock())
-                    atomic_write(self.root / 'progress.json', dict(step=name, started=time.time()))
-                    report('design')
+                    self.show_step(dict(step=name, started=time.time()))
+                    report('step')  # its own phase: 'design' is once per item (counted and logged)
 
                 self.adapter.begin_step = begin_step
 
@@ -1579,7 +1593,7 @@ class Exporter:
                     place(hub, project, folders)
                     state.pop('step', None)
                     state.pop('step_started', None)
-                    atomic_write(self.root / 'progress.json', {})
+                    self.show_step({})
                     state.update(design=found, name=file.name, id=str(file.id), folder_item=state['folder_item'] + 1,
                                  kind=self.item_kind(file))
                     report('design')
@@ -1600,7 +1614,7 @@ class Exporter:
                         if problem is None:
                             raise
                         status = 'failed'
-                    atomic_write(self.root / 'progress.json', {})
+                    self.show_step({})
                     state.pop('step', None)
                     state.pop('step_started', None)
                     if status != 'verified' and str(file.fileExtension).lower() == 'f3d':
@@ -1653,7 +1667,7 @@ class Exporter:
                 if tracker is not None:
                     tracker.finish()
                 self.adapter.begin_step = None
-                atomic_write(self.root / 'progress.json', {})
+                self.show_step({})
                 self.finish_documents()
                 self.staging.clean()
                 link_paths(self.manifest)  # every link to its exported file, now that the run's exports are known
