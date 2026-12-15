@@ -68,6 +68,17 @@ class DialogProgressTests(unittest.TestCase):
         self.assertEqual(self.events.call_count, 1000)
         self.assertEqual(sum(self.dialog.sets.values()), 0)
 
+    def test_steps_redraw_immediately_and_elapsed_uses_injected_clock(self):
+        self.state.update(step='open', step_started=0)
+        self.updates.update(self.state)
+        self.assertIn('opening, 0 s', self.dialog.message)
+        self.now = 130
+        self.updates.cancelled()
+        self.assertIn('opening, 2 min 10 s', self.dialog.message)
+        self.state.update(step='step', step_started=130)
+        self.updates.update(self.state)
+        self.assertIn('writing the STEP, 0 s', self.dialog.message)
+
     def test_empty_finish(self):
         self.updates.finish()
         self.assertEqual(sum(self.dialog.sets.values()), 0)

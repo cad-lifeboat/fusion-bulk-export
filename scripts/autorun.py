@@ -832,6 +832,13 @@ def summary(output, facts=None):
         assemblies = assemblies_line(whole)
         if assemblies:
             lines.append(assemblies)
+    try:
+        current = json.loads((output / 'progress.json').read_text(encoding='utf-8'))
+        step = words().live_step(current.get('step'), time.time() - current['started'])
+        if step:
+            lines.append('Current step: ' + step)
+    except (OSError, ValueError, KeyError, TypeError, OverflowError):
+        pass
     log = output / 'autorun.log'
     if log.is_file():
         # Only known counter lines: error lines can carry project or design names.

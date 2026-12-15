@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Show the current design export step and its elapsed time in the progress dialog and status command.
+
 - `autorun.py check` reads and hashes the files with up to eight workers; its output and counts are the same as before.
 
 - Clarify the installer uninstall command in the README.

@@ -1523,6 +1523,13 @@ class Exporter:
                                                         if timing['designs'] else None))
                     progress(snapshot)
 
+                def begin_step(name):
+                    state.update(step=name, step_started=self.clock())
+                    atomic_write(self.root / 'progress.json', dict(step=name, started=time.time()))
+                    report('design')
+
+                self.adapter.begin_step = begin_step
+
                 def place(hub, project, path):
                     state.update(project=numbers.get((str(hub.id), str(project.id)), state['project']),
                                  project_name=project.name, path=list(path))
@@ -1560,6 +1567,9 @@ class Exporter:
                             continue  # left for the next run
                     found += 1
                     place(hub, project, folders)
+                    state.pop('step', None)
+                    state.pop('step_started', None)
+                    atomic_write(self.root / 'progress.json', {})
                     state.update(design=found, name=file.name, id=str(file.id), folder_item=state['folder_item'] + 1,
                                  kind=self.item_kind(file))
                     report('design')
@@ -1580,6 +1590,9 @@ class Exporter:
                         if problem is None:
                             raise
                         status = 'failed'
+                    atomic_write(self.root / 'progress.json', {})
+                    state.pop('step', None)
+                    state.pop('step_started', None)
                     if status != 'verified' and str(file.fileExtension).lower() == 'f3d':
                         timing['seconds'] += self.clock() - began
                         timing['designs'] += 1
@@ -1629,6 +1642,8 @@ class Exporter:
             finally:
                 if tracker is not None:
                     tracker.finish()
+                self.adapter.begin_step = None
+                atomic_write(self.root / 'progress.json', {})
                 self.finish_documents()
                 self.staging.clean()
                 link_paths(self.manifest)  # every link to its exported file, now that the run's exports are known
@@ -2289,6 +2304,9 @@ class Exporter:
         for any design; only the reason differs."""
         phases = self.phases
         phases.start()
+        begin = getattr(self.adapter, 'begin_step', None)
+        if begin is not None:
+            begin('references')
         self.links(file, entry)
         phases.lap('references')
         self.design_archive = bool(self.archive or had_archive)

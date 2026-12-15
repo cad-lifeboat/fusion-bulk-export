@@ -68,6 +68,27 @@ class RunTimingTests(unittest.TestCase):
         self.assertTrue({'open', 'f3d', 'step', 'close'} <= set(run['step_seconds']))
         self.assertTrue(all(seconds >= 0 for seconds in run['step_seconds'].values()))
 
+    def test_live_step_is_written_before_open_and_cleared_after_run(self):
+        adapter = FusionAdapter(self.app)
+        exporter = Exporter(self.root, adapter)
+        seen = []
+        original = adapter.acquire
+
+        def acquire(*args, **kwargs):
+            current = json.loads((self.root / 'progress.json').read_text(encoding='utf-8'))
+            self.assertEqual(set(current), {'step', 'started'})
+            self.assertEqual(current['step'], 'open')
+            with patch.object(launcher.time, 'time', return_value=current['started'] + 130):
+                self.assertIn('Current step: opening, 2 min 10 s', launcher.summary(self.root))
+            seen.append(current)
+            return original(*args, **kwargs)
+
+        with patch.object(adapter, 'acquire', side_effect=acquire):
+            exporter.run(fake.data([fake.File('A', 'a')]))
+        self.assertTrue(seen)
+        self.assertEqual(json.loads((self.root / 'progress.json').read_text(encoding='utf-8')), {})
+        self.assertFalse(any(line.startswith('Current step:') for line in launcher.summary(self.root)))
+
     def test_only_slow_designs_keep_step_seconds(self):
         exporter = Exporter(self.root, FusionAdapter(self.app))
         now = [0.0]

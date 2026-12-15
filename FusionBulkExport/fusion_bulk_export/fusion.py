@@ -388,6 +388,7 @@ class FusionAdapter:
         self.drawing_paths = paths
         self.drawing_stuck = False
         began = time.monotonic()
+        self.begin('thumbnail')
         future = thumbnail_future(data_file)
         timed_out = False
         try:
@@ -441,6 +442,7 @@ class FusionAdapter:
             self.details['unavailable_formats'] = unavailable
             if unavailable:
                 self.details['format_note'] = 'Update Fusion to export drawings as DXF/DWG'
+            self.begin('thumbnail')
             picture = save_thumbnail(future, str(stem) + '.png', staging)
             if picture:
                 paths.append(picture)
@@ -531,14 +533,23 @@ class FusionAdapter:
         would not write leaves the .f3d standing, with the reason in details['step_error']."""
         self.details = {}
         # Asked for first: Fusion fetches it while the design opens and exports; never waited for.
+        self.begin('thumbnail')
         future = thumbnail_future(data_file)
         try:
             paths = self.export_design(data_file, stem)
+            self.begin('thumbnail')
             picture = save_thumbnail(future, str(stem) + '.png', self.stage())
             self.lap('thumbnail')
         finally:
             future = None  # the picture Fusion fetched goes with it, whatever happened
         return paths + [picture] if picture else paths
+
+    def begin(self, name):
+        """Publish and redraw before entering a blocking Fusion call."""
+        callback = getattr(self, 'begin_step', None)
+        if callback is not None:
+            callback(name)
+        adsk.doEvents()
 
     def lap(self, name):
         """Time since the last lap goes to name in the run's Phases (core.Phases), if any. Then
@@ -573,6 +584,7 @@ class FusionAdapter:
     def export_design(self, data_file, stem):
         # Shown documents can also be opened by the person during the run. Only
         # known linked designs are candidates for cleanup of shown windows.
+        self.begin('link_tree')
         pending, seen = [data_file], set()
         while pending:
             file = pending.pop()
@@ -591,6 +603,7 @@ class FusionAdapter:
         self.lap('link_tree')
         document, opened = None, False
         try:
+            self.begin('open')
             document, opened = self.acquire(data_file, 'design', RuntimeError, OpenInFusion)
             self.lap('open')
             return self.write(document, data_file, stem, opened)
@@ -598,6 +611,7 @@ class FusionAdapter:
             # Never raises: a document Fusion would not close does not undo a good export; it
             # is recorded (documents_left_open) and closed later when possible. Always without
             # saving (close(False)), also after its links were removed: nothing is ever saved.
+            self.begin('close')
             if document is not None and opened:
                 if not self.close(document) and self.details.get('links_broken'):
                     copy = self.details.setdefault('linked_copy', {})
@@ -622,6 +636,7 @@ class FusionAdapter:
         if not fusion_document:
             raise NonDesign('Not a Fusion document')
         self.lap('open')  # reading the products finishes the open
+        self.begin('inspect')
         self.observe(design, data_file)
         self.lap('inspect')
         # Fusion writes .f3d whatever extension is asked for (".f3z" becomes ".f3z.f3d").
@@ -634,6 +649,7 @@ class FusionAdapter:
         with_archive = self.archive or not self.step
         keep = getattr(self, 'keep_roles', set())
         if with_archive and 'archive' not in keep:
+            self.begin('f3d')
             if not manager.execute(manager.createFusionArchiveExportOptions(fusion_path(staged_archive))):
                 raise RuntimeError('Fusion archive export returned false')
             try:
@@ -648,6 +664,7 @@ class FusionAdapter:
         # still stops the run.
         problem = None
         if self.step and 'step' not in keep:
+            self.begin('step')
             try:
                 options = manager.createSTEPExportOptions(fusion_path(staged_step))
                 self.include_hidden(options)
@@ -700,6 +717,7 @@ class FusionAdapter:
                 # Refused by this Fusion's license earlier in the run: not asked again per design.
                 self.details['format_errors'][fmt] = refused[fmt]
                 continue
+            self.begin('formats')
             try:
                 staged = staging.path(extension)
                 # Mesh factories take geometry first; solid factories take the filename.
