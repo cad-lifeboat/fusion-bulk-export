@@ -15,7 +15,7 @@ NAME = '模型😀 café'
 
 class ConsoleEncodingTests(unittest.TestCase):
     def test_commands_with_legacy_output(self):
-        with tempfile.TemporaryDirectory(dir=ROOT / '.lane') as temporary:
+        with tempfile.TemporaryDirectory() as temporary:
             folder = Path(temporary) / NAME
             folder.mkdir()
             (folder / 'manifest.json').write_text(json.dumps(dict(entries=[dict(
