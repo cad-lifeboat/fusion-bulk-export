@@ -88,8 +88,8 @@ class Folder:
         self.root = Path(root)
         self.entries = []
 
-    def design(self, key, name, version=1, references=None, data=None, status='done', out_of_date=False):
-        relative = 'Hub/Proj/%s v%d.f3d' % (name, version)
+    def design(self, key, name, version=1, references=None, data=None, status='done', out_of_date=False, folder=''):
+        relative = 'Hub/Proj/' + (folder + '/' if folder else '') + '%s v%d.f3d' % (name, version)
         path = self.root / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data if data is not None else f3d_bytes(tag=key))
@@ -653,3 +653,88 @@ class BundleSourceSafetyTests(Base):
         self.assertEqual(builder.one(self.asm), 'not_built')
         self.assertEqual(path.read_bytes(), before)
         self.assertFalse(list(self.root.rglob('.f3z-*.tmp')))
+
+
+class LinkGraphBundleTests(Base):
+    """Exercise the published archive, including graph edges and untouched source files."""
+
+    def sources(self):
+        return {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in self.root.rglob('*.f3d')}
+
+    def assert_bundle_graph(self, top, entries, edges):
+        before = self.sources()
+        self.assertEqual(f3z.Builder(self.root, self.folder.manifest).one(top), 'built')
+        self.assertEqual(self.sources(), before)
+        with self.bundle(top) as archive:
+            self.assertIsNone(archive.testzip())
+            graph = json.loads(archive.read('DesignDescription.json'))['designDescription']['designGraphs'][0]
+            objects = {o['lineage']: o for o in graph['designObjects']}
+            self.assertEqual(len(graph['designObjects']), len(entries))
+            self.assertEqual(set(objects), {e['id'] for e in entries})
+            self.assertEqual(graph['rootIds'], [objects[top['id']]['id']])
+            names = [o['relativePath'] for o in objects.values()]
+            self.assertEqual(len(set(names)), len(entries))
+            self.assertCountEqual(archive.namelist(), ['Manifest.json', 'DesignDescription.json'] + names)
+            self.assertEqual(json.loads(archive.read('Manifest.json'))['root'], objects[top['id']]['relativePath'])
+            for entry in entries:
+                obj = objects[entry['id']]
+                self.assertEqual(archive.read(obj['relativePath']), before[self.root / entry['files'][0]['path']][0])
+                targets = [objects[LINEAGE + key]['id'] for key in edges.get(entry['id'], [])]
+                self.assertEqual([i for r in obj['references'] for i in r['ids']], targets)
+                self.assertEqual([r['id'] for x in obj['references'] for r in x['relationships']], targets)
+
+    def test_cycle_bundle(self):
+        a = self.folder.design('a', 'A', references=[ref('b', 'B')])
+        b = self.folder.design('b', 'B', references=[ref('a', 'A')])
+        self.assert_bundle_graph(a, [a, b], {a['id']: ['b'], b['id']: ['a']})
+
+    def test_diamond_bundle(self):
+        part = self.folder.design('part', 'Part')
+        b = self.folder.design('b', 'B', references=[ref('part', 'Part')])
+        c = self.folder.design('c', 'C', references=[ref('part', 'Part')])
+        a = self.folder.design('a', 'A', references=[ref('b', 'B'), ref('c', 'C')])
+        self.assert_bundle_graph(a, [a, b, c, part],
+                                 {a['id']: ['b', 'c'], b['id']: ['part'], c['id']: ['part']})
+
+    def test_same_name_in_different_folders(self):
+        left = self.folder.design('left', 'Part', folder='Left')
+        right = self.folder.design('right', 'Part', folder='Right')
+        a = self.folder.design('a', 'A', references=[ref('left', 'Part'), ref('right', 'Part')])
+        self.assert_bundle_graph(a, [a, left, right], {a['id']: ['left', 'right']})
+
+    def test_missing_nested_design(self):
+        b = self.folder.design('b', 'B', references=[ref('missing', 'Missing')])
+        a = self.folder.design('a', 'A', references=[ref('b', 'B')])
+        before = self.sources()
+        self.assertEqual(self.build()['not_built'], 2)
+        for entry in (a, b):
+            self.assertEqual(entry['f3z_not_built'], f3z.CHILD_VERSION_MISSING % 1)
+            self.assertNotIn('f3z', entry)
+        self.assertFalse(list(self.root.rglob('*.f3z')))
+        self.assertEqual(self.sources(), before)
+
+    def test_same_size_changed_link_before_and_after_bundle(self):
+        self.bracket()
+        self.assertEqual(self.build()['built'], 1)
+        bundle_path = self.root / self.asm['f3z']['path']
+        original_bundle = bundle_path.read_bytes()
+        path = self.root / self.pin['files'][0]['path']
+        data = bytearray(path.read_bytes())
+        data[-1] ^= 1
+        path.write_bytes(data)
+        # Even restoring the recorded timestamp must not hide an edit.
+        os.utime(path, ns=(path.stat().st_atime_ns, self.pin['files'][0]['mtime_ns']))
+        before = self.sources()
+        for existing in (True, False):
+            with self.subTest(existing_bundle=existing):
+                if not existing:
+                    self.asm.pop('f3z')
+                    bundle_path.rename(bundle_path.with_suffix('.saved'))
+                self.assertEqual(self.build()['not_built'], 1)
+                self.assertEqual(self.asm['f3z_not_built'], f3z.CHILD_CHANGED)
+                self.assertEqual(self.sources(), before)
+                if existing:
+                    self.assertEqual(bundle_path.read_bytes(), original_bundle)
+                else:
+                    self.assertFalse(bundle_path.exists())
+                self.assertFalse(list(self.root.rglob('.f3z-*.tmp')))

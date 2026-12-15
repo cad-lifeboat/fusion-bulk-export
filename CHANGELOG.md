@@ -13,6 +13,7 @@
 - Keep long Unicode export names within filesystem limits when collisions need longer suffixes.
 - Count Windows export paths as long only when they exceed 260 characters, matching the report.
 - Make release ZIP entries fully sorted and exclude editor files for reproducible downloads.
+- Refuse to reuse an assembly bundle when a source .f3d changed, including edits that keep its size and timestamp.
 
 - Show Fusion pause measurements in the HTML report and autorun and job results.
 - Document the run flags for drawings and electronics that timed out opening, and guard manifest fields against documentation drift.
