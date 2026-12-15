@@ -1343,7 +1343,7 @@ class ResultsSwitchTests(UIBase):
     def test_off_the_summary_goes_straight_to_a_message_box(self):
         self.export()
         self.assertIsNone(self.definitions.itemById('FusionBulkExportResults'))  # never registered
-        self.assertEqual(self.custom.queue, [])  # nothing fired
+        self.assertEqual([e for e in self.custom.queue if '.stalls.' not in e[0]], [])  # the stall meter aside
         self.assertEqual(len(self.plain), 1)
         self.assertTrue(self.plain[0][0].startswith('Finished'))
         self.assertIn('Exported now', self.plain[0][0])

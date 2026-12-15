@@ -86,3 +86,19 @@ def slow_designs_line(entries):
         leaders = sorted(counts, key=lambda label: (-counts[label], label))
         line += '; mostly ' + join_list([label for label in leaders if counts[label] == counts[leaders[0]]])
     return line
+
+
+LIVE_STEPS = {'references': 'reading links', 'link_tree': 'reading linked designs',
+              'open': 'opening', 'inspect': 'inspecting the design',
+              'f3d': 'writing the .f3d', 'step': 'writing the STEP',
+              'formats': 'writing other formats', 'close': 'closing',
+              'thumbnail': 'saving the thumbnail'}
+
+
+def live_step(step, seconds):
+    """A fixed label and elapsed time, with no account names."""
+    if step not in LIVE_STEPS:
+        return None
+    seconds = max(0, int(seconds))
+    elapsed = ('%d min %d s' % divmod(seconds, 60)) if seconds >= 60 else '%d s' % seconds
+    return '%s, %s' % (LIVE_STEPS[step], elapsed)

@@ -9,7 +9,7 @@ import adsk.core
 from . import errors, report
 from .core import Exporter, older_versions_choice
 from .fusion import FusionAdapter
-from .words import plural
+from .words import plural, live_step
 
 
 def open_exporter(output, adapter):
@@ -46,12 +46,13 @@ class DialogProgress:
     def update(self, state, force=False):
         self.state = state
         item = (state.get('phase'), state.get('project'), tuple(state.get('path') or []),
-                state.get('id'), state.get('design'), state.get('name'), state.get('kind'))
+                state.get('id'), state.get('design'), state.get('name'), state.get('kind'), state.get('step'))
         try:
             now = self.clock()
             if force or self.last_time is None or item != self.last_item or now - self.last_time >= 0.25:
                 self.dialog.maximumValue, self.dialog.progressValue = bar(state)
-                self.dialog.message = describe(state)
+                self.dialog.message = describe(dict(state, step_elapsed=max(0, now - state['step_started']))
+                                               if state.get('step_started') is not None else state)
                 self.last_time, self.last_item = now, item
         finally:
             adsk.doEvents()
@@ -61,7 +62,10 @@ class DialogProgress:
             self.update(self.state, force=True)
 
     def cancelled(self):
-        adsk.doEvents()
+        if self.state is not None:
+            self.update(self.state)
+        else:
+            adsk.doEvents()
         return self.dialog.wasCancelled
 
 
@@ -94,6 +98,9 @@ def describe(state):
         what = 'file' if state.get('kind') == 'file' else 'design'
         text = '%s, %s %d: %s\n%s' % (head, what, state['design'], state['name'], where)
 
+    step = live_step(state.get('step'), state.get('step_elapsed', 0))
+    if step:
+        text += '\n' + step
     facts = [duration(state.get('elapsed'))]
     if state.get('seconds_per_design') is not None:
         facts.append('%.1f s/design' % state['seconds_per_design'])
@@ -111,7 +118,7 @@ def bar(state):
     projects = max(state['projects'], 1)
     done = 0.0
     files = state.get('folder_files')
-    if state['phase'] == 'design' and files:
+    if state['phase'] in ('design', 'step') and files:
         done = min(max(state.get('folder_item', 1) - 1, 0) / float(files), 1.0)
     value = max(state['project'] - 1, 0) * STEPS + int(done * STEPS)
     return projects * STEPS, min(value, projects * STEPS)

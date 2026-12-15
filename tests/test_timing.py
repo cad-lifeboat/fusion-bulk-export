@@ -68,6 +68,27 @@ class RunTimingTests(unittest.TestCase):
         self.assertTrue({'open', 'f3d', 'step', 'close'} <= set(run['step_seconds']))
         self.assertTrue(all(seconds >= 0 for seconds in run['step_seconds'].values()))
 
+    def test_live_step_is_written_before_open_and_cleared_after_run(self):
+        adapter = FusionAdapter(self.app)
+        exporter = Exporter(self.root, adapter)
+        seen = []
+        original = adapter.acquire
+
+        def acquire(*args, **kwargs):
+            current = json.loads((self.root / 'progress.json').read_text(encoding='utf-8'))
+            self.assertEqual(set(current), {'step', 'started'})
+            self.assertEqual(current['step'], 'open')
+            with patch.object(launcher.time, 'time', return_value=current['started'] + 130):
+                self.assertIn('Current step: opening, 2 min 10 s', launcher.summary(self.root))
+            seen.append(current)
+            return original(*args, **kwargs)
+
+        with patch.object(adapter, 'acquire', side_effect=acquire):
+            exporter.run(fake.data([fake.File('A', 'a')]))
+        self.assertTrue(seen)
+        self.assertEqual(json.loads((self.root / 'progress.json').read_text(encoding='utf-8')), {})
+        self.assertFalse(any(line.startswith('Current step:') for line in launcher.summary(self.root)))
+
     def test_only_slow_designs_keep_step_seconds(self):
         exporter = Exporter(self.root, FusionAdapter(self.app))
         now = [0.0]
@@ -110,6 +131,31 @@ class RunTimingTests(unittest.TestCase):
         assembly.childReferences = Counted()
         Exporter(self.root, FusionAdapter(self.app)).run(fake.data([assembly]))
         self.assertEqual(reads.count(assembly.id), 1)
+
+
+class ShowStepTests(unittest.TestCase):
+    def exporter(self, root):
+        exporter = object.__new__(Exporter)
+        exporter.root, exporter.shown_step = Path(root), None
+        return exporter
+
+    def test_unchanged_step_is_not_written_again(self):
+        with tempfile.TemporaryDirectory() as folder:
+            exporter = self.exporter(folder)
+            exporter.show_step({})
+            path = Path(folder) / 'progress.json'
+            path.unlink()
+            exporter.show_step({})
+            self.assertFalse(path.exists())
+            exporter.show_step(dict(step='open', started=1))
+            self.assertEqual(json.loads(path.read_text(encoding='utf-8'))['step'], 'open')
+
+    def test_a_file_that_cannot_be_written_does_not_fail_the_design(self):
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / 'progress.json').mkdir()
+            exporter = self.exporter(folder)
+            exporter.show_step(dict(step='open', started=1))
+            self.assertIsNone(exporter.shown_step)
 
 
 class StatusLineTests(unittest.TestCase):

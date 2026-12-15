@@ -1014,6 +1014,7 @@ class Exporter:
         self.unsaved = 0        # finished items only in the journal so far
         self.saved_at = time.monotonic()
         self.clock = time.monotonic
+        self.shown_step = None  # what progress.json holds; None before this run wrote it
         self.phases = Phases()  # where each design's time went (export.log "timing" lines)
         self.refreshed = False  # set by valid(): an entry's file times were just recorded
         self.drawings = False
@@ -1220,6 +1221,19 @@ class Exporter:
         """Characters in one folder or file name. Shorter on Windows, so that typical layouts
         stay under its 260-character paths, which Explorer and many programs still need."""
         return WINDOWS_NAME_LIMIT if self.platform == 'win32' else NAME_LIMIT
+
+    def show_step(self, value):
+        """The step Fusion is in, for `autorun.py status` (progress.json; {} between designs).
+        Best effort: a file that cannot be written (a reader has it open on Windows) never fails
+        a design, and nothing is written when nothing changed (reruns pass thousands of items)."""
+        if value == self.shown_step:
+            return
+        try:
+            with open(long_path(self.root / 'progress.json'), 'w', encoding='utf-8') as stream:
+                json.dump(value, stream)
+            self.shown_step = value
+        except OSError:
+            self.shown_step = None
 
     def mark_long_path(self, entry):
         """On Windows, long_path: true on an entry with a file whose full path is over 259
@@ -1523,6 +1537,13 @@ class Exporter:
                                                         if timing['designs'] else None))
                     progress(snapshot)
 
+                def begin_step(name):
+                    state.update(step=name, step_started=self.clock())
+                    self.show_step(dict(step=name, started=time.time()))
+                    report('step')  # its own phase: 'design' is once per item (counted and logged)
+
+                self.adapter.begin_step = begin_step
+
                 def place(hub, project, path):
                     state.update(project=numbers.get((str(hub.id), str(project.id)), state['project']),
                                  project_name=project.name, path=list(path))
@@ -1545,9 +1566,19 @@ class Exporter:
                 if tracker.active and not guard.enabled:
                     self.run_info['memory_guard'] = 'off'
                     self.log('memory guard: off')
+                # Snapshot history before this run changes entries. Match the lineage even
+                # when a newer version is now selected.
+                deferred = {tuple(json.loads(key)[:3]) for key, entry in entries.items()
+                            if (entry.get('kind') or 'design') == 'design'
+                            and (entry.get('slow_seconds') or entry.get('status') == 'failed')}
+                def defer(item):
+                    hub, project, _, file = item
+                    return (self.item_kind(file) == 'design'
+                            and (str(hub.id), str(project.id), str(file.id)) in deferred)
+
                 finishing = None  # the folder in which the limit was reached: only its other files go on
                 for hub, project, folders, file in drawings_last(walk(data, unreadable, None if selection.everything else selection,
-                                                        visiting, self.prepare_names, self.name_limit), self.electronics):
+                                                        visiting, self.prepare_names, self.name_limit), self.electronics, defer):
                     if cancelled():
                         self.run_info.update(cancelled=True, canceled=True)
                         break
@@ -1560,6 +1591,9 @@ class Exporter:
                             continue  # left for the next run
                     found += 1
                     place(hub, project, folders)
+                    state.pop('step', None)
+                    state.pop('step_started', None)
+                    self.show_step({})
                     state.update(design=found, name=file.name, id=str(file.id), folder_item=state['folder_item'] + 1,
                                  kind=self.item_kind(file))
                     report('design')
@@ -1580,6 +1614,9 @@ class Exporter:
                         if problem is None:
                             raise
                         status = 'failed'
+                    self.show_step({})
+                    state.pop('step', None)
+                    state.pop('step_started', None)
                     if status != 'verified' and str(file.fileExtension).lower() == 'f3d':
                         timing['seconds'] += self.clock() - began
                         timing['designs'] += 1
@@ -1629,6 +1666,8 @@ class Exporter:
             finally:
                 if tracker is not None:
                     tracker.finish()
+                self.adapter.begin_step = None
+                self.show_step({})
                 self.finish_documents()
                 self.staging.clean()
                 link_paths(self.manifest)  # every link to its exported file, now that the run's exports are known
@@ -2289,6 +2328,9 @@ class Exporter:
         for any design; only the reason differs."""
         phases = self.phases
         phases.start()
+        begin = getattr(self.adapter, 'begin_step', None)
+        if begin is not None:
+            begin('references')
         self.links(file, entry)
         phases.lap('references')
         self.design_archive = bool(self.archive or had_archive)
@@ -2519,16 +2561,20 @@ class ElectronicsUnavailable(NotSaved):
     """This Fusion has no electronics API (it needs Fusion from May 2026 or later): recorded as
     unsupported, not as a failure."""
 
-def drawings_last(items, electronics=False):
+def drawings_last(items, electronics=False, defer=lambda item: False):
     """items with the drawings after everything else and, when the Electronics option is on, the
-    electronics files after those (the riskiest items last)."""
-    drawings, boards = [], []
+    electronics files after those (the riskiest items last). Deferred designs keep their
+    relative order and come before the drawings; all other items stream as before."""
+    delayed, drawings, boards = [], [], []
     for item in items:
         if is_drawing(item[3]):
             drawings.append(item)
         elif electronics and is_electronics(item[3]):
             boards.append(item)
+        elif defer(item):
+            delayed.append(item)
         else:
             yield item
+    yield from delayed
     yield from drawings
     yield from boards
