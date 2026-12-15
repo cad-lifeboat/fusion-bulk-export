@@ -36,6 +36,24 @@ class OlderVersionsTests(unittest.TestCase):
         self.manifest = json.loads((self.root / 'manifest.json').read_text(encoding='utf-8'))
         return self.counts
 
+    def test_verified_items_scan_versions_only_once(self):
+        self.run_export()
+
+        class Entries(list):
+            scans = 0
+
+            def __iter__(self):
+                self.scans += 1
+                return super().__iter__()
+
+        entries = Entries(self.exporter.manifest['entries'])
+        self.exporter.manifest['entries'] = entries
+        self.exporter._versions_by_id = None
+        for _ in range(10):
+            self.exporter.tidy_older_versions(entries[0])
+            self.exporter.tidy_older_versions(entries[1])
+        self.assertEqual(entries.scans, 1)
+
     def names(self):
         """The design files outside the Older versions folder."""
         older = self.root / 'Older versions'

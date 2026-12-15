@@ -11,7 +11,7 @@ import adsk.fusion
 from .words import join_list
 from . import checks
 from .core import (DRAWING_REASON, ELECTRONICS_OLD_FUSION, RECIPE_BOTH, RECIPE_COMPUTE, RECIPE_INNERMOST, UNSUPPORTED,
-                   native_reason, DrawingTimeout, electronics_ending, ElectronicsTimeout, ElectronicsUnavailable, NonDesign, NotSaved,
+                   native_reason, DesignCanceled, DrawingTimeout, electronics_ending, ElectronicsTimeout, ElectronicsUnavailable, NonDesign, NotSaved,
                    OpenInFusion, StepNotWritten, collection, disk_full, extension_of, is_drawing, is_electronics)
 from .names import LINKED_SUFFIX, fusion_path, long_path
 from .staging import Staging
@@ -564,6 +564,12 @@ class FusionAdapter:
         except Exception:
             pass
 
+    def check_design_cancel(self):
+        """Before each further step of a design: Cancel or STOP ends it here, with nothing placed.
+        Never after its last step: work that is done is kept."""
+        if getattr(self, 'design_cancelled', lambda: False)():
+            raise DesignCanceled()
+
     def children(self, data_file):
         """The DataFiles data_file references (childReferences), read from the cloud once per
         run: the link walk before opening and the manifest's references both need them."""
@@ -606,6 +612,7 @@ class FusionAdapter:
             self.begin('open')
             document, opened = self.acquire(data_file, 'design', RuntimeError, OpenInFusion)
             self.lap('open')
+            self.check_design_cancel()
             return self.write(document, data_file, stem, opened)
         finally:
             # Never raises: a document Fusion would not close does not undo a good export; it
@@ -659,6 +666,8 @@ class FusionAdapter:
                     raise
                 raise RuntimeError('Fusion reported a successful archive export but wrote no file')
         self.lap('f3d')
+        if self.step or self.design_formats:
+            self.check_design_cancel()
         # The STEP is not wanted, or Fusion would not write it: the archive stands on its own (the
         # exporter records why; a STEP that failed is tried again on the next run). A full disk
         # still stops the run.
@@ -689,12 +698,11 @@ class FusionAdapter:
                 pass
             raise StepNotWritten('Fusion could not write the STEP file: ' + problem)  # nothing else was asked for
         written = []
+        placements = []
         if with_archive and 'archive' not in keep:
-            staging.place(staged_archive, archive)
-            written.append(archive)
+            placements.append((staged_archive, archive, None))
         if self.step and problem is None and 'step' not in keep:
-            staging.place(staged_step, step)
-            written.append(step)
+            placements.append((staged_step, step, None))
         elif problem is not None:
             self.details['step_error'] = problem
             try:
@@ -717,6 +725,7 @@ class FusionAdapter:
                 # Refused by this Fusion's license earlier in the run: not asked again per design.
                 self.details['format_errors'][fmt] = refused[fmt]
                 continue
+            self.check_design_cancel()
             self.begin('formats')
             try:
                 staged = staging.path(extension)
@@ -739,9 +748,9 @@ class FusionAdapter:
                         raise
                     raise RuntimeError(WROTE_NOTHING % format_label(fmt))
                 if fmt == 'obj':
-                    written.extend(place_obj(staging, actual, str(stem)))
+                    placements.append((actual, str(stem), fmt))
                 else:
-                    written.append(staging.place(actual, str(stem) + extension))
+                    placements.append((actual, str(stem) + extension, fmt))
             except Exception as error:
                 if disk_full(error):
                     raise
@@ -750,7 +759,18 @@ class FusionAdapter:
                     reason = LICENSE_REFUSED % format_label(fmt)
                     refused[fmt] = reason
                 self.details['format_errors'][fmt] = reason
-        self.lap('formats')
+            self.lap('formats')
+        # Placed together, once no step is left to cancel: a canceled design leaves no files.
+        for source, target, fmt in placements:
+            try:
+                if fmt == 'obj':
+                    written.extend(place_obj(staging, source, target))
+                else:
+                    written.append(staging.place(source, target))
+            except Exception as error:
+                if fmt is None or disk_full(error):
+                    raise
+                self.details['format_errors'][fmt] = str(error) or type(error).__name__
         if not with_archive:
             return written  # (the experimental copy with linked parts is an archive too)
         # Only now, after the design's own files are written: from here on the document in memory

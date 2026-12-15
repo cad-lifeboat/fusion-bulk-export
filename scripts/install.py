@@ -44,6 +44,17 @@ RUNTIME_FILES = ('autorun.json', 'autorun.json.last', 'autorun.alive', 'startup-
 RUNTIME_SUFFIXES = ('.pyc', '.pyo')
 
 
+def configure_console():
+    """Keep the console encoding, escaping characters it cannot represent.
+
+    This also covers redirected output. Leave capture streams such as StringIO
+    alone; only Python's configurable text streams need an encoding error policy.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        if callable(getattr(stream, 'reconfigure', None)):
+            stream.reconfigure(errors='backslashreplace')
+
+
 def is_runtime(relative):
     """True for a path (relative to the add-in folder) that must not be shipped."""
     parts = Path(relative).parts
@@ -247,6 +258,7 @@ def uninstall(target):
 
 
 def main(argv=None, system=None, environ=None):
+    configure_console()
     parser = argparse.ArgumentParser(description='Install Fusion Bulk Export into Fusion\'s add-ins folder.')
     parser.add_argument('--uninstall', action='store_true', help='remove the installed add-in')
     parser.add_argument('--target', type=Path, help='AddIns folder (default: Fusion\'s, for this user)')
