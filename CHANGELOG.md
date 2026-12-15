@@ -4,9 +4,6 @@
 
 - Show the current design export step and its elapsed time in the progress dialog and status command.
 - On reruns, export previously slow or failed designs after the other selected designs.
-
-- `autorun.py check` reads and hashes the files with up to eight workers; its output and counts are the same as before.
-
 - Keep file checks within a few MB of memory even for very large exports or text lines.
 - Add a JSON Schema for numeric status output and emit run flags as 0 or 1.
 - Append export seconds and the slowest step to index.csv for designs with recorded timing data.
