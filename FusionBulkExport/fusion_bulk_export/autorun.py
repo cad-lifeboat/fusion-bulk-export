@@ -718,6 +718,9 @@ def run_settings(app, settings, beside, hooks=None):
                 log.result['seconds_per_step'] = {
                     step: round(seconds / info['step_designs'], 1)
                     for step, seconds in info.get('step_seconds', {}).items()}
+            if 'stall_max_seconds' in info:
+                log.result['stall_max_seconds'] = round(info['stall_max_seconds'], 1)
+                log.result['stalls_over_5s'] = info.get('stalls_over_5s', 0)
             for done in ('moved', 'removed'):
                 if info.get(done):
                     log.result[done] = info[done]

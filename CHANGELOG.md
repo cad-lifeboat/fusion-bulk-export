@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Show Fusion pause measurements in the HTML report and autorun and job results.
+
 ## 0.6.2
 
 - Measure Fusion pauses during exports in the manifest, export log, and status command, including pauses over 5 s that may show Not Responding.

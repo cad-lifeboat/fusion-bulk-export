@@ -60,6 +60,26 @@ class AutorunTests(unittest.TestCase):
         # The designs it opened are closed again: nothing open that would stop --restart-fusion.
         self.assertEqual((result['open_documents'], result['open_documents_with_work']), (0, 0))
 
+    def test_result_pause_measurements(self):
+        original = core.Exporter.run
+        for measurements in ({'stall_max_seconds': 8.26, 'stalls_over_5s': 2},
+                             {'stall_max_seconds': 0.0, 'stalls_over_5s': 0}, {}):
+            def run(exporter, *args, **kwargs):
+                counts = original(exporter, *args, **kwargs)
+                exporter.run_info.pop('stall_max_seconds', None)
+                exporter.run_info.pop('stalls_over_5s', None)
+                exporter.run_info.update(measurements)
+                return counts
+
+            with self.subTest(measurements=measurements), patch.object(core.Exporter, 'run', run):
+                result = self.run_with()
+                if measurements:
+                    self.assertEqual(result['stall_max_seconds'], round(measurements['stall_max_seconds'], 1))
+                    self.assertEqual(result['stalls_over_5s'], measurements['stalls_over_5s'])
+                else:
+                    self.assertNotIn('stall_max_seconds', result)
+                    self.assertNotIn('stalls_over_5s', result)
+
     def test_result_averages_step_totals(self):
         original = core.Exporter.run
 

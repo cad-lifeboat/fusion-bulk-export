@@ -23,6 +23,16 @@ def rows_of(table):
 
 
 class ReportTests(unittest.TestCase):
+    def test_last_run_pauses(self):
+        run = dict(stall_max_seconds=8.25, stalls_over_5s=2)
+        manifest = dict(entries=[], runs=[run])
+        line = 'Fusion paused at most 8.2 s; 2 times over 5 s (Not Responding)'
+        self.assertIn(line, report.render_html(manifest, run, {}))
+        self.assertIn(line, report.render_html(dict(entries=[]), run, {}))
+        manifest['runs'].append({})
+        self.assertNotIn('Fusion paused', report.render_html(manifest, run, {}))
+        self.assertNotIn('Fusion paused', report.render_html(dict(entries=[]), {}, {}))
+
     def test_last_run_timing(self):
         run = dict(step_designs=4, step_seconds=dict(open=40, step=20, f3d=4, close=4))
         manifest = dict(entries=[], runs=[run])

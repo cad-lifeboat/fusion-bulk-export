@@ -539,6 +539,12 @@ keys describe steps, with no account or design names. It is absent for inventory
 exports with no exported designs, including runs where all designs were already up to date.
 This optional result field is an additive change within protocol 1.
 
+When pause measurements are available, the result also includes `stall_max_seconds`,
+the longest Fusion main-thread pause in seconds rounded to one decimal, and
+`stalls_over_5s`, the number of pauses over 5 seconds. Both are numbers with no names.
+Both fields are absent when the run has no pause measurements. These optional fields
+are additive within protocol 1 and apply to autorun and job runs.
+
 ## Versioning and compatibility
 
 - `protocol` is an integer. The add-in lists the versions it accepts in the agent file's

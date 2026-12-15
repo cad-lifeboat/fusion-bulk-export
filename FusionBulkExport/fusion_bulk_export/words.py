@@ -48,3 +48,11 @@ def step_line(run):
     known = sum(seconds.get(name, 0) for name, _ in STEP_LABELS) / designs
     parts.append('other %.1f s' % (total - known))
     return 'Time per design (last run, %s): %.1f s: %s' % (plural(designs, 'design'), total, join_list(parts))
+
+
+def stall_line(run):
+    """The run's longest Fusion pause and count over 5 s; None without measurements."""
+    if 'stall_max_seconds' not in run:
+        return None
+    return 'Fusion paused at most %.1f s; %d times over 5 s (Not Responding)' % (
+        run['stall_max_seconds'], run.get('stalls_over_5s', 0))

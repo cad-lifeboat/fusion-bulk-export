@@ -20,7 +20,7 @@ from .core import (ARCHIVE_NOT_REQUESTED, ARCHIVE_OFF, ARCHIVE_OFF_NOTE, LEGACY_
                    LINKS_UNREADABLE, LOW_MEMORY_NOTE, MOVED, OLDER_FOLDER, REMOVED, STEP_FAILED,
                    STEP_OFF, STEP_NOT_REQUESTED, STEP_OFF_NOTE, was_canceled)
 from .names import long_path
-from .words import form, plural, join_list, step_line
+from .words import form, plural, join_list, step_line, stall_line
 
 ORDER = {'crashed': 0, 'failed': 0, 'unreadable': 1, 'skipped': 2, 'unsupported': 3, 'warning': 4, 'done': 5}
 LABEL = {'crashed': 'Fusion closed', 'failed': 'Failed', 'unreadable': 'Not read', 'skipped': 'Skipped', 'unsupported': 'Not supported',
@@ -511,6 +511,9 @@ def render_html(manifest, run_info, counts):
     timing = step_line((manifest.get('runs') or [run_info or {}])[-1])
     if timing:
         out.append('<p class="muted">%s</p>' % esc(timing))
+    pauses = stall_line((manifest.get('runs') or [run_info or {}])[-1])
+    if pauses:
+        out.append('<p class="muted">%s</p>' % esc(pauses))
     if warned(manifest):
         out.append('<div class="counts"><span>Warnings: <b>%d</b></span></div>' % warned(manifest))
     for note in data['notes']:

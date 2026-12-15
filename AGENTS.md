@@ -136,7 +136,7 @@ Below, `python3` means `py` on Windows and `OUT` is the output folder.
 9. **Finish:** run `export` once more to retry any failures, then `check OUT`, then tell
    the person the counts (exported, already up to date (designs), other files saved, other
    files already up to date, skipped, not supported, failed, total size, slow items, tool libraries, and any link notes from `status`, including how many assemblies use designs inserted from other designs and how many .f3z were built or could not be), that `OUT/index.html` lists everything with reasons for any
-   failure, and where OUT is.
+   failure, and where OUT is. Report the pause line from `status` too (counts and seconds only).
 
 ## Troubleshooting
 
@@ -206,6 +206,8 @@ Below, `python3` means `py` on Windows and `OUT` is the output folder.
 - **Slow export**: run `python3 scripts/autorun.py status OUT` and read
   "Time per design (last run, N designs): X s: opening ..., STEP ..., .f3d ..., and other ...".
   Report which step dominates, with counts and seconds only, never names or log text.
+  Report the "Fusion paused at most X s; N times over 5 s (Not Responding)" line too,
+  with counts and seconds only.
   These are averages per design for the last run. Opening is Fusion downloading and opening
   the design; large assemblies can take longer. STEP is Fusion's STEP writer working on
   complex geometry. .f3d is Fusion writing the native design archive. Other formats are
