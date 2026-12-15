@@ -1499,6 +1499,7 @@ def build_parser():
 
 
 def main(argv=None):
+    _installer().configure_console()
     parser = build_parser()
     args = parser.parse_args(argv)
     if args.command == 'reset':

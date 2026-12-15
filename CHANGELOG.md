@@ -9,6 +9,7 @@
 - Append export seconds and the slowest step to index.csv for designs with recorded timing data.
 - Cancel and `autorun.py stop` take effect between the steps of a design, not only between designs. A design stopped partway leaves no files and is exported from the start on the next run.
 - Index design versions once per run so checking an unchanged export avoids scanning unrelated designs for each item.
+- Keep console commands running when names contain characters a Windows console or redirected output cannot represent.
 
 - `autorun.py check` reads and hashes the files with up to eight workers; its output and counts are the same as before.
 

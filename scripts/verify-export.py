@@ -22,6 +22,7 @@ import autorun  # noqa: E402  (the script beside this one)
 
 
 def main(argv):
+    autorun._installer().configure_console()
     flags = [a for a in argv if a.startswith('-')]
     folders = [a for a in argv if not a.startswith('-')]
     if len(folders) != 1 or set(flags) - {'--names', '--strict'}:
