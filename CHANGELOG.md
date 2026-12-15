@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Check exported files with up to eight workers, keeping diagnostic order and counts unchanged. Synthetic before/after timing is pending the queued benchmark.
+- `autorun.py check` reads and hashes the files with up to eight workers; its output and counts are the same as before.
 
 - Clarify the installer uninstall command in the README.
 - Recover finished exports from a damaged journal and log how many damaged records were ignored.
