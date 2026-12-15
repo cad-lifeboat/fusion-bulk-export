@@ -104,6 +104,8 @@ def describe(state):
     facts = [duration(state.get('elapsed'))]
     if state.get('seconds_per_design') is not None:
         facts.append('%.1f s/design' % state['seconds_per_design'])
+    if state.get('time_left'):
+        facts.append(state['time_left'])
     facts.append('%d failed' % (state.get('counts') or {}).get('failed', 0))
     text += '\n' + ' · '.join(facts)
     return text.replace('%', '%%')  # % starts a placeholder in Fusion's progress text

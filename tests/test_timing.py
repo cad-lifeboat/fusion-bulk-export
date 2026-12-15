@@ -274,3 +274,53 @@ class SlowStepHintTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class TimeLeftTests(unittest.TestCase):
+    def test_rounding_and_unknown_totals(self):
+        from fusion_bulk_export.words import minutes_left, time_left
+        self.assertIsNone(minutes_left(None, 10, 60))
+        self.assertIsNone(minutes_left(91, 9, 60))
+        self.assertIsNone(minutes_left(0, 10, 60))
+        self.assertEqual(minutes_left(90, 10, 61), 90)
+        self.assertEqual(minutes_left(20, 10, 61), 20)
+        self.assertIsNone(time_left(None))
+        self.assertEqual(time_left(20), 'Time left: about 20 minutes')
+        self.assertEqual(time_left(125), 'Time left: about 2 h 05 min')
+
+    def test_designs_saved_by_an_earlier_run_are_not_counted(self):
+        from fusion_bulk_export import core
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / 'inventory.json').write_text(json.dumps(dict(hubs={'h': dict(projects={
+                'p': dict(files=[dict(extension='f3d')] * 40 + [dict(extension='pdf')])})})))
+            entries = [dict(kind='design', status=status, key=json.dumps(['h', 'p', str(n), version]))
+                       for n, version, status in ((1, 1, 'done'), (1, 2, 'done'), (2, 1, 'done'), (3, 1, 'failed'))]
+            self.assertEqual(core.designs_to_export(Path(folder), dict(entries=entries), {('h', 'p'): 1},
+                                                    core.Selection()), 38)
+            self.assertIsNone(core.designs_to_export(Path(folder), {}, {('h', 'other'): 1}, core.Selection()))
+
+
+class EstimateCallTests(RunTimingTests):
+    def test_cached_total_adds_no_fusion_or_validation_calls(self):
+        from fusion_bulk_export import core
+        def run(cached):
+            files = [fake.File(identity='item-%d' % n) for n in range(12)]
+            data = fake.data(files)
+            root = self.root / ('cached' if cached else 'unknown')
+            root.mkdir()
+            if cached:
+                (root / 'inventory.json').write_text(json.dumps(dict(hubs={
+                    str(h.id): dict(projects={str(p.id): dict(files=[
+                        dict(extension='f3d') for _ in range(40)])
+                        for p in h.dataProjects.items}) for h in data.dataHubs.items})))
+            states = []
+            with patch.object(core, 'collection', wraps=core.collection) as listing, \
+                    patch.object(core.Exporter, 'valid', autospec=True, return_value=False) as valid, \
+                    patch.object(core.checks, 'file_sha256', wraps=core.checks.file_sha256) as hashes:
+                Exporter(root, FusionAdapter(self.app)).run(data, progress=states.append)
+            return (listing.call_count, valid.call_count, hashes.call_count, sum(f.calls for f in files)), states
+        unknown, hidden = run(False)
+        cached, shown = run(True)
+        self.assertEqual(unknown, cached)
+        self.assertFalse(any(s.get('time_left') for s in hidden))
+        self.assertTrue(any(s.get('time_left') for s in shown))

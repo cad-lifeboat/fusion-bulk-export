@@ -32,3 +32,4 @@ code and elapsed whole seconds. Codes are fixed: 1 reading links, 2 reading link
 designs, 3 opening, 4 inspecting, 5 writing .f3d, 6 writing STEP, 7 writing other
 formats, 8 closing, and 9 saving the thumbnail. Invalid timestamps (including a
 clock moving behind the step start) and progress predating the lock are omitted.
+minutes_left, when present, is a rough estimate for the designs still to export.
