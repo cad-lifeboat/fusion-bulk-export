@@ -4,6 +4,7 @@
 
 - Check exported files with up to eight workers, keeping diagnostic order and counts unchanged. Synthetic before/after timing is pending the queued benchmark.
 
+- Clarify the installer uninstall command in the README.
 - Show Fusion pause measurements in the HTML report and autorun and job results.
 - Document the run flags for drawings and electronics that timed out opening, and guard manifest fields against documentation drift.
 - Document all top-level autorun result fields and guard against undocumented additions.
