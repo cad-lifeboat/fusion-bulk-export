@@ -1552,9 +1552,19 @@ class Exporter:
                 if tracker.active and not guard.enabled:
                     self.run_info['memory_guard'] = 'off'
                     self.log('memory guard: off')
+                # Snapshot history before this run changes entries. Match the lineage even
+                # when a newer version is now selected.
+                deferred = {tuple(json.loads(key)[:3]) for key, entry in entries.items()
+                            if (entry.get('kind') or 'design') == 'design'
+                            and (entry.get('slow_seconds') or entry.get('status') == 'failed')}
+                def defer(item):
+                    hub, project, _, file = item
+                    return (self.item_kind(file) == 'design'
+                            and (str(hub.id), str(project.id), str(file.id)) in deferred)
+
                 finishing = None  # the folder in which the limit was reached: only its other files go on
                 for hub, project, folders, file in drawings_last(walk(data, unreadable, None if selection.everything else selection,
-                                                        visiting, self.prepare_names, self.name_limit), self.electronics):
+                                                        visiting, self.prepare_names, self.name_limit), self.electronics, defer):
                     if cancelled():
                         self.run_info.update(cancelled=True, canceled=True)
                         break
@@ -2537,16 +2547,20 @@ class ElectronicsUnavailable(NotSaved):
     """This Fusion has no electronics API (it needs Fusion from May 2026 or later): recorded as
     unsupported, not as a failure."""
 
-def drawings_last(items, electronics=False):
+def drawings_last(items, electronics=False, defer=lambda item: False):
     """items with the drawings after everything else and, when the Electronics option is on, the
-    electronics files after those (the riskiest items last)."""
-    drawings, boards = [], []
+    electronics files after those (the riskiest items last). Deferred designs keep their
+    relative order and come before the drawings; all other items stream as before."""
+    delayed, drawings, boards = [], [], []
     for item in items:
         if is_drawing(item[3]):
             drawings.append(item)
         elif electronics and is_electronics(item[3]):
             boards.append(item)
+        elif defer(item):
+            delayed.append(item)
         else:
             yield item
+    yield from delayed
     yield from drawings
     yield from boards

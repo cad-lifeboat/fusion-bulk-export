@@ -1331,6 +1331,52 @@ class ExportTests(unittest.TestCase):
         exporter.run(fake.data([flaky]))
         self.assertEqual(flaky.calls, 2)
 
+    def test_first_run_keeps_design_order_and_drawings_last(self):
+        files = [fake.File(identity=identity) for identity in ('a', 'b', 'c')]
+        drawing = fake.File('Sheet', 'sheet', extension='f2d')
+        seen = []
+        self.run_export(fake.data([drawing] + files), progress=lambda state:
+                        seen.append(state['id']) if state['phase'] == 'design' else None)
+        self.assertEqual(seen, ['a', 'b', 'c', 'sheet'])
+
+    def slow_history(self):
+        files = [fake.File(identity=identity) for identity in ('a', 'b', 'c', 'd')]
+        data = fake.data(files)
+        self.run_export(data)
+        for entry in self.manifest['entries']:
+            if entry['id'] == 'a':
+                entry['slow_seconds'] = 90
+            if entry['id'] == 'c':
+                entry['status'] = 'failed'
+        atomic_write(self.root / 'manifest.json', self.manifest)
+        return data, files
+
+    def test_rerun_defers_slow_and_failed_in_stable_order(self):
+        data, files = self.slow_history()
+        # A new version inherits the earlier version's slow history.
+        files[0].versionNumber += 1
+        seen = []
+        _, counts = self.run_export(data, progress=lambda state:
+                                   seen.append(state['id']) if state['phase'] == 'design' else None)
+        self.assertEqual(seen, ['b', 'd', 'a', 'c'])
+        self.assertEqual(counts['up_to_date'], 2)
+
+    def test_limit_skips_verified_designs_before_deferred_designs(self):
+        data, files = self.slow_history()
+        files[1].versionNumber += 1
+        seen = []
+        exporter, counts = self.run_export(data, limit=1, progress=lambda state:
+                                         seen.append(state['id']) if state['phase'] == 'design' else None)
+        self.assertEqual(seen, ['b'])
+        self.assertEqual(counts['exported'], 1)
+        self.assertTrue(exporter.run_info['limit_reached'])
+        seen = []
+        _, counts = self.run_export(data, limit=1, progress=lambda state:
+                                   seen.append(state['id']) if state['phase'] == 'design' else None)
+        self.assertEqual(seen, ['b', 'd', 'a', 'c'])
+        self.assertEqual(counts['up_to_date'], 3)
+        self.assertEqual(counts['exported'], 1)
+
     def test_limit_counts_designs_and_still_saves_the_folders_other_files(self):
         # --limit 2 once saved no other file although the folder had some: they came after the
         # second design. Other files in the folders visited up to the limit are saved.
