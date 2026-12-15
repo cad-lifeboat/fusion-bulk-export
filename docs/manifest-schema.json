@@ -116,6 +116,7 @@
         "step_note": {"type": "string"},
         "long_path": {"type": "boolean"},
         "slow_seconds": {"type": "integer"},
+        "step_seconds": {"type": "object", "additionalProperties": {"type": "number", "minimum": 0}, "description": "Per-step seconds for a design taking over 60 s, rounded to one decimal. Keys match runs[].step_seconds. Absent on older entries and faster designs."},
         "kept": {"type": "string"},
         "up_axis": {"enum": ["y", "z", null], "description": "Y-up or Z-up, from the design's Top and Front named views; null or absent: unknown"},
         "up_axis_error": {"type": "string", "description": "why up_axis is null"},

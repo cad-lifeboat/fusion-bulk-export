@@ -129,6 +129,7 @@ exported (`v3`, then `v4`); older versions stay in the list with status `done` (
 | `fusion_error` | string | yes | Fusion's own error text beside a plain-language `error`. |
 | `long_path` | boolean | yes | A file's full path is over 260 characters. |
 | `slow_seconds` | integer | yes | Fusion took this long (over a minute) on the item. |
+| `step_seconds` | object | yes | Per-step seconds for a design taking over 60 s, rounded to one decimal. Keys match `runs[].step_seconds`. Absent on older entries and faster designs. |
 | `kept` | string | yes | Why an older version's files were not moved or deleted. |
 | `up_axis` | string or null | yes | Which way is up in the design: `"z"` (Z-up) or `"y"` (Y-up); `null`: unknown, with `up_axis_error`. See [up axis](#up-axis). Optional (new): absent in entries written before it existed and in other files; read absent as unknown. |
 | `up_axis_error` | string | yes | Why `up_axis` is `null` (plain words, no names). Present only then. |
@@ -480,6 +481,7 @@ are required on bundles as on file records. The narrative above explains stable 
 | `step_note` | string | optional | See step_note in the narrative above or its referenced object table. |
 | `long_path` | boolean | optional | See long_path in the narrative above or its referenced object table. |
 | `slow_seconds` | integer | optional | See slow_seconds in the narrative above or its referenced object table. |
+| `step_seconds` | object | optional | Per-step seconds for a design taking over 60 s; see above. |
 | `kept` | string | optional | See kept in the narrative above or its referenced object table. |
 | `up_axis` | enum | optional | Y-up or Z-up, from the design's Top and Front named views; null or absent: unknown |
 | `up_axis_error` | string | optional | why up_axis is null |

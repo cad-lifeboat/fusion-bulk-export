@@ -20,7 +20,7 @@ from .core import (ARCHIVE_NOT_REQUESTED, ARCHIVE_OFF, ARCHIVE_OFF_NOTE, LEGACY_
                    LINKS_UNREADABLE, LOW_MEMORY_NOTE, MOVED, OLDER_FOLDER, REMOVED, STEP_FAILED,
                    STEP_OFF, STEP_NOT_REQUESTED, STEP_OFF_NOTE, was_canceled)
 from .names import long_path
-from .words import form, plural, join_list, step_line, stall_line
+from .words import form, plural, join_list, step_line, stall_line, slow_steps
 
 ORDER = {'crashed': 0, 'failed': 0, 'unreadable': 1, 'skipped': 2, 'unsupported': 3, 'warning': 4, 'done': 5}
 LABEL = {'crashed': 'Fusion closed', 'failed': 'Failed', 'unreadable': 'Not read', 'skipped': 'Skipped', 'unsupported': 'Not supported',
@@ -144,6 +144,7 @@ def items(manifest, run_info=None):
                            links_out_of_date=bool(entry.get('references_out_of_date')),
                            links_unreadable=bool(entry.get('references_unreadable')),
                            fusion_error=entry.get('fusion_error') or '', slow_seconds=entry.get('slow_seconds'),
+                           step_seconds=entry.get('step_seconds'),
                            roles=roles, account_changed=bool(entry.get('account_changed')),
                            kept=older_kept_text(entry), inserted=assemblies.get(id(entry)) or [],
                            f3z=bundle_text(entry) if status == 'done' else '',
@@ -701,8 +702,10 @@ def slow_html(rows):
     out = ['<h2>Slow items</h2><p class="muted">%s</p><ul>' % esc(SLOW_NOTE)]
     for row in slow:
         where = ' / '.join(part for part in (row['project'], row['folder']) if part)
+        steps = ', '.join('%s %.0f s' % part for part in slow_steps(row)[:2])
+        detail = duration_text(row['slow_seconds']) + ('; ' + steps if steps else '')
         out.append('<li>%s <span class="muted">(%s)</span>: %s</li>'
-                   % (esc(row['name']), esc(where), esc(duration_text(row['slow_seconds']))))
+                   % (esc(row['name']), esc(where), esc(detail)))
     out.append('</ul>')
     return out
 

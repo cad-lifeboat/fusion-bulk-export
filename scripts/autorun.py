@@ -732,6 +732,9 @@ def summary(output):
         if slow:
             lines.append('Slow: %s took Fusion over a minute%s (the report lists %s)'
                          % (plural(slow, 'item'), '' if slow == 1 else ' each', form(slow, 'it', 'them')))
+        slow_designs = words().slow_designs_line(entries)
+        if slow_designs:
+            lines.append(slow_designs)
         pauses = words().stall_line(latest)
         if pauses:
             lines.append(pauses)

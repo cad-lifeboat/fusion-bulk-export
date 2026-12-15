@@ -68,6 +68,31 @@ class RunTimingTests(unittest.TestCase):
         self.assertTrue({'open', 'f3d', 'step', 'close'} <= set(run['step_seconds']))
         self.assertTrue(all(seconds >= 0 for seconds in run['step_seconds'].values()))
 
+    def test_only_slow_designs_keep_step_seconds(self):
+        exporter = Exporter(self.root, FusionAdapter(self.app))
+        now = [0.0]
+        exporter.clock = lambda: now[0]
+        original = exporter.export_design
+
+        def timed(*args, **kwargs):
+            result = original(*args, **kwargs)
+            seconds = 270.0 if now[0] == 0 else 60.0
+            now[0] += seconds
+            exporter.phases.clear()
+            exporter.phases.update(open=seconds - 60, step=60.0)
+            return result
+
+        with patch.object(exporter, 'export_design', side_effect=timed):
+            exporter.run(fake.data([fake.File('A', 'a'), fake.File('B', 'b')]))
+        entries = json.loads((self.root / 'manifest.json').read_text(encoding='utf-8'))['entries']
+        slow = [e for e in entries if e.get('slow_seconds')]
+        self.assertEqual(len(slow), 1)
+        self.assertEqual(slow[0]['step_seconds'], dict(open=210.0, step=60.0))
+        self.assertNotIn('step_seconds', next(e for e in entries if not e.get('slow_seconds')))
+        from fusion_bulk_export import report
+        page = report.render_html(dict(entries=entries), {}, {})
+        self.assertIn('opening 210 s, STEP 60 s', page)
+
     def test_links_are_read_once_per_design(self):
         assembly = fake.File('Assembly', 'assembly', references=2)
         reads = []
@@ -93,6 +118,20 @@ class StatusLineTests(unittest.TestCase):
         self.assertEqual(launcher.step_line(run),
                          'Time per design (last run, 4 designs): 17.0 s: opening 10.0 s, STEP 5.0 s, .f3d 1.0 s, '
                          'and other 1.0 s')
+
+    def test_slow_design_summary_counts_the_largest_step_per_design(self):
+        entries = [dict(slow_seconds=270, step_seconds=dict(open=210, step=60)),
+                   dict(slow_seconds=90, step_seconds=dict(open=70, step=20)),
+                   dict(slow_seconds=90, step_seconds=dict(step=80)),
+                   dict(kind='drawing', slow_seconds=90)]
+        self.assertEqual(launcher.words().slow_designs_line(entries), 'Slow designs: 3; mostly opening')
+        self.assertEqual(launcher.words().slow_designs_line([dict(slow_seconds=90)]), 'Slow designs: 1')
+        self.assertIsNone(launcher.words().slow_designs_line([]))
+
+    def test_slow_report_accepts_old_entries_without_timings(self):
+        from fusion_bulk_export import report
+        rows = [dict(name='Example', project='', folder='', slow_seconds=90)]
+        self.assertIn('Example', ''.join(report.slow_html(rows)))
 
     def test_nothing_without_totals(self):
         self.assertIsNone(launcher.step_line({}))

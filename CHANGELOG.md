@@ -5,6 +5,7 @@
 - Show Fusion pause measurements in the HTML report and autorun and job results.
 - Document the run flags for drawings and electronics that timed out opening, and guard manifest fields against documentation drift.
 - Document all top-level autorun result fields and guard against undocumented additions.
+- Slow designs keep their step timings in the manifest; the report shows the two longest steps and status summarizes the main cause.
 
 ## 0.6.2
 
