@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.0
 
 - Large exports rerun much faster: the add-in's own checking of 5,000 unchanged designs takes 6 s instead of 80 s in a synthetic test.
 - The progress dialog and `autorun.py status` show the step Fusion is in for the current design (opening, `.f3d`, STEP) and for how long.
