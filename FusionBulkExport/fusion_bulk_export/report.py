@@ -702,7 +702,7 @@ def slow_html(rows):
     out = ['<h2>Slow items</h2><p class="muted">%s</p><ul>' % esc(SLOW_NOTE)]
     for row in slow:
         where = ' / '.join(part for part in (row['project'], row['folder']) if part)
-        steps = ', '.join('%s %.0f s' % part for part in slow_steps(row)[:2])
+        steps = join_list(['%s %.0f s' % part for part in slow_steps(row)[:2]])
         detail = duration_text(row['slow_seconds']) + ('; ' + steps if steps else '')
         out.append('<li>%s <span class="muted">(%s)</span>: %s</li>'
                    % (esc(row['name']), esc(where), esc(detail)))

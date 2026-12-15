@@ -91,7 +91,7 @@ class RunTimingTests(unittest.TestCase):
         self.assertNotIn('step_seconds', next(e for e in entries if not e.get('slow_seconds')))
         from fusion_bulk_export import report
         page = report.render_html(dict(entries=entries), {}, {})
-        self.assertIn('opening 210 s, STEP 60 s', page)
+        self.assertIn('opening 210 s and STEP 60 s', page)
 
     def test_links_are_read_once_per_design(self):
         assembly = fake.File('Assembly', 'assembly', references=2)

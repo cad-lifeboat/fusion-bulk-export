@@ -396,7 +396,7 @@ Reason codes:
 | `account_changed` | failed | A design changed in the account while it was exported. | Resubmit. |
 | `interrupted` | failed | Fusion closed or crashed while the job ran (set when the add-in next starts). | Resubmit (it resumes). Repeated crashes on the same design: tell the person. |
 | `error` | failed | Anything unexpected; `message` has the error type. | Report the type (not paths or names). |
-| `canceled` | canceled | Canceled on request. | Nothing. |
+| `canceled` / `cancelled` | Whether the run was canceled; `cancelled` is the spelling 0.4.2 and earlier wrote, with the same value. |
 
 ### Canceling
 
@@ -539,29 +539,29 @@ text can contain private names or paths; keep the result on the person's compute
 | Fields | Meaning |
 | --- | --- |
 | `schema` | Result format version (currently 1). |
-| `started`, `finished` | Start and finish timestamps; finish is null until the run ends. |
-| `mode`, `fusion_version` | Requested mode and running Fusion version. |
+| `started` / `finished` | Start and finish timestamps; finish is null until the run ends. |
+| `mode` / `fusion_version` | Requested mode and running Fusion version. |
 | `errors` | Error records with stage, error text, and traceback. |
 | `timings` | Timing totals, including total_seconds. |
 | `busy` | True when a toolbar export prevented this run from starting. |
-| `selection`, `limit` | Selection description and requested design limit. |
-| `other_files`, `step`, `archive`, `older_versions` | Effective file export choices. |
-| `tool_libraries_choice`, `f3z_bundles` | Tool library choice (on, off, or only) and bundle choice. |
-| `counts` | Mode-specific totals: inventory counts, diagnostic class and text-command counts, or export outcome counts. |
-| `hubs_matched`, `projects_matched`, `designs_listed` | Matched scope counts when that scope was requested. |
-| `found`, `drawing_formats` | Discovered export totals and drawing format choices. |
-| `canceled`, `cancelled` | Whether the run was canceled; both spellings carry the same boolean. |
-| `stopped_reason`, `stopped_code` | Explanation and machine-readable code when the export stopped itself. |
-| `low_space`, `free_bytes` | Disk space warning and measured free bytes. |
+| `selection` / `limit` | Selection description and requested design limit. |
+| `other_files` / `step` / `archive` / `older_versions` | Effective file export choices. |
+| `tool_libraries_choice` / `f3z_bundles` | Tool library choice (on, off, or only) and bundle choice. |
+| `counts` | Mode-specific totals: inventory counts, diagnostic counts (per class and per text command), or export outcome counts. |
+| `hubs_matched` / `projects_matched` / `designs_listed` | Matched scope counts when that scope was requested. |
+| `found` / `drawing_formats` | Discovered export totals and drawing format choices. |
+| `canceled` / `cancelled` | Whether the run was canceled; `cancelled` is the spelling 0.4.2 and earlier wrote, with the same value. |
+| `stopped_reason` / `stopped_code` | Explanation and machine-readable code when the export stopped itself. |
+| `low_space` / `free_bytes` | Disk space warning and measured free bytes. |
 | `discovery_errors` | Number of folders or projects that could not be read. |
 | `bytes` | Total bytes in files of completed manifest entries. |
-| `memory`, `gc`, `memory_rule`, `memory_guard`, `low_memory` | Memory measurements, garbage collection measurements, guard rule and setting, and low-memory warning. |
-| `moved`, `removed` | Older-version maintenance totals, present when nonzero. |
+| `memory` / `gc` / `memory_rule` / `memory_guard` / `low_memory` | Memory measurements, garbage collection measurements, the guard rule with its setting, and the low-memory warning. |
+| `moved` / `removed` | Older-version maintenance totals, present when nonzero. |
 | `tool_libraries` | Library and tool outcome counts, maintenance counts, warning, and unreadable-location count. |
 | `f3z` | Bundle outcome counts and counts by reason; excludes raw error text. |
 | `experiment_linked_copies` | Experimental linked-copy export measurements, when enabled. |
-| `open_documents`, `open_documents_with_work` | Open document count and count with cloud files or unsaved work; null when unknown. Used to decide whether restarting Fusion is safe. |
-| `reason`, `error_type` | Failure reason code and exception class. |
+| `open_documents` / `open_documents_with_work` | Open document count and count with cloud files or unsaved work; null when unknown. Used to decide whether restarting Fusion is safe. |
+| `reason` / `error_type` | Failure reason code and exception class. |
 | `seconds_per_step` | Average step timings, described below. |
 
 The job's `autorun-result.json` (also written for an `autorun.json` run) includes

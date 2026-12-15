@@ -2,26 +2,26 @@
 
 Run `python3 scripts/autorun.py status OUT --json` for one JSON object on stdout.
 Exit codes match text status. Values are numbers or objects of numbers; flags use
-0 and 1. Names, paths and error messages are omitted. Missing facts are omitted.
+0 and 1. Names, paths, and error messages are omitted. Missing facts are omitted.
 An empty folder has only stop_requested and report_available.
 
 counts holds result run counts, falling back to the last manifest run.
 groups counts manifest entries by kind and status, including journal entries.
 bytes totals completed files. drawing_run and electronics_run hold exported,
-up_to_date, crashed and skipped counts. moved, removed, tool_libraries and memory
+up_to_date, crashed, and skipped counts. moved, removed, tool_libraries, and memory
 hold numeric run facts. folder_tool_libraries counts completed libraries and tools.
 
 stopped flags a stop. stop_reason flags known reasons (memory, account_changed,
-failing, disk_full, output_missing and output_unwritable); unknown reasons set
+failing, disk_full, output_missing, and output_unwritable); unknown reasons set
 only stopped. canceled, discovery_errors, errors, found, low_memory, low_space,
-free_bytes, step and archive describe the run when available.
+free_bytes, step, and archive describe the run when available.
 
-timing contains designs, total_seconds and seconds_per_step rounded to one decimal.
+timing contains designs, total_seconds, and seconds_per_step rounded to one decimal.
 pauses contains stall_max_seconds and stalls_over_5s. slow, warnings,
-format_problems, unsupported and hidden_bodies_left_out count folder notes.
-links_failed, links_unreadable and links_out_of_date count link notes.
-assemblies, assemblies_without_step and inserted_designs_missing describe inserted
-designs. f3z counts built, stale, not_built, missing and recorded bundles.
+format_problems, unsupported, and hidden_bodies_left_out count folder notes.
+links_failed, links_unreadable, and links_out_of_date count link notes.
+assemblies, assemblies_without_step, and inserted_designs_missing describe inserted
+designs. f3z counts built, stale, not_built, missing, and recorded bundles.
 
 The text report path and free-form last progress line are omitted. Consumers
 should tolerate additional fields.
