@@ -15,6 +15,24 @@
 - `autorun.py check` uses only a few MB of memory, also on very large exports.
 - For scripts and agents: `autorun.py status --json` prints counts only, with a JSON Schema; run flags are 0 or 1.
 - Documentation: every result field and run flag is described, and the uninstall command is clearer. Release ZIP files are built the same way every time.
+- Avoid scanning or shifting the full manifest when replacing exported file records on reruns.
+
+- Show the current design export step and its elapsed time in the progress dialog and status command.
+- On reruns, export previously slow or failed designs after the other selected designs.
+- Keep file checks within a few MB of memory even for very large exports or text lines.
+- Add a JSON Schema for numeric status output and emit run flags as 0 or 1.
+- Append export seconds and the slowest step to index.csv for designs with recorded timing data.
+- Clarify the installer uninstall command in the README.
+- Recover finished exports from a damaged journal and log how many damaged records were ignored.
+- Keep long Unicode export names within filesystem limits when collisions need longer suffixes.
+- Make release ZIP entries fully sorted and exclude editor files for reproducible downloads.
+- Improve report accessibility with named tables, column headers, file link labels, and visible keyboard focus.
+- Show Fusion pause measurements in the HTML report and autorun and job results.
+- Document the run flags for drawings and electronics that timed out opening, and guard manifest fields against documentation drift.
+- Document all top-level autorun result fields and guard against undocumented additions.
+- Slow designs keep their step timings in the manifest; the report shows the two longest steps and status summarizes the main cause.
+- Add count-only JSON status output for scripts and agents.
+- Status adds a hint for the largest export step when the last run averaged over a minute per design.
 
 ## 0.6.2
 

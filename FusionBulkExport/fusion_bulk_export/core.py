@@ -1368,14 +1368,46 @@ class Exporter:
         os.makedirs(long_path(directory), exist_ok=True)
         return target, dict(location=None, identities=None, base=None, extension=extension, shortened=True)
 
+    def entry_positions(self):
+        """Build the position index once; replacement keeps each existing slot."""
+        if not hasattr(self, '_entry_positions'):
+            self._entry_positions = {id(e): i for i, e in enumerate(self.manifest['entries'])}
+        return self._entry_positions
+
+    def replace_entry(self, old, entry):
+        positions = self.entry_positions()
+        position = positions.pop(id(old))
+        self.manifest['entries'][position] = entry
+        positions[id(entry)] = position
+        if hasattr(self, '_file_versions') and old.get('kind') == 'file':
+            known = self._file_versions.get(old.get('id'), [])
+            known[:] = [entry if item is old else item for item in known]
+
     def drop_replaced(self, entry, entries):
-        """After a newer version of another file was saved over the same path: the older
-        versions' entries describe a file that is gone, so they go."""
+        """Forget overwritten other files, looking only at versions of the same file."""
+        if not hasattr(self, '_file_versions'):
+            self._file_versions = {}
+            for old in self.manifest['entries']:
+                if old.get('kind') == 'file':
+                    self._file_versions.setdefault(old.get('id'), []).append(old)
+        known = self._file_versions.setdefault(entry['id'], [])
         paths = {info['path'] for info in entry['files']}
-        for old in [e for e in self.manifest['entries'] if e is not entry and e.get('kind') == 'file'
-                    and e.get('id') == entry['id'] and {i.get('path') for i in e.get('files') or []} & paths]:
-            self.manifest['entries'].remove(old)
+        replaced = [old for old in known if old is not entry and
+                    {i.get('path') for i in old.get('files') or []} & paths]
+        manifest_entries = self.manifest['entries']
+        if len(replaced) == 1 and manifest_entries[-1] is entry:
+            # The new version was just appended: reuse the old slot without shifting the list.
+            positions = self.entry_positions()
+            positions.pop(id(manifest_entries.pop()), None)
+            self.replace_entry(replaced[0], entry)
+        elif replaced:
+            gone = {id(old) for old in replaced}
+            manifest_entries[:] = [old for old in manifest_entries if id(old) not in gone]
+            self.__dict__.pop('_entry_positions', None)
+        for old in replaced:
             entries.pop(old['key'], None)
+        gone = {id(old) for old in replaced}
+        self._file_versions[entry['id']] = [old for old in known if id(old) not in gone and old is not entry] + [entry]
 
     def run(self, data, cancelled=lambda: False, progress=lambda state: None, limit=None, selection=None,
             on_trouble=None, other_files=True, linked_copies=None, step=True, older_versions=OLDER_MOVE,
@@ -1876,8 +1908,11 @@ class Exporter:
             for fact in ('f3z', 'f3z_older', 'f3z_not_built'):
                 if entries[key].get(fact):
                     entry[fact] = entries[key][fact]
-            self.manifest['entries'].remove(entries[key])
-        self.manifest['entries'].append(entry)
+            self.replace_entry(entries[key], entry)
+        else:
+            self.manifest['entries'].append(entry)
+            if hasattr(self, '_entry_positions'):
+                self._entry_positions[id(entry)] = len(self.manifest['entries']) - 1
         entries[key] = entry
         trouble = None
         # Written before Fusion is asked (opening can block it for minutes): the log then shows
