@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Saving new versions of other files (PDFs, uploads) over an earlier export is much faster in large exports: in a synthetic export with 20,000 of them, the add-in's own work for this went from 110 s to under 1 s.
+- `autorun.py status` shows the step Fusion is in only while an export is running, and `status --json` has it as a fixed number with its seconds.
+
 ## 0.7.0
 
 - Large exports rerun much faster: the add-in's own checking of 5,000 unchanged designs takes 6 s instead of 80 s in a synthetic test.

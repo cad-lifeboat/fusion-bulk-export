@@ -12,7 +12,7 @@ def validate(value, schema=SCHEMA):
     """Reject unknown schema keywords so added constraints cannot go unchecked."""
     assert not set(schema) - {
         '$schema', 'title', 'description', 'type', 'properties',
-        'additionalProperties', 'required', 'enum',
+        'additionalProperties', 'required', 'enum', 'minimum',
     }, 'Unsupported schema keyword'
     kind = schema['type']
     if kind == 'object':
@@ -29,5 +29,7 @@ def validate(value, schema=SCHEMA):
             assert int(value) == value, 'Expected integer'
     else:
         raise AssertionError('Unsupported schema type')
+    if 'minimum' in schema:
+        assert value >= schema['minimum'], 'Below minimum'
     if 'enum' in schema:
         assert value in schema['enum'], 'Unexpected enum value'
