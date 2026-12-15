@@ -1036,6 +1036,7 @@ class Exporter:
         # (OLDER_VERSIONS; the dialog's choice, the job's "older_versions"); set by run().
         self.older_versions = OLDER_MOVE
         self._older_index = None
+        self._versions_by_id = None
         self._older_resolved = {}
         # Set when the account guard (export_checked) saw a design change in the account.
         self.alarm = None
@@ -1072,6 +1073,8 @@ class Exporter:
         """A finished item: one journal line now, a full save only every so often."""
         if self._older_index is not None:
             self.index_older_entry(entry)
+        if self._versions_by_id is not None:
+            self.index_version(entry)
         self.journal.append(entry)
         self.unsaved += 1
         if self.unsaved >= SAVE_EVERY_ITEMS or self.clock() - self.saved_at >= SAVE_EVERY_SECONDS:
@@ -1458,6 +1461,7 @@ class Exporter:
     def _run(self, data, cancelled, progress, limit, selection, on_trouble, other_files, linked_copies=None,
              step=True, older_versions=OLDER_MOVE, tool_libraries=False, designs=True, f3z_bundles=False):
         self._older_index = None
+        self._versions_by_id = None
         self._older_resolved = {}
         self.drawing_cancelled = cancelled
         self.adapter.design_cancelled = cancelled
@@ -2030,6 +2034,10 @@ class Exporter:
                 self.run_info.update(cancelled=True, canceled=True)
             return self.trouble(error)
 
+    def index_version(self, entry):
+        if entry.get('kind', 'design') == 'design':
+            self._versions_by_id.setdefault(str(entry.get('id')), {})[entry['key']] = entry
+
     def tidy_older_versions(self, newest):
         """Unless older_versions is OLDER_KEEP, after newest (a design's entry for the version in
         the account) is done: move (OLDER_MOVE) or delete (OLDER_DELETE) what this export wrote
@@ -2053,7 +2061,13 @@ class Exporter:
             return
         if not complete(newest) or newest.get('step') == STEP_FAILED or not isinstance(newest.get('version'), int):
             return
-        older = [entry for entry in self.manifest['entries']
+        # Build once per run, then keep replacements current in record(). Looking through
+        # every unrelated design here made an unchanged rerun quadratic.
+        if self._versions_by_id is None:
+            self._versions_by_id = {}
+            for entry in self.manifest['entries']:
+                self.index_version(entry)
+        older = [entry for entry in self._versions_by_id.get(str(newest.get('id')), {}).values()
                  if entry is not newest and entry.get('kind', 'design') == 'design'
                  and str(entry.get('id')) == str(newest.get('id'))
                  and isinstance(entry.get('version'), int) and entry['version'] < newest['version']
