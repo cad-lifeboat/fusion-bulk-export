@@ -1,4 +1,7 @@
 """Portable names and deterministic path allocation, without Fusion."""
+import random
+import re
+import unicodedata
 import tempfile
 import unittest
 from pathlib import Path
@@ -72,7 +75,7 @@ class NamesTests(unittest.TestCase):
                         if reverse:
                             files.reverse()
                         data = fake.data(files)
-                        def allocate():
+                        def allocate(suffixes):
                             from fusion_bulk_export.core import walk
                             options = ({'prepare': exporter.prepare_names}
                                        if hasattr(exporter, 'prepare_names') else {})
@@ -132,3 +135,74 @@ class NamesTests(unittest.TestCase):
                                 location='Hub/Project', identities=['hub:h', 'project:p']))
         self.assertEqual(allocator.claim_group('Hub/Project', 'part',
                                               names.design_suffixes(4), 'file:b'), base)
+
+
+class NamingProperties(unittest.TestCase):
+    @staticmethod
+    def corpus(seed):
+        rng = random.Random(seed)
+        fixed = ['CON', 'NUL', 'COM1', 'con.txt', 'NUL.tar.gz', 'COM1.step',
+                 'part.', 'part ', '', '.', '..', '😀' * 300, 'x' * 500,
+                 'Café', 'Cafe\u0301', 'Part', 'PART']
+        fixed += [chr(code) for code in range(32)] + [chr(127)]
+        alphabet = 'abcABC .<>:"/\\|?*éè😀\u0301' + ''.join(chr(i) for i in range(32))
+        for _ in range(300):
+            value = ''.join(rng.choice(alphabet) for _ in range(rng.randrange(1, 180)))
+            fixed.extend((value, value.upper(), unicodedata.normalize('NFD', value)))
+        return fixed
+
+    def assert_portable(self, value):
+        self.assertTrue(value)
+        self.assertNotIn(value, ('.', '..'))
+        self.assertIsNone(re.search(r'[<>:"/\\|?*\x00-\x1f\x7f]', value))
+        self.assertEqual(value, value.rstrip(' .'))
+        self.assertNotIn(value.split('.')[0].rstrip(' ').upper(), names.RESERVED)
+        self.assertEqual(value, unicodedata.normalize('NFC', value))
+        self.assertLessEqual(len(value.encode('utf-8')), 255)
+        self.assertLessEqual(names.windows_length(value), 255)
+
+    def test_seeded_folder_and_file_allocations(self):
+        for seed in (17, 2026, 83191):
+            values = self.corpus(seed)
+            def allocate(suffixes):
+                allocator = names.Names()
+                mapping = {}
+                paths = set()
+                for index, value in enumerate(values):
+                    base = names.clean(value)
+                    self.assert_portable(base)
+                    identity = 'item:%d' % index
+                    result = allocator.claim_group('folder', base, suffixes, identity)
+                    mapping[identity] = result
+                    for suffix in suffixes:
+                        full = result + suffix
+                        self.assert_portable(full)
+                        key = names.fold(full)
+                        self.assertNotIn(key, paths)
+                        paths.add(key)
+                    self.assertEqual(result, allocator.claim_group(
+                        'folder', base, suffixes, identity))
+                return mapping
+            for suffixes in ([''], ['.pdf'], names.design_suffixes(123)):
+                with self.subTest(seed=seed, suffixes=suffixes):
+                    self.assertEqual(allocate(suffixes), allocate(suffixes))
+
+    def test_long_tags_fit_all_export_suffixes(self):
+        for width in (4, 8, 64):
+            for value in ('😀' * 300, 'é' * 300, 'a' * 300):
+                allocator = names.Names()
+                suffixes = names.design_suffixes(123)
+                # Simulate occupied paths for each shorter candidate. The disk
+                # callback also exercises fallback beyond the usual four digits.
+                rejected = 0
+                def available(full):
+                    nonlocal rejected
+                    if rejected < (4, 8, 64).index(width) + 1:
+                        rejected += 1
+                        return False
+                    return True
+                base = allocator.claim_group('folder', names.clean(value), suffixes,
+                                             'item:collision', free=available)
+                self.assertEqual(len(base.rsplit('~', 1)[1]), width)
+                for suffix in suffixes:
+                    self.assert_portable(base + suffix)

@@ -151,6 +151,15 @@ class Names:
         candidates = [base if not length else (
             shorten(base, max(NAME_LIMIT - longest - length - 1, 1)) + '~' + tag(identity, length))
             for length in (0, 4, 8, 64)]
+        # A long collision tag plus a multibyte base can exceed a component's byte
+        # limit, especially for the linked-parts archive. Trim only when needed so
+        # existing names that already fit keep their spelling.
+        byte_room = 255 - max([len(suffix.encode('utf-8')) for suffix in suffixes] or [0])
+        for index, candidate in enumerate(candidates):
+            stem, marker, digest = candidate.rpartition('~') if index else (candidate, '', '')
+            while len((stem + marker + digest).encode('utf-8')) > byte_room and stem:
+                stem = stem[:-1]
+            candidates[index] = stem.rstrip(' .') + marker + digest
         preferred = self.bases.get((directory, identity))
         candidates.sort(key=lambda candidate: candidate != preferred)
         for candidate in candidates:
