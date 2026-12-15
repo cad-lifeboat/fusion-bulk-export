@@ -205,6 +205,8 @@ Below, `python3` means `py` on Windows and `OUT` is the output folder.
   hand out, with a reason. Report the count.
 - **Slow export**: run `python3 scripts/autorun.py status OUT` and read
   "Time per design (last run, N designs): X s: opening ..., STEP ..., .f3d ..., and other ...".
+  When the last run averaged over 60 seconds per design, status adds one hint for the
+  largest step and what helps. Follow that hint.
   Report which step dominates, with counts and seconds only, never names or log text.
   Report the "Fusion paused at most X s; N times over 5 s (Not Responding)" line too,
   with counts and seconds only.
@@ -239,3 +241,5 @@ Below, `python3` means `py` on Windows and `OUT` is the output folder.
   again with `--f3z`. An `.f3z` "not built" has its reason in `OUT/index.html`; report the count.
 - **Warnings** (a STEP with no bodies, or fewer solids than the distinct bodies Fusion showed): the
   `.f3d` archive is still the complete copy; report the count.
+
+For parsing progress, use `python3 scripts/autorun.py status OUT --json`. It prints one JSON object with numeric facts only; see `docs/status-json.md`. Exit codes match text status.

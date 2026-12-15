@@ -56,3 +56,33 @@ def stall_line(run):
         return None
     return 'Fusion paused at most %.1f s; %d times over 5 s (Not Responding)' % (
         run['stall_max_seconds'], run.get('stalls_over_5s', 0))
+
+
+PHASE_LABELS = dict(STEP_LABELS, references='reading links', link_tree='mapping links',
+                    inspect='inspecting', close='closing', thumbnail='thumbnail',
+                    fusion='other Fusion work', record='checking files')
+
+
+def slow_steps(entry):
+    """Largest measured steps first, with stable ordering for ties."""
+    return sorted(((PHASE_LABELS.get(name, name), seconds)
+                   for name, seconds in (entry.get('step_seconds') or {}).items() if seconds > 0),
+                  key=lambda part: (-part[1], part[0]))
+
+
+def slow_designs_line(entries):
+    """Count slow designs and the most common largest measured step; no private names."""
+    designs = [e for e in entries if e.get('slow_seconds') and (e.get('kind') or 'design') == 'design']
+    if not designs:
+        return None
+    counts = {}
+    for entry in designs:
+        steps = slow_steps(entry)
+        if steps:
+            label = steps[0][0]
+            counts[label] = counts.get(label, 0) + 1
+    line = 'Slow designs: %d' % len(designs)
+    if counts:
+        leaders = sorted(counts, key=lambda label: (-counts[label], label))
+        line += '; mostly ' + join_list([label for label in leaders if counts[label] == counts[leaders[0]]])
+    return line

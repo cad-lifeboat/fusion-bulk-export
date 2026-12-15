@@ -21,6 +21,8 @@ def board(name='Board', identity='board-1', extension='fbrd'):
 
 class Base(unittest.TestCase):
     def setUp(self):
+        from tests.fusion_time import use_virtual_time
+        use_virtual_time(self)
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name).resolve()

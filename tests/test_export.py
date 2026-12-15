@@ -22,6 +22,8 @@ from fusion_bulk_export.fusion import FusionAdapter
 
 class ExportTests(unittest.TestCase):
     def setUp(self):
+        from tests.fusion_time import use_virtual_time
+        use_virtual_time(self)
         self.temp = tempfile.TemporaryDirectory(prefix='fusion-')
         self.addCleanup(self.temp.cleanup)
         # Resolved like the Exporter's own root: on macOS the temporary folder is a symlink

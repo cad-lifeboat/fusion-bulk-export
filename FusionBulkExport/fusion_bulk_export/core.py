@@ -1853,6 +1853,8 @@ class Exporter:
             counts['linked_copies'] = counts.get('linked_copies', 0) + 1
         self.log(entry['status'] + ' ' + key)
         if kind == 'design' and self.phases:
+            if took > SLOW_SECONDS:
+                entry['step_seconds'] = {name: round(seconds, 1) for name, seconds in self.phases.items()}
             self.log('timing %s %s' % (key, self.phases.line()))
             # Totals over the run (counts only, no names), for "status" and the manifest's runs[].
             totals = self.run_info.setdefault('step_seconds', {})

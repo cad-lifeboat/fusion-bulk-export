@@ -17,6 +17,8 @@ from fusion_bulk_export.autorun import run_autorun
 
 class AutorunTests(unittest.TestCase):
     def setUp(self):
+        from tests.fusion_time import use_virtual_time
+        use_virtual_time(self)
         import adsk
         adsk.doEvents = lambda: None
         adsk.core.CommandEventHandler = object
@@ -620,3 +622,44 @@ class StatusDrawingCountsTests(unittest.TestCase):
             self.assertIn('Drawings: 1 exported this run, 2 up to date, 1 crashed Fusion, 1 skipped', lines)
             self.assertIn('Format problems: 2 designs with a format that was not saved (see the report)', lines)
             self.assertFalse([line for line in lines if 'Secret' in line])
+
+
+class StatusJsonTests(unittest.TestCase):
+    def test_json_matches_text_without_names(self):
+        import contextlib
+        import io
+        from tests.test_launcher import launcher
+        with tempfile.TemporaryDirectory(prefix='fusion-') as name:
+            root = Path(name)
+            run = dict(counts=dict(exported=2), stopped_code='memory',
+                       step_designs=2, step_seconds=dict(open=4, step=6),
+                       stall_max_seconds=8.5, stalls_over_5s=2)
+            entries = [dict(name='Secret', kind='design', status='done', files=[],
+                            slow_seconds=70, references_out_of_date=True)]
+            (root / 'manifest.json').write_text(json.dumps(dict(entries=entries, runs=[run])), encoding='utf-8')
+            text = '\n'.join(launcher.summary(root))
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(launcher.main(['status', str(root), '--json']), 0)
+            facts = json.loads(out.getvalue())
+            self.assertNotIn('Secret', out.getvalue())
+            self.assertNotIn(str(root), out.getvalue())
+            self.assertEqual(facts['counts'], run['counts'])
+            self.assertIn('2 exported now', text)
+            self.assertEqual(facts['stop_reason']['memory'], 1)
+            self.assertIn('Stopped by itself (memory)', text)
+            self.assertEqual(facts['slow'], 1)
+            self.assertIn('Slow: 1 item', text)
+            self.assertEqual(facts['links_out_of_date'], 1)
+            self.assertIn('1 design with out-of-date links', text)
+            self.assertEqual(facts['pauses']['stall_max_seconds'], 8.5)
+            self.assertIn('Fusion paused at most 8.5 s; 2 times', text)
+            self.assertEqual(facts['timing']['total_seconds'], 5)
+            self.assertIn('): 5.0 s:', text)
+
+    def test_empty_folder(self):
+        from tests.test_launcher import launcher
+        with tempfile.TemporaryDirectory(prefix='fusion-') as name:
+            facts = {}
+            launcher.summary(Path(name), facts)
+            self.assertEqual(facts, dict(stop_requested=0, report_available=0))

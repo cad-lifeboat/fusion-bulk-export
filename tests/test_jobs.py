@@ -33,6 +33,8 @@ def dead_pid():
 
 class JobTestCase(unittest.TestCase):
     def setUp(self):
+        from tests.fusion_time import use_virtual_time
+        use_virtual_time(self)
         import adsk
         adsk.doEvents = lambda: None
         self.temp = tempfile.TemporaryDirectory(prefix='fusion-')
