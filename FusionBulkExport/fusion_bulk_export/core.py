@@ -1368,6 +1368,11 @@ class Exporter:
         os.makedirs(long_path(directory), exist_ok=True)
         return target, dict(location=None, identities=None, base=None, extension=extension, shortened=True)
 
+    def forget_positions(self):
+        """Drop the indexes over manifest['entries'] after changing that list in another way."""
+        self.__dict__.pop('_entry_positions', None)
+        self.__dict__.pop('_file_versions', None)
+
     def entry_positions(self):
         """Build the position index once; replacement keeps each existing slot."""
         if not hasattr(self, '_entry_positions'):
@@ -1494,6 +1499,7 @@ class Exporter:
              step=True, older_versions=OLDER_MOVE, tool_libraries=False, designs=True, f3z_bundles=False):
         self._older_index = None
         self._versions_by_id = None
+        self.forget_positions()
         self._older_resolved = {}
         self.drawing_cancelled = cancelled
         self.adapter.design_cancelled = cancelled
@@ -1652,6 +1658,7 @@ class Exporter:
                         if previous_entry is not None:
                             entries[key] = previous_entry
                             self.manifest['entries'].append(previous_entry)
+                        self.forget_positions()
                         self.run_info.update(cancelled=True, canceled=True)
                         break
                     except Trouble as error:
