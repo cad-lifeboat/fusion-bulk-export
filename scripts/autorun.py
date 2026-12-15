@@ -580,7 +580,8 @@ def folder_memory_line(manifest):
 def status_run_facts(run, facts):
     """Copy only known numeric fields; never pass through private strings or keys."""
     def numbers(source, keys):
-        return {key: source[key] for key in keys if isinstance(source.get(key), (int, float))}
+        return {key: int(source[key]) if isinstance(source[key], bool) else source[key]
+                for key in keys if isinstance(source.get(key), (int, float))}
     facts['counts'] = numbers(run.get('counts') or {},
         ('exported', 'up_to_date', 'files', 'files_up_to_date', 'skipped', 'failed',
          'unsupported', 'drawings', 'drawings_up_to_date', 'electronics', 'electronics_up_to_date',

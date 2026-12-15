@@ -48,7 +48,7 @@ class ScreensTests(unittest.TestCase):
                                   screens.REPORT_COUNTS)
         self.assertIn('<h1>%s</h1>' % screens.REPORT_TITLE, page)
         self.assertIn('<h2>%s</h2>' % screens.REPORT_HEADING, page)
-        self.assertEqual(tuple(re.findall(r'<th>(.*?)</th>', page)), screens.REPORT_COLUMNS)
+        self.assertEqual(tuple(re.findall(r'<th scope="col">(.*?)</th>', page)), screens.REPORT_COLUMNS)
         counts = [(label, screens.REPORT_COUNTS.get(key, 0)) for label, key in screens.REPORT_COUNT_LABELS]
         self.assertEqual([(unescape(label), int(value)) for label, value in
                           re.findall(r'<span>([^<]*?): <b>(\d+)</b></span>', page)], counts)

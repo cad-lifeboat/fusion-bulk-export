@@ -1,5 +1,6 @@
 """Release zip: versioned top folder with README.txt, the two installers and the add-in; nothing that
 writes to the user's Fusion account."""
+import hashlib
 import importlib.util
 from pathlib import Path
 import re
@@ -75,7 +76,10 @@ class PackageTests(unittest.TestCase):
             shutil.copytree(ROOT / 'packaging', root / 'packaging')
             shutil.copy(ROOT / 'LICENSE', root / 'LICENSE')
             dirty = ('tests/test_local.py', 'scratch/private.py', 'local-settings.json',
-                     'session.log', '.DS_Store', 'install-stamp.json')
+                     'session.log', '.DS_Store', 'install-stamp.json',
+                     'fusion_bulk_export/__pycache__/core.pyc',
+                     'fusion_bulk_export/.#core.py', 'fusion_bulk_export/.core.py',
+                     'fusion_bulk_export/core.py~', 'fusion_bulk_export/core.py.swp')
             for name in dirty:
                 path = root / 'FusionBulkExport' / name
                 path.parent.mkdir(parents=True, exist_ok=True)
@@ -147,10 +151,11 @@ for name, module in list(sys.modules.items()):
         with tempfile.TemporaryDirectory() as temp:
             first = package.build(Path(temp) / 'first').read_bytes()
             second = package.build(Path(temp) / 'second').read_bytes()
-            self.assertEqual(first, second)
+            self.assertEqual(hashlib.sha256(first).hexdigest(), hashlib.sha256(second).hexdigest())
             for info in self.archive.infolist():
                 self.assertEqual(info.date_time, package.DATE)
-            names = [relative.as_posix() for _, relative in package.files()]
+            names = self.archive.namelist()
+            self.assertEqual(len(names), len(set(names)))
             self.assertEqual(names, sorted(names))
 
     def test_zip_name_and_top_folder(self):

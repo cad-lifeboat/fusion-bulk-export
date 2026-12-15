@@ -7,9 +7,14 @@
 
 - `autorun.py check` reads and hashes the files with up to eight workers; its output and counts are the same as before.
 
+- Keep file checks within a few MB of memory even for very large exports or text lines.
+- Add a JSON Schema for numeric status output and emit run flags as 0 or 1.
+- Append export seconds and the slowest step to index.csv for designs with recorded timing data.
 - Clarify the installer uninstall command in the README.
 - Recover finished exports from a damaged journal and log how many damaged records were ignored.
-
+- Keep long Unicode export names within filesystem limits when collisions need longer suffixes.
+- Make release ZIP entries fully sorted and exclude editor files for reproducible downloads.
+- Improve report accessibility with named tables, column headers, file link labels, and visible keyboard focus.
 - Show Fusion pause measurements in the HTML report and autorun and job results.
 - Document the run flags for drawings and electronics that timed out opening, and guard manifest fields against documentation drift.
 - Document all top-level autorun result fields and guard against undocumented additions.

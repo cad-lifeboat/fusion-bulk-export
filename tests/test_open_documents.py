@@ -56,6 +56,36 @@ class Base(unittest.TestCase):
 
 
 class ItemCleanupTests(Base):
+    def check_shared_tree_opens(self, cascade):
+        # One root, two subassemblies, each referencing the same twenty parts.
+        # Count actual document creations, including implicit linked opens; calls
+        # to documents.open alone miss most of the cost.
+        self.documents.cascade = cascade
+        parts = [fake.File('Part', 'part-%d' % index) for index in range(20)]
+        subs = [fake.File('Subassembly', 'sub-%d' % index) for index in range(2)]
+        for sub in subs:
+            sub.childReferences = fake.Collection(*parts)
+        root = fake.File('Assembly', 'root')
+        root.childReferences = fake.Collection(*subs)
+        files = [root] + subs + parts
+
+        _, counts = self.run_export(files)
+
+        self.assertEqual(counts['exported'], 23)
+        self.assertEqual([file.calls for file in files], [1] * 23)
+        self.assertEqual(len(root.documents), 1)
+        self.assertEqual([len(sub.documents) for sub in subs], [2, 2])
+        self.assertEqual([len(part.documents) for part in parts], [4] * 20)
+        self.assertEqual(sum(len(file.documents) for file in files), 85)
+        self.assertEqual(self.documents.items, [])
+        self.assertTrue(all(document.closed for file in files for document in file.documents))
+
+    def test_shared_tree_open_count_with_cascading_close(self):
+        self.check_shared_tree_opens(cascade=True)
+
+    def test_shared_tree_open_count_with_links_left_loaded(self):
+        self.check_shared_tree_opens(cascade=False)
+
     def test_a_link_to_another_version_of_an_open_design_is_closed_and_the_users_is_not(self):
         part = fake.File('Part', 'part', version=3)
         mine = self.user_has_open(part)

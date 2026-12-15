@@ -625,6 +625,22 @@ class StatusDrawingCountsTests(unittest.TestCase):
 
 
 class StatusJsonTests(unittest.TestCase):
+    def test_run_flags_are_numeric(self):
+        import contextlib
+        import io
+        from tests.test_launcher import launcher
+        with tempfile.TemporaryDirectory(prefix='fusion-') as name:
+            root = Path(name)
+            (root / 'autorun-result.json').write_text(json.dumps(
+                dict(counts={}, step=False, archive=True)), encoding='utf-8')
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(launcher.main(['status', str(root), '--json']), 0)
+            facts = json.loads(out.getvalue())
+            self.assertIs(type(facts['step']), int)
+            self.assertIs(type(facts['archive']), int)
+            self.assertEqual((facts['step'], facts['archive']), (0, 1))
+
     def test_json_matches_text_without_names(self):
         import contextlib
         import io
