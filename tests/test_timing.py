@@ -159,6 +159,43 @@ class ShowStepTests(unittest.TestCase):
 
 
 class StatusLineTests(unittest.TestCase):
+    def test_status_requires_live_lock_and_valid_progress(self):
+        from tests.status_schema import validate
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            progress = root / 'progress.json'
+            lock = launcher.package_module('lock').FolderLock(root)
+            now = launcher.time.time()
+            valid = dict(step='step', started=now + 10, name='private')
+            progress.write_text(json.dumps(valid))
+            self.assertIsNone(launcher.live_progress(root))
+            with patch.object(lock, 'clock', return_value=now):
+                lock.acquire()
+            try:
+                with patch.object(launcher.time, 'time', return_value=now + 30):
+                    facts = {}
+                    self.assertIn('Current step: writing the STEP, 20 s', launcher.summary(root, facts))
+                    self.assertEqual(facts['current_step'], dict(code=6, seconds=20))
+                    validate(facts)
+                    for value in ('', '{', 'null', '[]', '{}',
+                                  json.dumps(dict(step='private', started=110)),
+                                  json.dumps(dict(step='open', started=now - 1)),
+                                  json.dumps(dict(step='open', started=now + 31)),
+                                  json.dumps(dict(step='open', started=True)),
+                                  json.dumps(dict(step='open', started=float('nan'))),
+                                  json.dumps(dict(step='open', started=float('inf')))):
+                        with self.subTest(value=value):
+                            progress.write_text(value)
+                            facts = {}
+                            self.assertFalse(any(line.startswith('Current step:')
+                                                 for line in launcher.summary(root, facts)))
+                            self.assertNotIn('current_step', facts)
+                    progress.write_text(json.dumps(valid))
+                    with patch.object(type(lock), 'stale', return_value=True):
+                        self.assertIsNone(launcher.live_progress(root))
+            finally:
+                lock.release()
+
     def test_average_per_design_by_step(self):
         run = dict(step_designs=4, step_seconds=dict(references=2.0, open=40.0, step=20.0, f3d=4.0, close=2.0))
         self.assertEqual(launcher.step_line(run),

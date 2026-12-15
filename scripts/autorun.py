@@ -79,6 +79,7 @@ import argparse
 import glob
 import importlib.util
 import json
+import math
 import os
 from pathlib import Path
 import platform
@@ -604,6 +605,32 @@ def status_run_facts(run, facts):
         facts[key] = numbers(run.get(key) or {}, keys)
 
 
+# Public numeric codes: keep these stable for status --json consumers.
+LIVE_STEP_CODES = dict(references=1, link_tree=2, open=3, inspect=4, f3d=5,
+                       step=6, formats=7, close=8, thumbnail=9)
+
+
+def live_progress(output):
+    """Read advisory progress only while its export lock is live; never expose file text."""
+    try:
+        lock = package_module('lock').FolderLock(output)
+        owner = lock.facts()
+        if not owner or lock.stale():
+            return None
+        current = json.loads((output / 'progress.json').read_text(encoding='utf-8'))
+        if not isinstance(current, dict):
+            return None
+        code = LIVE_STEP_CODES.get(current.get('step'))
+        started, began, now = current.get('started'), owner.get('started'), time.time()
+        if (not code or type(started) not in (int, float) or type(began) not in (int, float)
+                or not all(math.isfinite(value) for value in (started, began, now))
+                or not began <= started <= now):
+            return None
+        return dict(code=code, seconds=int(now - started))
+    except (OSError, ValueError, TypeError, OverflowError):
+        return None
+
+
 def summary(output, facts=None):
     """Counts only: manifests and logs hold design names, which stay private."""
     facts = {} if facts is None else facts
@@ -833,13 +860,12 @@ def summary(output, facts=None):
         assemblies = assemblies_line(whole)
         if assemblies:
             lines.append(assemblies)
-    try:
-        current = json.loads((output / 'progress.json').read_text(encoding='utf-8'))
-        step = words().live_step(current.get('step'), time.time() - current['started'])
-        if step:
-            lines.append('Current step: ' + step)
-    except (OSError, ValueError, KeyError, TypeError, OverflowError):
-        pass
+    current = live_progress(output)
+    if current:
+        facts['current_step'] = current
+        lines.append('Current step: ' + words().live_step(
+            next(key for key, code in LIVE_STEP_CODES.items() if code == current['code']),
+            current['seconds']))
     log = output / 'autorun.log'
     if log.is_file():
         # Only known counter lines: error lines can carry project or design names.

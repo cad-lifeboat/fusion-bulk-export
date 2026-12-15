@@ -26,3 +26,9 @@ designs. f3z counts built, stale, not_built, missing, and recorded bundles.
 
 The text report path and free-form last progress line are omitted. Consumers
 should tolerate additional fields.
+
+current_step is present only for valid progress from a live export lock. It holds
+code and elapsed whole seconds. Codes are fixed: 1 reading links, 2 reading linked
+designs, 3 opening, 4 inspecting, 5 writing .f3d, 6 writing STEP, 7 writing other
+formats, 8 closing, and 9 saving the thumbnail. Invalid timestamps (including a
+clock moving behind the step start) and progress predating the lock are omitted.

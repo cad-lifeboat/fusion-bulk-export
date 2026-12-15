@@ -17,6 +17,8 @@
 - Documentation: every result field and run flag is described, and the uninstall command is clearer. Release ZIP files are built the same way every time.
 - Avoid scanning or shifting the full manifest when replacing exported file records on reruns.
 
+- Show status steps only for a live export with valid progress, and include fixed step codes and seconds in JSON status.
+
 - Show the current design export step and its elapsed time in the progress dialog and status command.
 - On reruns, export previously slow or failed designs after the other selected designs.
 - Keep file checks within a few MB of memory even for very large exports or text lines.

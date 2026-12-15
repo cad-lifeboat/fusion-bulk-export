@@ -558,6 +558,34 @@
         }
       },
       "additionalProperties": false
+    },
+    "current_step": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "integer",
+          "enum": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+          ]
+        },
+        "seconds": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "code",
+        "seconds"
+      ],
+      "additionalProperties": false
     }
   },
   "additionalProperties": false,
