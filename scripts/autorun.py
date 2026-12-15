@@ -626,7 +626,10 @@ def live_progress(output):
                 or not all(math.isfinite(value) for value in (started, began, now))
                 or not began <= started <= now):
             return None
-        return dict(code=code, seconds=int(now - started))
+        facts, left = dict(code=code, seconds=int(now - started)), current.get('minutes_left')
+        if type(left) is int and 0 < left < 10 ** 6:
+            facts['minutes_left'] = left
+        return facts
     except (OSError, ValueError, TypeError, OverflowError):
         return None
 
@@ -866,6 +869,9 @@ def summary(output, facts=None):
         lines.append('Current step: ' + words().live_step(
             next(key for key, code in LIVE_STEP_CODES.items() if code == current['code']),
             current['seconds']))
+        left = words().time_left(current.get('minutes_left'))
+        if left:
+            lines.append(left)
     log = output / 'autorun.log'
     if log.is_file():
         # Only known counter lines: error lines can carry project or design names.

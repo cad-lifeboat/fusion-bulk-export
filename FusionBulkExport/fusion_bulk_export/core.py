@@ -24,7 +24,7 @@ from .names import (LINKED_SUFFIX, NAME_LIMIT, OLDER_FOLDER, WINDOWS_LIMIT, WIND
 from .power import inside_fusion, keep_awake
 from .staging import Staging
 from .stalls import StallMeter
-from .words import plural
+from .words import minutes_left, plural, time_left
 
 SCHEMA = 2  # manifest schema; schema-1 folders are read and saved as 2
 
@@ -469,6 +469,33 @@ def path_matches(segments, path):
     if len(segments) > len(path):
         return False
     return all(segment_matches(segment, path[index], ids[index]) for index, segment in enumerate(segments))
+
+
+def designs_to_export(root, manifest, projects, selection):
+    """How many designs of projects (keys (hub id, project id)) this run still has to export, for
+    the time-left estimate: the inventory's count less those an earlier run saved. None when that
+    is not known. Reads what is on disk once: never lists folders or checks exported files."""
+    if not selection.everything and any(paths is not None for paths in selection.projects.values()):
+        return None  # single folders: the inventory has no cheap count for them
+    try:
+        inventory = json.loads((root / 'inventory.json').read_text(encoding='utf-8'))
+        if inventory.get('stopped') or inventory.get('unreadable'):
+            return None
+        listed = {(str(h), str(p)): project['files'] for h, hub in inventory['hubs'].items()
+                  for p, project in hub['projects'].items()}
+        total = sum(str(f.get('extension', '')).lower() == 'f3d' for key in projects for f in listed[key])
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+    saved = set()
+    for entry in manifest.get('entries', []):
+        if entry.get('kind') == 'design' and entry.get('status') == 'done':
+            try:
+                hub, project, identity = json.loads(entry['key'])[:3]
+            except (ValueError, KeyError, TypeError):
+                continue
+            if (str(hub), str(project)) in projects:
+                saved.add((hub, project, identity))
+    return max(total - len(saved), 0)
 
 
 class Selection:
@@ -1568,21 +1595,32 @@ class Exporter:
                             numbers[(str(hub.id), str(project.id))] = len(numbers) + 1
                     except Exception:
                         pass  # reported by the walk below
+                to_export = (designs_to_export(self.root, self.manifest, numbers, selection)
+                             if limit is None else None)
                 started = self.clock()
                 timing = dict(seconds=0.0, designs=0)
                 state = dict(phase='listing', project=0, projects=len(numbers), project_name=None,
                              path=[], design=0, name=None, id=None, kind=None, folder_files=None, folder_item=0)
+
+                def left():
+                    count = timing['designs']
+                    return minutes_left(None if to_export is None else to_export - count, count,
+                                        timing['seconds'] / count if count else None)
 
                 def report(phase):
                     state['phase'] = phase
                     snapshot = dict(state, counts=dict(counts), elapsed=self.clock() - started,
                                     seconds_per_design=(timing['seconds'] / timing['designs']
                                                         if timing['designs'] else None))
+                    snapshot['time_left'] = time_left(left())
                     progress(snapshot)
 
                 def begin_step(name):
                     state.update(step=name, step_started=self.clock())
-                    self.show_step(dict(step=name, started=time.time()))
+                    value = dict(step=name, started=time.time())
+                    if left():
+                        value['minutes_left'] = left()
+                    self.show_step(value)
                     report('step')  # its own phase: 'design' is once per item (counted and logged)
 
                 self.adapter.begin_step = begin_step

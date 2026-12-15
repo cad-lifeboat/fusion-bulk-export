@@ -102,3 +102,22 @@ def live_step(step, seconds):
     seconds = max(0, int(seconds))
     elapsed = ('%d min %d s' % divmod(seconds, 60)) if seconds >= 60 else '%d s' % seconds
     return '%s, %s' % (LIVE_STEPS[step], elapsed)
+
+
+def minutes_left(remaining, samples, seconds_per_design):
+    """A deliberately rough estimate for the designs still to export, from this run's own rate:
+    whole minutes (steps of 5 over 30), or None when it would say too little."""
+    if remaining is None or remaining <= 0 or samples < 10 or not seconds_per_design:
+        return None
+    minutes = remaining * seconds_per_design / 60
+    step = 5 if minutes > 30 else 1
+    return max(step, int(minutes / step + 0.5) * step)
+
+
+def time_left(minutes):
+    """The text for minutes_left(), or None."""
+    if not minutes:
+        return None
+    if minutes < 60:
+        return 'Time left: about %s' % plural(minutes, 'minute')
+    return 'Time left: about %d h %02d min' % divmod(minutes, 60)
