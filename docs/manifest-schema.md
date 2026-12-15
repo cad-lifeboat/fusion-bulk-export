@@ -552,6 +552,8 @@ are required on bundles as on file records. The narrative above explains stable 
 | `f3z_bundles` | boolean | optional | See f3z_bundles in the narrative above or its referenced object table. |
 | `drawing_formats` | array | optional | See drawing_formats in the narrative above or its referenced object table. |
 | `older_versions` | enum | optional | See older_versions in the narrative above or its referenced object table. |
+| `drawings_stuck` | boolean | optional | Drawing opening timed out; remaining drawings were skipped. |
+| `electronics_stuck` | boolean | optional | Electronics opening timed out; remaining electronics were skipped. |
 | `limit_reached` | boolean | optional | See limit_reached in the narrative above or its referenced object table. |
 | `discovery_errors` | array | optional | See discovery_errors in the narrative above or its referenced object table. |
 | `upgraded_schema` | integer | optional | Previous layout schema upgraded by this run. |

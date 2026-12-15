@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Show Fusion pause measurements in the HTML report and autorun and job results.
+- Document the run flags for drawings and electronics that timed out opening, and guard manifest fields against documentation drift.
 
 ## 0.6.2
 
