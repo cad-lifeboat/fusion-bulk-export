@@ -696,11 +696,12 @@ def check_folder(root, strict=False, show=None, workers=None):
     show(number, entry, line, problems, notes), when given, is called per item (the command line
     prints it). Returns a dict of counts; 'failed_checks' is the number of items with a problem
     (0 means the folder checks out). strict makes a solid-count difference a problem.
-    workers defaults to at most eight CPUs; workers=1 uses the original serial checks.
+    workers defaults to serial checks; pass workers > 1 to compare threaded checks.
     Callbacks run on the calling thread in manifest order."""
     root = Path(root)
     manifest = read_manifest(root)
-    workers = min(8, os.cpu_count() or 1) if workers is None else workers
+    # Warm-cache benchmarks found the thread pool slower for small exports.
+    workers = 1 if workers is None else workers
     if workers < 1:
         raise ValueError('workers must be positive')
     if workers == 1:

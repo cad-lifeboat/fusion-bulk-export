@@ -6,6 +6,7 @@
 - Add a JSON Schema for numeric status output and emit run flags as 0 or 1.
 - Append export seconds and the slowest step to index.csv for designs with recorded timing data.
 - `autorun.py check` reads and hashes the files with up to eight workers; its output and counts are the same as before.
+- Keep `autorun.py check` serial after synthetic benchmarks found threads slower; add `scripts/bench_check.py` to measure checking time and peak memory.
 
 - Clarify the installer uninstall command in the README.
 - Recover finished exports from a damaged journal and log how many damaged records were ignored.
