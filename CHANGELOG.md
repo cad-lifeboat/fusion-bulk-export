@@ -7,6 +7,7 @@
 - Document all top-level autorun result fields and guard against undocumented additions.
 - Slow designs keep their step timings in the manifest; the report shows the two longest steps and status summarizes the main cause.
 - Add count-only JSON status output for scripts and agents.
+- Status adds a hint for the largest export step when the last run averaged over a minute per design.
 
 ## 0.6.2
 

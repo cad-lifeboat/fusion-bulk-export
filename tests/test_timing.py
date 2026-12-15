@@ -138,5 +138,56 @@ class StatusLineTests(unittest.TestCase):
         self.assertIsNone(launcher.step_line(dict(step_designs=0, step_seconds={})))
 
 
+class SlowStepHintTests(unittest.TestCase):
+    def test_threshold_uses_unrounded_average(self):
+        for run in ({}, dict(step_designs=0, step_seconds=dict(open=200)),
+                    dict(step_designs=2, step_seconds={}),
+                    dict(step_designs=2, step_seconds=dict(open=120)),
+                    dict(step_designs=2, step_seconds=dict(open=119))):
+            with self.subTest(run=run):
+                self.assertIsNone(launcher.slow_step_hint(run))
+        self.assertIsNotNone(launcher.slow_step_hint(
+            dict(step_designs=2, step_seconds=dict(open=120.01))))
+
+    def test_largest_step_gets_one_specific_hint(self):
+        cases = {
+            'open': ('Opening', 'large assemblies', 'slow connection', 'nothing to change'),
+            'step': ('STEP', 'complex geometry', '--no-step only if', 'full assembly geometry',
+                     'readable outside Fusion'),
+            'formats': ('Other formats', 'drop unneeded formats', '--formats'),
+            'close': ('Closing', 'freeing memory', '--restart-fusion'),
+            'f3d': ('.f3d', 'native design archive'),
+        }
+        for step, fragments in cases.items():
+            seconds = dict.fromkeys(cases, 10)
+            seconds[step] = 100
+            with self.subTest(step=step):
+                hint = launcher.slow_step_hint(dict(step_designs=2, step_seconds=seconds))
+                self.assertEqual(hint.count('Hint:'), 1)
+                for fragment in fragments:
+                    self.assertIn(fragment, hint)
+
+    def test_unlisted_step_does_not_blame_a_smaller_step(self):
+        hint = launcher.slow_step_hint(dict(step_designs=1, step_seconds=dict(record=70, step=1)))
+        self.assertIn('Other work', hint)
+        self.assertNotIn('--no-step', hint)
+
+    def test_status_uses_only_last_run(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            manifest = dict(entries=[], runs=[
+                dict(step_designs=1, step_seconds=dict(open=90)),
+                dict(step_designs=2, step_seconds=dict(close=150))])
+            path = root / 'manifest.json'
+            path.write_text(json.dumps(manifest), encoding='utf-8')
+            lines = launcher.summary(root)
+            hints = [line for line in lines if line.startswith('Hint:')]
+            self.assertEqual(len(hints), 1)
+            self.assertIn('Closing', hints[0])
+            manifest['runs'].append(dict(step_designs=0, step_seconds={}))
+            path.write_text(json.dumps(manifest), encoding='utf-8')
+            self.assertFalse(any(line.startswith('Hint:') for line in launcher.summary(root)))
+
+
 if __name__ == '__main__':
     unittest.main()

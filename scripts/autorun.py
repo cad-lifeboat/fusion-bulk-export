@@ -821,6 +821,9 @@ def summary(output, facts=None):
         timing = step_line((whole.get('runs') or [{}])[-1])
         if timing:
             lines.append(timing)
+        hint = slow_step_hint((whole.get('runs') or [{}])[-1])
+        if hint:
+            lines.append(hint)
         stale = sum(1 for e in designs if e.get('references_out_of_date'))
         facts['links_out_of_date'] = stale
         if stale:
@@ -1283,6 +1286,24 @@ def package_module(name):
 def step_line(run):
     """The shared per-design timing line, or None without totals."""
     return words().step_line(run)
+
+
+def slow_step_hint(run):
+    """One hint for the largest measured step when the last run averaged over a minute."""
+    seconds, designs = run.get('step_seconds') or {}, run.get('step_designs') or 0
+    if designs <= 0 or not seconds or sum(seconds.values()) / designs <= 60:
+        return None
+    largest = max(seconds, key=seconds.get)
+    hints = {
+        'open': 'Opening took the most time: large assemblies or a slow connection can cause this. '
+                'There is nothing to change in the tool.',
+        'step': 'STEP took the most time: complex geometry takes longer. Use --no-step only if you '
+                'do not need STEP; you lose full assembly geometry and a copy readable outside Fusion.',
+        'formats': 'Other formats took the most time: drop unneeded formats from --formats.',
+        'close': 'Closing took the most time: Fusion is freeing memory. Use --restart-fusion on long runs.',
+        'f3d': '.f3d took the most time: Fusion is writing the native design archive.',
+    }
+    return 'Hint: ' + hints.get(largest, 'Other work took the most time between export steps.')
 
 
 def assemblies_line(manifest):

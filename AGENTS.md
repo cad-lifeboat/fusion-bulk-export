@@ -205,6 +205,8 @@ Below, `python3` means `py` on Windows and `OUT` is the output folder.
   hand out, with a reason. Report the count.
 - **Slow export**: run `python3 scripts/autorun.py status OUT` and read
   "Time per design (last run, N designs): X s: opening ..., STEP ..., .f3d ..., and other ...".
+  When the last run averaged over 60 seconds per design, status adds one hint for the
+  largest step and what helps. Follow that hint.
   Report which step dominates, with counts and seconds only, never names or log text.
   Report the "Fusion paused at most X s; N times over 5 s (Not Responding)" line too,
   with counts and seconds only.
