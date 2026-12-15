@@ -1460,6 +1460,7 @@ class Exporter:
         self._older_index = None
         self._older_resolved = {}
         self.drawing_cancelled = cancelled
+        self.adapter.design_cancelled = cancelled
         self.drawing_timeouts = 0
         self.electronics_timeouts = 0
         self.other_files = bool(other_files)
@@ -1603,9 +1604,20 @@ class Exporter:
                     began = self.clock()
                     earlier = entries.get(self.item_key(hub, project, file))
                     failed_before = earlier is not None and earlier.get('status') == 'failed'
+                    previous_entry = dict(earlier) if earlier is not None else None
                     try:
                         status = self.export_one(hub, project, folders, file, entries, counts)
                         problem = None
+                    except DesignCanceled:
+                        key = self.item_key(hub, project, file)
+                        current = entries.pop(key, None)
+                        if current is not None:
+                            self.manifest['entries'].remove(current)
+                        if previous_entry is not None:
+                            entries[key] = previous_entry
+                            self.manifest['entries'].append(previous_entry)
+                        self.run_info.update(cancelled=True, canceled=True)
+                        break
                     except Trouble as error:
                         # Its traceback holds export_one's frame (the item's DataFile): not kept.
                         status, problem = 'failed', error.with_traceback(None)
@@ -2403,6 +2415,8 @@ class Exporter:
                 self.mark_long_path(entry)
                 phases.lap('record')
                 return self.alarm
+            except DesignCanceled:
+                raise
             except NonDesign as error:
                 if self.error_callback:
                     self.error_callback(key, error)
@@ -2538,6 +2552,10 @@ class NonDesign(Exception):
 class OpenInFusion(RuntimeError):
     """The design is open in Fusion in a way that stops its export (unsaved edits,
     another version); the message says what to do. Not a link problem."""
+
+
+class DesignCanceled(Exception):
+    """Stop at a safe boundary without recording a partial design."""
 
 
 class StepNotWritten(RuntimeError):

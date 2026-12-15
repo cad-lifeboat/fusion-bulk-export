@@ -7,6 +7,7 @@
 - Keep file checks within a few MB of memory even for very large exports or text lines.
 - Add a JSON Schema for numeric status output and emit run flags as 0 or 1.
 - Append export seconds and the slowest step to index.csv for designs with recorded timing data.
+- Cancel and `autorun.py stop` take effect between the steps of a design, not only between designs. A design stopped partway leaves no files and is exported from the start on the next run.
 - Clarify the installer uninstall command in the README.
 - Recover finished exports from a damaged journal and log how many damaged records were ignored.
 - Keep long Unicode export names within filesystem limits when collisions need longer suffixes.

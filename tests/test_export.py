@@ -150,6 +150,76 @@ class ExportTests(unittest.TestCase):
         self.assertEqual(counts['exported'], 0)
         self.assertEqual(file.calls, 0)
 
+    @patch.object(fake.Manager, 'createIGESExportOptions', lambda _, path: path, create=True)
+    @patch.object(fake.Manager, 'createSATExportOptions', lambda _, path: path, create=True)
+    def test_cancel_between_design_steps_and_resume(self):
+        for boundary in ('open', 'f3d', 'step', 'formats'):
+            for source in ('dialog', 'stop'):
+                with self.subTest(boundary=boundary, source=source):
+                    self.root = Path(self.temp.name) / (boundary + source)
+                    self.app = NS(documents=fake.Documents())
+                    self.adapter = FusionAdapter(self.app)
+                    file = fake.File()
+                    data = fake.data([file])
+                    state = {'cancel': False}
+                    lap = self.adapter.lap
+
+                    def cancel_after(name):
+                        lap(name)
+                        if name == boundary:
+                            state['cancel'] = True
+                            if source == 'stop':
+                                (self.root / 'STOP').touch()
+
+                    def canceled():
+                        return ((self.root / 'STOP').exists() if source == 'stop'
+                                else state['cancel'])
+
+                    with patch.object(self.adapter, 'lap', side_effect=cancel_after):
+                        exporter, counts = self.run_export(data, cancelled=canceled,
+                                                           design_formats=['iges', 'sat'])
+                    self.assertTrue(exporter.run_info['canceled'])
+                    self.assertEqual(counts['exported'], 0)
+                    self.assertEqual(counts['failed'], 0)
+                    self.assertEqual(self.exported(), [])
+                    self.assertFalse(list(self.root.rglob('*.f3d')))
+                    self.assertFalse(list(self.root.rglob('*.step')))
+                    self.assertFalse(list(self.root.rglob('*.iges')))
+                    self.assertFalse(list(self.root.rglob('*.sat')))
+                    self.assertFalse(any(doc.isValid for doc in self.app.documents.items))
+                    self.assertFalse(list((self.root / '.staging').glob('*')))
+                    _, counts = self.run_export(data, design_formats=['iges', 'sat'])
+                    self.assertEqual(counts['exported'], 1)
+                    self.assertEqual(len(self.exported()), 1)
+
+    def test_cancel_during_the_last_step_keeps_the_design(self):
+        state = {'cancel': False}
+        lap = self.adapter.lap
+
+        def cancel_after(name):
+            lap(name)
+            state['cancel'] = state['cancel'] or name == 'step'
+
+        with patch.object(self.adapter, 'lap', side_effect=cancel_after):
+            _, counts = self.run_export(fake.data([fake.File()]), cancelled=lambda: state['cancel'])
+        self.assertEqual((counts['exported'], len(self.exported())), (1, 1))
+
+    @patch.object(fake.Manager, 'createIGESExportOptions', lambda _, path: path, create=True)
+    @patch.object(fake.Manager, 'createSATExportOptions', lambda _, path: path, create=True)
+    def test_a_format_that_cannot_be_placed_does_not_fail_the_design(self):
+        from fusion_bulk_export.staging import Staging
+        place = Staging.place
+
+        def refuse(staging, staged, final):
+            if final.endswith('.sat'):
+                raise OSError('refused')
+            return place(staging, staged, final)
+
+        with patch.object(Staging, 'place', refuse):
+            _, counts = self.run_export(fake.data([fake.File()]), design_formats=['iges', 'sat'])
+        self.assertEqual((counts['exported'], counts['failed']), (1, 0))
+        self.assertIn('sat', self.manifest['entries'][0]['format_errors'])
+
     def test_core_imports_without_adsk(self):
         result = subprocess.run([sys.executable, '-c',
                                  "import fusion_bulk_export.core; import sys; assert 'adsk' not in sys.modules"],
@@ -518,7 +588,7 @@ class ExportTests(unittest.TestCase):
 
     def test_cancel_between_items_and_resume(self):
         a, b = fake.File(), fake.File(identity='file-2')
-        exporter, counts = self.run_export(fake.data([a, b]), cancelled=lambda: a.calls > 0)
+        exporter, counts = self.run_export(fake.data([a, b]), cancelled=lambda: bool(list(self.root.rglob('*.step'))))
         self.assertTrue(exporter.run_info['cancelled'])
         self.assertEqual(counts['exported'], 1)
         self.assertEqual(b.calls, 0)
