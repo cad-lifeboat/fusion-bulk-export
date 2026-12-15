@@ -37,7 +37,7 @@ class Journal:
             stream.flush()
             os.fsync(stream.fileno())
 
-    def read(self):
+    def read(self, log=None):
         """Entries in the order written. A line cut short by a crash is ignored."""
         try:
             with open(long_path(self.path), 'rb') as stream:
@@ -45,13 +45,21 @@ class Journal:
         except FileNotFoundError:
             return []
         entries = []
-        for line in text.splitlines():
+        damaged = 0
+        for line in text.split(b'\n'):
+            if not line:
+                continue
             try:
                 record = json.loads(line.decode('utf-8'))
-            except ValueError:
+            except (ValueError, RecursionError):
+                damaged += 1
                 continue
-            if isinstance(record, dict) and isinstance(record.get('entry'), dict) and 'key' in record['entry']:
+            if isinstance(record, dict) and isinstance(record.get('entry'), dict) and isinstance(record['entry'].get('key'), str):
                 entries.append(record['entry'])
+            else:
+                damaged += 1
+        if damaged and log is not None:
+            log('Journal recovery: ignored %d damaged records.' % damaged)
         return entries
 
     def clear(self):
