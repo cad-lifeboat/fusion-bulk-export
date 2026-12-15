@@ -103,6 +103,35 @@ class ReportTests(unittest.TestCase):
             self.assertEqual(rows[-1]['location'], "'" + value)
             self.assertEqual(rows[-1]['file'], "'" + value)
 
+    def test_csv_design_timings_and_missing_values(self):
+        slow = entry('Slow', 'done')
+        slow.update(slow_seconds=90, step_seconds=dict(step=60.5, open=20))
+        failed = entry('Failed', 'failed')
+        failed.update(slow_seconds=80, step_seconds=dict(step=30, open=30))
+        drawing = entry('Drawing', 'done')
+        drawing.update(kind='drawing', slow_seconds=90)
+        old = entry('Older', 'moved')
+        library = dict(name='Library', status='done')
+        manifest = dict(entries=[slow, failed, drawing, old, entry('Quick', 'done')],
+                        tool_libraries=[library])
+        rows = list(csv.DictReader(io.StringIO(report.render_csv(manifest, {}))))
+        by_name = {row['design']: row for row in rows}
+        self.assertEqual((by_name['Slow']['export_seconds'], by_name['Slow']['slowest_step']),
+                         ('90', 'step'))
+        self.assertEqual((by_name['Failed']['export_seconds'], by_name['Failed']['slowest_step']),
+                         ('80', 'open'))  # Ties use alphabetical order.
+        for name in ('Drawing', 'Older', 'Quick', 'Library'):
+            self.assertEqual(by_name[name]['export_seconds'], '')
+            self.assertEqual(by_name[name]['slowest_step'], '')
+        self.assertTrue(all(None not in row and None not in row.values() for row in rows))
+
+    def test_csv_escapes_step_names(self):
+        for prefix in ('=', '+', '-', '@'):
+            item = entry('Example', 'done')
+            item.update(slow_seconds=90, step_seconds={prefix + 'step': 80})
+            row = next(csv.DictReader(io.StringIO(report.render_csv(dict(entries=[item]), {}))))
+            self.assertEqual(row['slowest_step'], "'" + prefix + 'step')
+
     def test_hostile_names_are_text_and_links_round_trip(self):
         from html import escape
         from html.parser import HTMLParser
@@ -395,7 +424,8 @@ class DrawingAndFormatOutputTests(unittest.TestCase):
     def test_csv_columns_are_appended(self):
         head = next(csv.reader(io.StringIO(report.render_csv(self.manifest, {}))))
         self.assertEqual(head[:26][-1], 'up_axis')
-        self.assertEqual(head[26:], ['dxf', 'dwg', 'pdf', 'extra_formats', 'format_problems'])
+        self.assertEqual(head[26:], ['dxf', 'dwg', 'pdf', 'extra_formats', 'format_problems',
+                                     'export_seconds', 'slowest_step'])
 
     def test_drawing_rows_have_kind_status_and_paths(self):
         rows = self.rows()

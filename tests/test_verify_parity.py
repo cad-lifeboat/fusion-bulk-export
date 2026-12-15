@@ -1,4 +1,5 @@
 """scripts/verify-export.py and `autorun.py check` give the same answer for one folder."""
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -58,6 +59,58 @@ class ParityTests(unittest.TestCase):
         old = self.run_tool('verify-export.py', str(self.root), *flags)
         new = self.run_tool('autorun.py', 'check', str(self.root), *flags)
         return old, new
+
+    def test_synthetic_folder_matrix(self):
+        # Each case starts with one complete design. Record hashes as well as sizes
+        # so a same-size edit must be detected independently of format validity.
+        cases = (
+            ('clean', 0, 0, 0, 0),
+            ('missing_file', 1, 1, 0, 1),
+            ('changed_file', 1, 0, 1, 1),
+            ('truncated_step', 1, 0, 0, 1),
+            ('bad_zip', 1, 0, 0, 1),
+            ('extra_file', 0, 0, 0, 0),
+            ('missing_manifest', 1, None, None, None),
+        )
+        parent = self.root
+        for case, exit_code, missing, changed, failed_checks in cases:
+            with self.subTest(case=case):
+                self.root = parent / case
+                self.root.mkdir()
+                entry = self.design('part', STEP.encode(), [])
+                if case == 'truncated_step':
+                    (self.root / 'part.step').write_bytes(STEP.encode()[:100])
+                elif case == 'bad_zip':
+                    (self.root / 'part.f3d').write_bytes(b'PK truncated archive')
+                for info in entry['files']:
+                    data = (self.root / info['path']).read_bytes()
+                    info.update(bytes=len(data), sha256=hashlib.sha256(data).hexdigest())
+                if case == 'missing_file':
+                    entry['files'][0]['path'] = 'absent.f3d'
+                elif case == 'changed_file':
+                    # Keep the STEP valid and the size unchanged.
+                    path = self.root / 'part.step'
+                    path.write_bytes(path.read_bytes().replace(b'padding', b'changed'))
+                elif case == 'extra_file':
+                    self.write('untracked.txt', b'not part of the export')
+                if case != 'missing_manifest':
+                    (self.root / 'manifest.json').write_text(json.dumps(dict(entries=[entry])))
+
+                old, new = self.both()
+                self.assertEqual(old, new)  # verdict, diagnostics, counts, and exit status
+                code, text = old
+                self.assertEqual(code, exit_code, text)
+                if case == 'missing_manifest':
+                    self.assertIn('Nothing to check: no manifest.json', text)
+                    continue
+                totals = json.loads(text.splitlines()[-1])
+                self.assertEqual(totals['done'], 1)
+                self.assertEqual(totals['missing'], missing)
+                self.assertEqual(totals['changed'], changed)
+                self.assertEqual(totals['failed_checks'], failed_checks)
+                self.assertEqual('PROBLEM' in text, bool(failed_checks))
+                self.assertEqual(totals['step_ok'], int(case != 'truncated_step'))
+        self.root = parent
 
     def test_same_problems_totals_and_exit_code(self):
         self.build()

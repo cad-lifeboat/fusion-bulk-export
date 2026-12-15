@@ -20,6 +20,7 @@ adsk), so they also run outside Fusion.
 """
 from concurrent.futures import ThreadPoolExecutor
 from collections import deque
+import codecs
 import hashlib
 import json
 import os
@@ -92,7 +93,7 @@ def drawing_facts(path, role):
     with open(long_path(path), 'rb') as stream:
         head = stream.read(HEAD)
         stream.seek(max(size - DRAWING_TAIL, 0))
-        tail = stream.read()
+        tail = stream.read(DRAWING_TAIL)
     label = role.upper()
     if size == 0:
         return [label + ' file is empty']
@@ -191,7 +192,7 @@ def _stl_problems(path, size):
             if size == 84 + 50 * count:
                 return [] if count else ['STL holds no triangles']
         stream.seek(max(0, size - 512))
-        tail = stream.read()
+        tail = stream.read(512)
     if head.lstrip().lower().startswith(b'solid'):
         if b'endsolid' in tail.lower():
             return []
@@ -199,34 +200,86 @@ def _stl_problems(path, size):
     return ['STL size does not match its triangle count']
 
 
+def _line_parts(stream):
+    """Yield bounded pieces of binary lines, with a flag for the end of each line."""
+    pending = False
+    while True:
+        part = stream.readline(65536)
+        if not part:
+            if pending:
+                yield b'', True
+            return
+        pending = not part.endswith(b'\n')
+        yield part, not pending
+
+
 def _obj_problems(path):
-    """OBJ: text with a vertex line; a named material file must be there beside it."""
+    """OBJ: text with a vertex line; check material paths without retaining whole lines."""
     vertices = False
-    libraries = []
-    with open(long_path(path), 'rb') as stream:
-        for raw in stream:
-            if raw.startswith(b'v '):
-                vertices = True
-            elif raw.startswith(b'mtllib') and raw[6:7].isspace():
-                name = raw[6:].decode('utf-8', 'replace').strip()
-                if name:
-                    libraries.append(name)
-    problems = [] if vertices else ['OBJ holds no vertices']
+    missing = False
     folder = os.path.dirname(os.fspath(path))
-    if any(not os.path.isfile(long_path(os.path.join(folder, name))) for name in libraries):
+    # Even Windows extended paths cannot exceed 32767 UTF-16 units. Keep enough
+    # UTF-8 bytes for any usable path, but never a whole arbitrary-length line.
+    limit = 4 * 32768
+    prefix = b''
+    name = ''
+    spaces = ''
+    too_long = False
+    decoder = codecs.getincrementaldecoder('utf-8')('replace')
+    with open(long_path(path), 'rb') as stream:
+        for part, end in _line_parts(stream):
+            if len(prefix) < 7:
+                take = min(7 - len(prefix), len(part))
+                prefix += part[:take]
+                part = part[take:]
+                if prefix.startswith(b'v '):
+                    vertices = True
+            if prefix.startswith(b'mtllib') and prefix[6:7].isspace():
+                text = decoder.decode(part, final=end)
+                if not name:
+                    text = text.lstrip()
+                content = text.rstrip()
+                if content:
+                    if len(name) + len(spaces) + len(content) > limit:
+                        too_long = True
+                    if not too_long:
+                        name += spaces + content
+                    spaces = ''
+                trailing = text[len(content):]
+                spaces = (spaces + trailing)[:limit + 1]
+            if end:
+                if too_long or (name and not os.path.isfile(long_path(os.path.join(folder, name)))):
+                    missing = True
+                prefix, name, spaces = b'', '', ''
+                too_long = False
+                decoder.reset()
+    problems = [] if vertices else ['OBJ holds no vertices']
+    if missing:
         problems.append('OBJ material file missing')
     return problems
 
 
 def _iges_problems(path):
-    """IGES: fixed 80-column lines; the last line is the terminate section (column 73 is T)."""
+    """IGES: fixed 80-column lines; the last line has T in column 73."""
     last = b''
+    line = b''
+    length = 0
+    carriage_returns = 0
     with open(long_path(path), 'rb') as stream:
-        for raw in stream:
-            line = raw.rstrip(b'\r\n')
-            if len(line) != 80:
-                return ['IGES line is not 80 columns']
-            last = line
+        for part, end in _line_parts(stream):
+            content = part.rstrip(b'\r\n')
+            if content:
+                length += carriage_returns + len(content)
+                if length > 80:
+                    return ['IGES line is not 80 columns']
+                line += b'\r' * carriage_returns + content
+                carriage_returns = 0
+            carriage_returns += len(part) - len(content)
+            if end:
+                if length != 80:
+                    return ['IGES line is not 80 columns']
+                last = line
+                line, length, carriage_returns = b'', 0, 0
     if not last:
         return ['IGES is empty']
     return [] if last[72:73] == b'T' else ['IGES truncated (no terminate line)']

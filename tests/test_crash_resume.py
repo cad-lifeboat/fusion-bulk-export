@@ -142,9 +142,11 @@ class ManifestRecoveryTests(Base):
                 self.assertEqual(path.read_text(), '{"old":true}')
                 raise PermissionError('open')
             replace(source, target)
-        with mock.patch('fusion_bulk_export.core.os.replace', side_effect=sharing):
+        with mock.patch('fusion_bulk_export.core.os.replace', side_effect=sharing), mock.patch(
+                'fusion_bulk_export.core.time.sleep') as sleep:
             atomic_write(path, {'new': True})
         self.assertEqual(len(calls), 3)
+        self.assertEqual(sleep.call_args_list, [mock.call(0.05), mock.call(0.1)])
 
 
 class LockRecoveryTests(unittest.TestCase):
@@ -190,20 +192,15 @@ class AdditionalRecoveryTests(Base):
     def test_simultaneous_stale_takeover_has_one_winner(self):
         import json
         import socket
-        import time
         import threading
-        from unittest import mock
         from fusion_bulk_export.lock import FolderLock, FolderBusy
         (self.root / 'export.lock').write_text(json.dumps(dict(
             pid=1, host=socket.gethostname(), started=0)))
         gate = threading.Barrier(2)
         winners = []
         locks = [FolderLock(self.root), FolderLock(self.root)]
-        original = FolderLock.stale
-        def slow_stale(lock):
-            result = original(lock)
-            time.sleep(0.05 if lock is locks[0] else 0.15)
-            return result
+        # acquire() serializes stale inspection with takeover_guard. Starting
+        # both contenders together exercises that guard without a timed delay.
         def run(lock):
             gate.wait()
             try:
@@ -211,12 +208,11 @@ class AdditionalRecoveryTests(Base):
                 winners.append(lock)
             except FolderBusy:
                 pass
-        with mock.patch.object(FolderLock, 'stale', slow_stale):
-            threads = [threading.Thread(target=run, args=(lock,)) for lock in locks]
-            for thread in threads:
-                thread.start()
-            for thread in threads:
-                thread.join()
+        threads = [threading.Thread(target=run, args=(lock,)) for lock in locks]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
         try:
             self.assertEqual(len(winners), 1)
         finally:
