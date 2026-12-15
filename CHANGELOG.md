@@ -6,6 +6,7 @@
 - Document the run flags for drawings and electronics that timed out opening, and guard manifest fields against documentation drift.
 - Document all top-level autorun result fields and guard against undocumented additions.
 - Slow designs keep their step timings in the manifest; the report shows the two longest steps and status summarizes the main cause.
+- Add count-only JSON status output for scripts and agents.
 
 ## 0.6.2
 

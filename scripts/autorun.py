@@ -577,14 +577,43 @@ def folder_memory_line(manifest):
     return 'Fusion memory: %s at the end%s' % (size(measured[-1]['last_rss']), ' (%s)' % join_list(more) if more else '')
 
 
-def summary(output):
+def status_run_facts(run, facts):
+    """Copy only known numeric fields; never pass through private strings or keys."""
+    def numbers(source, keys):
+        return {key: source[key] for key in keys if isinstance(source.get(key), (int, float))}
+    facts['counts'] = numbers(run.get('counts') or {},
+        ('exported', 'up_to_date', 'files', 'files_up_to_date', 'skipped', 'failed',
+         'unsupported', 'drawings', 'drawings_up_to_date', 'electronics', 'electronics_up_to_date',
+         'done'))
+    facts.update(numbers(run, ('found', 'bytes', 'free_bytes', 'low_memory', 'low_space', 'step', 'archive')))
+    facts['canceled'] = int(bool(run.get('canceled', run.get('cancelled'))))
+    facts['errors'] = len(run.get('errors') or [])
+    discovery = run.get('discovery_errors', 0)
+    facts['discovery_errors'] = len(discovery) if isinstance(discovery, list) else (discovery if isinstance(discovery, int) else 0)
+    facts['tool_libraries_warning'] = int(bool((run.get('tool_libraries') or {}).get('warning')))
+    code = run.get('stopped_code')
+    facts['stop_reason'] = {key: int(code == key) for key in
+        ('memory', 'account_changed', 'failing', 'disk_full', 'output_missing', 'output_unwritable')}
+    facts['stopped'] = int(bool(code or run.get('stopped_reason')))
+    for key, keys in (('moved', ('versions', 'files', 'kept', 'errors')),
+                      ('removed', ('versions', 'files', 'kept', 'errors')),
+                      ('tool_libraries', ('exported', 'tools_exported', 'up_to_date', 'moved',
+                                          'kept', 'removed', 'failed', 'unreadable')),
+                      ('memory', ('last_rss', 'peak_rss', 'start_rss'))):
+        facts[key] = numbers(run.get(key) or {}, keys)
+
+
+def summary(output, facts=None):
     """Counts only: manifests and logs hold design names, which stay private."""
+    facts = {} if facts is None else facts
+    facts.update(stop_requested=int((output / 'STOP').exists()), report_available=int((output / 'index.html').is_file()))
     lines = []
     result = output / 'autorun-result.json'
     if result.is_file():
         report = json.loads(result.read_text(encoding='utf-8'))
         lines.append('Result: mode %s, finished %s, Fusion %s' % (
             report.get('mode'), report.get('finished'), report.get('fusion_version')))
+        status_run_facts(report, facts)
         lines.append(count_line(report.get('counts', {}), report.get('drawing_formats')))
         if report.get('stopped_code') == 'memory':
             lines.append('Stopped by itself (memory): Fusion is using a lot of memory. Restart Fusion, then run '
@@ -636,6 +665,19 @@ def summary(output):
         whole = package_checks().read_manifest(output)
         entries = whole.get('entries', [])
         latest = (whole.get('runs') or [{}])[-1]
+        if not result.is_file():
+            status_run_facts(latest, facts)
+        facts['canceled'] = int(bool(latest.get('canceled', latest.get('cancelled')) or facts.get('canceled')))
+        measured = [run['memory'] for run in whole.get('runs') or []
+                    if isinstance(run.get('memory'), dict) and isinstance(run['memory'].get('last_rss'), int)]
+        if measured:
+            facts['memory'] = dict(last_rss=measured[-1]['last_rss'], runs=len(measured))
+            peaks = [item['peak_rss'] for item in measured if isinstance(item.get('peak_rss'), int)]
+            if peaks:
+                facts['memory']['peak_rss'] = max(peaks)
+            if isinstance(measured[0].get('start_rss'), int):
+                facts['memory']['start_rss'] = measured[0]['start_rss']
+        facts['groups'] = {}
         # The result file may not exist yet after a stop or interrupted first run.
         if not result.is_file():
             lines.append(count_line(latest.get('counts') or {}, latest.get('drawing_formats')))
@@ -665,10 +707,13 @@ def summary(output):
         if libraries:
             done = [e for e in libraries if e.get('status') == 'done']
             failed = sum(1 for e in libraries if e.get('status') == 'failed')
+            facts['folder_tool_libraries'] = dict(done=len(done), failed=failed,
+                                                   tools=sum(e.get('tools') or 0 for e in done))
             lines.append('Tool libraries in this folder: %s (%s)%s' % (
                 plural(len(done), 'tool library'), plural(sum(e.get('tools') or 0 for e in done), 'tool'),
                 ', %d failed' % failed if failed else ''))
         size = sum(f.get('bytes', 0) for e in entries if e.get('status') == 'done' for f in e.get('files', []))
+        facts['bytes'] = size
         for label, kind in (('Manifest', None), ('Designs', 'design'), ('Drawings', 'drawing'),
                             ('Electronics', 'electronics'), ('Other files', 'file')):
             chosen = [e for e in entries if kind is None or (e.get('kind') or 'design') == kind]
@@ -677,6 +722,7 @@ def summary(output):
             statuses = {}
             for entry in chosen:
                 statuses[entry.get('status')] = statuses.get(entry.get('status'), 0) + 1
+            facts['groups'][{None: 'manifest', 'design': 'designs', 'drawing': 'drawings', 'electronics': 'electronics', 'file': 'files'}[kind]] = dict(entries=len(chosen), **{key: statuses.get(key, 0) for key in ('done', 'failed', 'skipped', 'unsupported', 'crashed', 'moved', 'removed')})
             lines.append('%s: %s %s%s' % (label, plural(len(chosen), 'entry'), json.dumps(statuses, sort_keys=True),
                                                   ', %d bytes' % size if kind is None else ''))
         drawings = [e for e in entries if e.get('kind') == 'drawing']
@@ -694,6 +740,7 @@ def summary(output):
                 sum(1 for e in boards if e.get('status') in ('skipped', 'unsupported'))))
         problems = sum(1 for e in entries if (e.get('kind') or 'design') == 'design' and e.get('status') == 'done'
                        and (e.get('format_errors') or e.get('unavailable_formats')))
+        facts['format_problems'] = problems
         if problems:
             lines.append('Format problems: %s with a format that was not saved (see the report)'
                          % plural(problems, 'design'))
@@ -706,29 +753,35 @@ def summary(output):
         unsupported = sum(1 for e in entries if e.get('status') == 'unsupported' or (
             e.get('status') == 'skipped' and e.get('kind') == 'file'
             and str(e.get('error') or '').startswith('Fusion cannot export this file type')))
+        facts['unsupported'] = unsupported
         if unsupported:
             lines.append("Not supported: %s can't be exported by an add-in (electronics); %s not %s"
                          % (plural(unsupported, 'file'), form(unsupported, 'it is', 'they are'),
                             form(unsupported, 'a failure', 'failures')))
         steps = [package_checks().entry_step(e) for e in entries if e.get('status') == 'done']
         warned = package_module('report').warned(whole)
+        facts['warnings'] = warned
         if warned:
             lines.append('Warnings: %s exported with a warning (see the report)' % plural(warned, 'item'))
         hidden = sum(1 for step in steps if step['hidden_left_out'])
+        facts['hidden_bodies_left_out'] = hidden
         if hidden:
             lines.append('Note: %s %s a STEP file without %s hidden bodies (this version of Fusion cannot '
                          'include them; the .f3d holds every body)' % (plural(hidden, 'design'), form(hidden, 'has'),
                                                                        form(hidden, 'its', 'their')))
         designs = [e for e in entries if (e.get('kind') or 'design') == 'design']
         broken = sum(1 for e in designs if e.get('status') == 'failed' and e.get('fusion_error') is not None)
+        facts['links_failed'] = broken
         if broken:
             lines.append('Links: %s failed with a linked design missing or not opening (see the report)'
                          % plural(broken, 'design'))
         unread = sum(1 for e in designs if e.get('status') == 'done' and e.get('references_unreadable'))
+        facts['links_unreadable'] = unread
         if unread:
             lines.append('Warning: %s whose links to other designs could not be read; %s exported all the same'
                          % (plural(unread, 'design'), form(unread, 'it was', 'they were')))
         slow = sum(1 for e in entries if e.get('slow_seconds'))
+        facts['slow'] = slow
         if slow:
             lines.append('Slow: %s took Fusion over a minute%s (the report lists %s)'
                          % (plural(slow, 'item'), '' if slow == 1 else ' each', form(slow, 'it', 'them')))
@@ -738,10 +791,38 @@ def summary(output):
         pauses = words().stall_line(latest)
         if pauses:
             lines.append(pauses)
+        numeric = lambda values: {key: value for key, value in values.items()
+                                  if isinstance(value, (int, float))}
+        facts['pauses'] = numeric({key: latest[key] for key in ('stall_max_seconds', 'stalls_over_5s') if key in latest})
+        seconds, designs_count = latest.get('step_seconds') or {}, latest.get('step_designs') or 0
+        if designs_count and seconds:
+            facts['timing'] = dict(designs=designs_count, total_seconds=round(sum(seconds.values()) / designs_count, 1),
+                                   seconds_per_step={key: round(seconds.get(key, 0) / designs_count, 1)
+                                                     for key, _ in words().STEP_LABELS})
+            known = sum(seconds.get(key, 0) for key, _ in words().STEP_LABELS)
+            facts['timing']['seconds_per_step']['other'] = round((sum(seconds.values()) - known) / designs_count, 1)
+        inserted = package_checks().inserted_designs(whole)
+        facts['assemblies'] = len(inserted)
+        facts['assemblies_without_step'] = sum(
+            not any(package_checks().file_role(f) == 'step' for f in item['entry'].get('files') or [])
+            for item in inserted)
+        missing_ids = {link['id'] for item in inserted for link in item['inserted']
+                       if link['path'] is None and link['id'] is not None}
+        facts['inserted_designs_missing'] = len(missing_ids) + sum(
+            link['path'] is None and link['id'] is None for item in inserted for link in item['inserted'])
+        for kind in ('drawing', 'electronics'):
+            selected = [e for e in entries if e.get('kind') == kind]
+            facts[kind + '_run'] = dict(exported=run_counts.get('drawings' if kind == 'drawing' else kind, 0),
+                up_to_date=run_counts.get(('drawings' if kind == 'drawing' else kind) + '_up_to_date', 0),
+                crashed=sum(e.get('status') == 'crashed' for e in selected),
+                skipped=sum(e.get('status') in ('skipped', 'unsupported') for e in selected))
+
+        facts['f3z'] = package_module('f3z').folder_counts(whole)
         timing = step_line((whole.get('runs') or [{}])[-1])
         if timing:
             lines.append(timing)
         stale = sum(1 for e in designs if e.get('references_out_of_date'))
+        facts['links_out_of_date'] = stale
         if stale:
             lines.append('Note: %s with out-of-date links (exported as %s, not a failure)'
                          % (plural(stale, 'design'), form(stale, 'it is', 'they are')))
@@ -1322,6 +1403,8 @@ def main(argv=None):
         p = sub.add_parser(command, epilog=epilog,
                            formatter_class=argparse.RawDescriptionHelpFormatter)
         p.add_argument('output', help='output folder; relative to the current folder; leading ~ expands to home')
+        if command == 'status':
+            p.add_argument('--json', action='store_true', help='print count-only status as one JSON object')
         if command == 'check':
             p.add_argument('--names', action='store_true', help='show design names (private) in problem lines')
             p.add_argument('--strict', action='store_true',
@@ -1388,8 +1471,13 @@ def main(argv=None):
     args.output = str(check_output(args.output))
     args.timeout = float(os.environ.get('AUTORUN_TIMEOUT_SECONDS', 86400))
     if args.command == 'status':
-        for line in summary(check_output(args.output)):
-            print(line)
+        facts = {}
+        lines = summary(check_output(args.output), facts)
+        if args.json:
+            print(json.dumps(facts, sort_keys=True, allow_nan=False))
+        else:
+            for line in lines:
+                print(line)
         return 0
     if args.command == 'check':
         return check(check_output(args.output), args.names, args.strict)

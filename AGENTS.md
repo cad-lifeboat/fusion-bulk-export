@@ -239,3 +239,5 @@ Below, `python3` means `py` on Windows and `OUT` is the output folder.
   again with `--f3z`. An `.f3z` "not built" has its reason in `OUT/index.html`; report the count.
 - **Warnings** (a STEP with no bodies, or fewer solids than the distinct bodies Fusion showed): the
   `.f3d` archive is still the complete copy; report the count.
+
+For parsing progress, use `python3 scripts/autorun.py status OUT --json`. It prints one JSON object with numeric facts only; see `docs/status-json.md`. Exit codes match text status.
