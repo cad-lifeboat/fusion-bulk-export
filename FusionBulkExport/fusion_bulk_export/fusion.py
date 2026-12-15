@@ -1071,7 +1071,7 @@ def thumbnail_future(data_file):
 
 def save_thumbnail(future, path, staging):
     """Write the thumbnail to path if it has arrived; the path, or None. Never waits and never
-    raises: a thumbnail is a convenience, so anything unexpected means no thumbnail."""
+    raises except on a full disk: other thumbnail failures remain optional."""
     staged = None
     try:
         if future is None:
@@ -1093,8 +1093,9 @@ def save_thumbnail(future, path, staging):
             saved = True
         if saved:
             return staging.place(staged, path)
-    except Exception:
-        pass
+    except Exception as error:
+        if disk_full(error):
+            raise
     # Only the staged file can be half-written; whatever is at path (an earlier thumbnail, or a
     # file the user put there) is never removed.
     try:

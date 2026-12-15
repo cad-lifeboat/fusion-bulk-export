@@ -1699,8 +1699,10 @@ class Exporter:
                 self.run_info.update(finished=now(), counts=counts, found=found)
                 try:
                     self.save()
-                except OSError:
-                    if stopping is None:
+                except OSError as error:
+                    if disk_full(error):
+                        self.run_info.update(stopped_reason='The disk is full.', stopped_code='disk_full')
+                    elif stopping is None:
                         raise  # with a stop reason, the folder is known to be unusable
                 self.log('run finished ' + json.dumps(counts))
         return counts

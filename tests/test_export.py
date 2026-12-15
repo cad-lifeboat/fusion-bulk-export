@@ -2,6 +2,7 @@ import csv
 import errno
 import io
 import os
+import shutil
 import subprocess
 import sys
 import json
@@ -1249,6 +1250,107 @@ class ExportTests(unittest.TestCase):
         self.assertEqual((a.calls, b.calls), (1, 0))  # no second attempt, no next design
         self.assertEqual(self.manifest['entries'][0]['status'], 'failed')
         self.assertTrue(all(d.closed for d in a.documents))
+
+    def test_disk_full_write_boundaries_resume(self):
+        from contextlib import ExitStack
+        from fusion_bulk_export import staging
+        import builtins
+
+        for windows in (False, True):
+            for boundary in ('staging', 'step', 'move', 'move_step', 'move_thumbnail', 'thumbnail',
+                             'journal', 'manifest', 'recovery', 'html', 'csv'):
+                with self.subTest(windows=windows, boundary=boundary):
+                    root = self.root / ('%s-%s' % (windows, boundary))
+                    a, b, c = [fake.File(identity=str(n)) for n in range(3)]
+                    data = fake.data([a, b, c])
+                    exporter = Exporter(root, self.adapter)
+                    error = OSError(errno.ENOSPC if not windows else errno.EIO, 'Synthetic disk full')
+                    if windows:
+                        error.winerror = 112
+                    fired = []
+                    real_open = builtins.open
+                    real_replace = staging.replace_file
+
+                    class FullStream:
+                        def __init__(self, stream):
+                            self.stream = stream
+
+                        def __enter__(self):
+                            self.stream.__enter__()
+                            return self
+
+                        def __exit__(self, *args):
+                            return self.stream.__exit__(*args)
+
+                        def __getattr__(self, name):
+                            return getattr(self.stream, name)
+
+                        def write(self, value):
+                            self.stream.write(value[:max(1, len(value) // 2)])
+                            fired.append(True)
+                            raise error
+
+                    def opening(path, mode='r', *args, **kwargs):
+                        stream = real_open(path, mode, *args, **kwargs)
+                        path = Path(path)
+                        writing = any(flag in mode for flag in ('w', 'a', '+'))
+                        matches = {
+                            'staging': path.parent.name == '.staging' and path.suffix == '.f3d',
+                            'step': path.parent.name == '.staging' and path.suffix == '.step',
+                            'thumbnail': path.parent.name == '.staging' and path.suffix == '.png',
+                            'journal': path.name == 'manifest.journal',
+                            'manifest': path.name == 'manifest.json.tmp',
+                            'html': path.name == 'index.html.tmp',
+                            'csv': path.name == 'index.csv.tmp',
+                        }
+                        if writing and b.calls and not fired and matches.get(boundary, False):
+                            return FullStream(stream)
+                        return stream
+
+                    def replacing(source, target):
+                        if (boundary in ('move', 'move_step', 'move_thumbnail') and b.calls and not fired
+                                and Path(target).suffix == {'move': '.f3d', 'move_step': '.step',
+                                                           'move_thumbnail': '.png'}[boundary]):
+                            fired.append(True)
+                            raise error
+                        return real_replace(source, target)
+
+                    real_copy = shutil.copyfile
+
+                    def copying(source, target, **kwargs):
+                        # The system copies without calling the stream's write.
+                        if (boundary == 'recovery' and b.calls and not fired
+                                and str(target).endswith('manifest.json.recovery.tmp')):
+                            fired.append(True)
+                            raise error
+                        return real_copy(source, target, **kwargs)
+
+                    with ExitStack() as stack:
+                        stack.enter_context(patch('shutil.copyfile', copying))
+                        stack.enter_context(patch('builtins.open', opening))
+                        stack.enter_context(patch('io.open', opening))
+                        stack.enter_context(patch.object(staging, 'replace_file', replacing))
+                        exporter.run(data)
+                        if boundary in ('html', 'csv'):
+                            with self.assertRaises(OSError):
+                                report.write(exporter)
+                    self.assertTrue(fired)
+                    self.assertEqual(exporter.run_info['stopped_code'], 'disk_full')
+                    first = next(e for e in exporter.manifest['entries'] if e['id'] == '0')
+                    self.assertEqual(first['status'], 'done')
+                    before = {f['path']: (root / f['path']).read_bytes() for f in first['files']}
+                    # Every published archive and STEP is complete, even if its sibling failed.
+                    from fusion_bulk_export import checks
+                    checks.inline(list(root.rglob('*.f3d')))
+                    checks.inline(list(root.rglob('*.step')))
+                    resumed = Exporter(root, self.adapter)
+                    counts = resumed.run(data)
+                    self.assertIsNone(resumed.run_info['stopped_code'])
+                    self.assertEqual(counts['failed'], 0)
+                    self.assertEqual(len([e for e in resumed.manifest['entries'] if e['status'] == 'done']), 3)
+                    self.assertEqual(a.calls, 1)
+                    for path, content in before.items():
+                        self.assertEqual((root / path).read_bytes(), content)
 
     def test_fusion_error_with_little_free_space_counts_as_full(self):
         file = fake.File()
