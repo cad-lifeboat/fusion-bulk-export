@@ -18,6 +18,25 @@ launcher = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(launcher)
 
 
+# Every existing status fixture, including summary-only callers in other test
+# modules, also exercises the real --json command against the published schema.
+from tests.status_schema import validate as validate_status
+
+_original_summary = launcher.summary
+
+
+def _validated_summary(output, facts=None):
+    lines = _original_summary(output, facts)
+    stream = io.StringIO()
+    with patch.object(launcher, 'summary', _original_summary), contextlib.redirect_stdout(stream):
+        assert launcher.main(['status', str(output), '--json']) == 0
+    validate_status(json.loads(stream.getvalue()))
+    return lines
+
+
+launcher.summary = _validated_summary
+
+
 class LauncherTests(unittest.TestCase):
     def setUp(self):
         self.temp = LinkedTemporaryDirectory()  # as macOS and Windows temporary folders are

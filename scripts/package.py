@@ -56,15 +56,22 @@ def build(out_dir=ROOT / 'dist', root=ROOT):
     out_dir.mkdir(parents=True, exist_ok=True)
     target = out_dir / ('%s.zip' % top)
     readme = _text(packaging / 'README.txt', '\r\n').replace(b'{version}', current.encode('ascii'))
+    # Collect every entry before writing so generated files and installers are sorted too.
+    entries = {
+        top + '/README.txt': (readme, 0o644),
+        '%s/%s' % (top, MAC_INSTALLER): (_text(packaging / MAC_INSTALLER, '\n'), 0o755),
+        '%s/%s' % (top, WINDOWS_INSTALLER): (_text(packaging / WINDOWS_INSTALLER, '\r\n'), 0o644),
+    }
+    for path, relative in files(root):
+        entries['%s/%s/%s' % (top, NAME, relative.as_posix())] = (path.read_bytes(), 0o644)
+    entries['%s/%s/LICENSE' % (top, NAME)] = ((root / 'LICENSE').read_bytes(), 0o644)
+    # The same stamp install.py writes: the launcher compares it with a checkout's.
+    entries['%s/%s/%s' % (top, NAME, install.STAMP)] = (
+        install.stamp_text(root / NAME).encode('utf-8'), 0o644)
     with zipfile.ZipFile(str(target), 'w', zipfile.ZIP_DEFLATED) as archive:
-        _add(archive, top + '/README.txt', readme)
-        _add(archive, '%s/%s' % (top, MAC_INSTALLER), _text(packaging / MAC_INSTALLER, '\n'), 0o755)
-        _add(archive, '%s/%s' % (top, WINDOWS_INSTALLER), _text(packaging / WINDOWS_INSTALLER, '\r\n'))
-        for path, relative in files(root):
-            _add(archive, '%s/%s/%s' % (top, NAME, relative.as_posix()), path.read_bytes())
-        _add(archive, '%s/%s/LICENSE' % (top, NAME), (root / 'LICENSE').read_bytes())
-        # The same stamp install.py writes: the launcher compares it with a checkout's.
-        _add(archive, '%s/%s/%s' % (top, NAME, install.STAMP), install.stamp_text(root / NAME).encode('utf-8'))
+        for name in sorted(entries):
+            data, mode = entries[name]
+            _add(archive, name, data, mode)
     return target
 
 

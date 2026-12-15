@@ -1,0 +1,571 @@
+{
+  "type": "object",
+  "properties": {
+    "stop_requested": {
+      "type": "integer",
+      "enum": [
+        0,
+        1
+      ]
+    },
+    "report_available": {
+      "type": "integer",
+      "enum": [
+        0,
+        1
+      ]
+    },
+    "canceled": {
+      "type": "integer",
+      "enum": [
+        0,
+        1
+      ]
+    },
+    "errors": {
+      "type": "number"
+    },
+    "discovery_errors": {
+      "type": "number"
+    },
+    "tool_libraries_warning": {
+      "type": "integer",
+      "enum": [
+        0,
+        1
+      ]
+    },
+    "stopped": {
+      "type": "integer",
+      "enum": [
+        0,
+        1
+      ]
+    },
+    "found": {
+      "type": "number"
+    },
+    "bytes": {
+      "type": "number"
+    },
+    "free_bytes": {
+      "type": "number"
+    },
+    "low_memory": {
+      "type": "integer",
+      "enum": [
+        0,
+        1
+      ]
+    },
+    "low_space": {
+      "type": "integer",
+      "enum": [
+        0,
+        1
+      ]
+    },
+    "step": {
+      "type": "integer",
+      "enum": [
+        0,
+        1
+      ]
+    },
+    "archive": {
+      "type": "integer",
+      "enum": [
+        0,
+        1
+      ]
+    },
+    "format_problems": {
+      "type": "number"
+    },
+    "unsupported": {
+      "type": "number"
+    },
+    "warnings": {
+      "type": "number"
+    },
+    "hidden_bodies_left_out": {
+      "type": "number"
+    },
+    "links_failed": {
+      "type": "number"
+    },
+    "links_unreadable": {
+      "type": "number"
+    },
+    "slow": {
+      "type": "number"
+    },
+    "assemblies": {
+      "type": "number"
+    },
+    "assemblies_without_step": {
+      "type": "number"
+    },
+    "inserted_designs_missing": {
+      "type": "number"
+    },
+    "links_out_of_date": {
+      "type": "number"
+    },
+    "counts": {
+      "type": "object",
+      "properties": {
+        "exported": {
+          "type": "number"
+        },
+        "up_to_date": {
+          "type": "number"
+        },
+        "files": {
+          "type": "number"
+        },
+        "files_up_to_date": {
+          "type": "number"
+        },
+        "skipped": {
+          "type": "number"
+        },
+        "failed": {
+          "type": "number"
+        },
+        "unsupported": {
+          "type": "number"
+        },
+        "drawings": {
+          "type": "number"
+        },
+        "drawings_up_to_date": {
+          "type": "number"
+        },
+        "electronics": {
+          "type": "number"
+        },
+        "electronics_up_to_date": {
+          "type": "number"
+        },
+        "done": {
+          "type": "number"
+        }
+      },
+      "additionalProperties": false
+    },
+    "stop_reason": {
+      "type": "object",
+      "properties": {
+        "memory": {
+          "type": "integer",
+          "enum": [
+            0,
+            1
+          ]
+        },
+        "account_changed": {
+          "type": "integer",
+          "enum": [
+            0,
+            1
+          ]
+        },
+        "failing": {
+          "type": "integer",
+          "enum": [
+            0,
+            1
+          ]
+        },
+        "disk_full": {
+          "type": "integer",
+          "enum": [
+            0,
+            1
+          ]
+        },
+        "output_missing": {
+          "type": "integer",
+          "enum": [
+            0,
+            1
+          ]
+        },
+        "output_unwritable": {
+          "type": "integer",
+          "enum": [
+            0,
+            1
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "moved": {
+      "type": "object",
+      "properties": {
+        "versions": {
+          "type": "number"
+        },
+        "files": {
+          "type": "number"
+        },
+        "kept": {
+          "type": "number"
+        },
+        "errors": {
+          "type": "number"
+        }
+      },
+      "additionalProperties": false
+    },
+    "removed": {
+      "type": "object",
+      "properties": {
+        "versions": {
+          "type": "number"
+        },
+        "files": {
+          "type": "number"
+        },
+        "kept": {
+          "type": "number"
+        },
+        "errors": {
+          "type": "number"
+        }
+      },
+      "additionalProperties": false
+    },
+    "tool_libraries": {
+      "type": "object",
+      "properties": {
+        "exported": {
+          "type": "number"
+        },
+        "tools_exported": {
+          "type": "number"
+        },
+        "up_to_date": {
+          "type": "number"
+        },
+        "moved": {
+          "type": "number"
+        },
+        "kept": {
+          "type": "number"
+        },
+        "removed": {
+          "type": "number"
+        },
+        "failed": {
+          "type": "number"
+        },
+        "unreadable": {
+          "type": "number"
+        }
+      },
+      "additionalProperties": false
+    },
+    "memory": {
+      "type": "object",
+      "properties": {
+        "last_rss": {
+          "type": "number"
+        },
+        "peak_rss": {
+          "type": "number"
+        },
+        "start_rss": {
+          "type": "number"
+        },
+        "runs": {
+          "type": "number"
+        }
+      },
+      "additionalProperties": false
+    },
+    "folder_tool_libraries": {
+      "type": "object",
+      "properties": {
+        "done": {
+          "type": "number"
+        },
+        "failed": {
+          "type": "number"
+        },
+        "tools": {
+          "type": "number"
+        }
+      },
+      "additionalProperties": false
+    },
+    "pauses": {
+      "type": "object",
+      "properties": {
+        "stall_max_seconds": {
+          "type": "number"
+        },
+        "stalls_over_5s": {
+          "type": "number"
+        }
+      },
+      "additionalProperties": false
+    },
+    "drawing_run": {
+      "type": "object",
+      "properties": {
+        "exported": {
+          "type": "number"
+        },
+        "up_to_date": {
+          "type": "number"
+        },
+        "crashed": {
+          "type": "number"
+        },
+        "skipped": {
+          "type": "number"
+        }
+      },
+      "additionalProperties": false
+    },
+    "electronics_run": {
+      "type": "object",
+      "properties": {
+        "exported": {
+          "type": "number"
+        },
+        "up_to_date": {
+          "type": "number"
+        },
+        "crashed": {
+          "type": "number"
+        },
+        "skipped": {
+          "type": "number"
+        }
+      },
+      "additionalProperties": false
+    },
+    "f3z": {
+      "type": "object",
+      "properties": {
+        "built": {
+          "type": "number"
+        },
+        "stale": {
+          "type": "number"
+        },
+        "not_built": {
+          "type": "number"
+        },
+        "missing": {
+          "type": "number"
+        },
+        "recorded": {
+          "type": "number"
+        }
+      },
+      "additionalProperties": false
+    },
+    "groups": {
+      "type": "object",
+      "properties": {
+        "manifest": {
+          "type": "object",
+          "properties": {
+            "entries": {
+              "type": "number"
+            },
+            "done": {
+              "type": "number"
+            },
+            "failed": {
+              "type": "number"
+            },
+            "skipped": {
+              "type": "number"
+            },
+            "unsupported": {
+              "type": "number"
+            },
+            "crashed": {
+              "type": "number"
+            },
+            "moved": {
+              "type": "number"
+            },
+            "removed": {
+              "type": "number"
+            }
+          },
+          "additionalProperties": false
+        },
+        "designs": {
+          "type": "object",
+          "properties": {
+            "entries": {
+              "type": "number"
+            },
+            "done": {
+              "type": "number"
+            },
+            "failed": {
+              "type": "number"
+            },
+            "skipped": {
+              "type": "number"
+            },
+            "unsupported": {
+              "type": "number"
+            },
+            "crashed": {
+              "type": "number"
+            },
+            "moved": {
+              "type": "number"
+            },
+            "removed": {
+              "type": "number"
+            }
+          },
+          "additionalProperties": false
+        },
+        "drawings": {
+          "type": "object",
+          "properties": {
+            "entries": {
+              "type": "number"
+            },
+            "done": {
+              "type": "number"
+            },
+            "failed": {
+              "type": "number"
+            },
+            "skipped": {
+              "type": "number"
+            },
+            "unsupported": {
+              "type": "number"
+            },
+            "crashed": {
+              "type": "number"
+            },
+            "moved": {
+              "type": "number"
+            },
+            "removed": {
+              "type": "number"
+            }
+          },
+          "additionalProperties": false
+        },
+        "electronics": {
+          "type": "object",
+          "properties": {
+            "entries": {
+              "type": "number"
+            },
+            "done": {
+              "type": "number"
+            },
+            "failed": {
+              "type": "number"
+            },
+            "skipped": {
+              "type": "number"
+            },
+            "unsupported": {
+              "type": "number"
+            },
+            "crashed": {
+              "type": "number"
+            },
+            "moved": {
+              "type": "number"
+            },
+            "removed": {
+              "type": "number"
+            }
+          },
+          "additionalProperties": false
+        },
+        "files": {
+          "type": "object",
+          "properties": {
+            "entries": {
+              "type": "number"
+            },
+            "done": {
+              "type": "number"
+            },
+            "failed": {
+              "type": "number"
+            },
+            "skipped": {
+              "type": "number"
+            },
+            "unsupported": {
+              "type": "number"
+            },
+            "crashed": {
+              "type": "number"
+            },
+            "moved": {
+              "type": "number"
+            },
+            "removed": {
+              "type": "number"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "timing": {
+      "type": "object",
+      "properties": {
+        "designs": {
+          "type": "number"
+        },
+        "total_seconds": {
+          "type": "number"
+        },
+        "seconds_per_step": {
+          "type": "object",
+          "properties": {
+            "open": {
+              "type": "number"
+            },
+            "step": {
+              "type": "number"
+            },
+            "f3d": {
+              "type": "number"
+            },
+            "formats": {
+              "type": "number"
+            },
+            "other": {
+              "type": "number"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false,
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Fusion Bulk Export numeric status",
+  "description": "Optional numeric facts only. Keys are fixed and never contain account names. New facts require a schema update.",
+  "required": [
+    "stop_requested",
+    "report_available"
+  ]
+}

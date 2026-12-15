@@ -50,7 +50,8 @@ def is_runtime(relative):
     if any(part in RUNTIME_DIRS for part in parts[:-1]):
         return True
     name = parts[-1]
-    return name in RUNTIME_DIRS or name in RUNTIME_FILES or name.endswith(RUNTIME_SUFFIXES)
+    return (name.startswith(('.', '#')) or name.endswith('~')
+            or name in RUNTIME_DIRS or name in RUNTIME_FILES or name.endswith(RUNTIME_SUFFIXES))
 
 
 def addin_files(source=SOURCE):

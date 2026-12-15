@@ -1,7 +1,8 @@
 # JSON status
 
 Run `python3 scripts/autorun.py status OUT --json` for one JSON object on stdout.
-Exit codes match text status. Values are numbers or objects of numbers; flags use
+The [JSON Schema](status-json.schema.json) uses draft 2020-12 and describes the
+allowed fixed keys and numeric values. Exit codes match text status. Values are numbers or objects of numbers; flags use
 0 and 1. Names, paths, and error messages are omitted. Missing facts are omitted.
 An empty folder has only stop_requested and report_available.
 

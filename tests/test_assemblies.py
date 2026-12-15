@@ -126,7 +126,7 @@ class ReportTests(unittest.TestCase):
         section = text[text.index('Assemblies with inserted designs'):text.index('<h2>Designs</h2>')]
         self.assertIn('<b>Box &amp; lid v1</b>', section)
         self.assertIn('<a href="Hub/Proj/Assemblies/">Proj / Assemblies</a>', section)
-        self.assertIn('<a href="Hub/Proj/Assemblies/Box%20%26%20lid%20v1.step">STEP</a>', section)
+        self.assertIn('<a href="Hub/Proj/Assemblies/Box%20%26%20lid%20v1.step" aria-label="Box &amp; lid: STEP">STEP</a>', section)
         self.assertIn('<a href="Hub/Proj/Parts/Screw%20%3Cm3%3E%20v1.f3d">Screw &lt;m3&gt;</a>', section)
         self.assertIn('Missing hinge <span class="muted">(not in this export)</span>', section)
         self.assertNotIn('Plain', section)

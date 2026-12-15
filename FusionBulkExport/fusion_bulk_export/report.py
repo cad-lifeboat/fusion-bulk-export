@@ -298,6 +298,7 @@ table { border-collapse: collapse; width: 100%; } th, td { text-align: left; ver
   float: left; margin-right: 8px; } .warn { color: var(--warn); } .stop { border-left: 4px solid var(--bad); padding: 4px 12px; }
 .views { margin: 0 0 8px; } .views button { font: inherit; color: var(--text); background: var(--bg);
   border: 1px solid var(--line); padding: 4px 14px; cursor: pointer; }
+.views button:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
 .views button[aria-pressed="true"] { background: var(--line); font-weight: 600; }
 .group { margin: 0 0 12px; content-visibility: auto; contain-intrinsic-size: auto 480px; }
 .group:not([open]) { content-visibility: visible; }
@@ -353,9 +354,9 @@ def counts_html(counts):
 def table_html(rows, heading, column):
     """One table of items (designs, or other files). With heading None, the table only."""
     esc = html.escape
-    out = ['%s<table><thead><tr><th>Status</th><th>Project</th><th>Folder</th><th>%s</th>'
-           '<th>Files</th><th>Reason and next step</th></tr></thead><tbody>'
-           % ('' if heading is None else '<h2>%s</h2>' % esc(heading), esc(column))]
+    out = ['%s<table aria-label="%s"><thead><tr><th scope="col">Status</th><th scope="col">Project</th><th scope="col">Folder</th><th scope="col">%s</th>'
+           '<th scope="col">Files</th><th scope="col">Reason and next step</th></tr></thead><tbody>'
+           % ('' if heading is None else '<h2>%s</h2>' % esc(heading), esc(heading or 'Designs'), esc(column))]
     for row in rows:
         files = file_links(row)
         if row.get('step_off'):
@@ -409,11 +410,13 @@ def file_links(row):
     """The links to an item's files, labeled as the report labels them."""
     esc = html.escape
     roles = row.get('roles') or [None] * len(row['files'])
-    return ' '.join('<a href="%s">%s</a>' % (esc(link(path)), esc(ROLE_LABEL.get(role) if row['kind'] in ('design', 'drawing', 'electronics')
-                                                                  and role in ROLE_LABEL else (
-                                                                      path.rsplit('.', 1)[-1].upper()
-                                                                      if '.' in path.rsplit('/', 1)[-1] else 'File')))
-                    for path, role in zip(row['files'], roles))
+    links = []
+    for path, role in zip(row['files'], roles):
+        label = (ROLE_LABEL[role] if row['kind'] in ('design', 'drawing', 'electronics') and role in ROLE_LABEL
+                 else path.rsplit('.', 1)[-1].upper() if '.' in path.rsplit('/', 1)[-1] else 'File')
+        links.append('<a href="%s" aria-label="%s">%s</a>' % (
+            esc(link(path)), esc('%s: %s' % (row['name'], label)), esc(label)))
+    return ' '.join(links)
 
 
 def picture_groups(rows):
@@ -631,7 +634,9 @@ def assemblies_html(assemblies, manifest=None, run_info=None):
             where = '<a href="%s/">%s</a>' % (esc(link(archive.rsplit('/', 1)[0])), esc(where or 'folder'))
         else:
             where = esc(where)
-        own = ' '.join('<a href="%s">%s</a>' % (esc(link(info['path'])), esc(ROLE_LABEL[file_role(info)]))
+        own = ' '.join('<a href="%s" aria-label="%s">%s</a>' % (
+            esc(link(info['path'])), esc('%s: %s' % (entry.get('name') or '', ROLE_LABEL[file_role(info)])),
+            esc(ROLE_LABEL[file_role(info)]))
                        for info in files if file_role(info) in ('archive', 'step', 'iges', 'sat', 'smt', 'stl', '3mf', 'obj', 'usd'))
         bundle = bundle_info(entry)
         if bundle:
@@ -670,8 +675,8 @@ def tool_libraries_html(manifest, run_info=None):
             problem.get('location') or 'Fusion', problem.get('error') or 'unknown reason')))
     if not found:
         return out
-    out.append('<table><thead><tr><th>Status</th><th>Location</th><th>Folder</th><th>Library</th><th>Tools</th>'
-               '<th>File</th><th>Notes</th></tr></thead><tbody>')
+    out.append('<table aria-label="Tool libraries"><thead><tr><th scope="col">Status</th><th scope="col">Location</th><th scope="col">Folder</th><th scope="col">Library</th><th scope="col">Tools</th>'
+               '<th scope="col">File</th><th scope="col">Notes</th></tr></thead><tbody>')
     for entry in found:
         status = entry.get('status') or ''
         label = 'Saved' if status == 'done' else LABEL.get(status, status)
@@ -760,7 +765,7 @@ def render_csv(manifest, run_info):
                      'reason', 'next_step', 'warnings', 'thumbnail', 'kind', 'file', 'has_links', 'links',
                      'links_out_of_date', 'fusion_error', 'links_unreadable', 'slow_seconds', 'note',
                      'location', 'tools', 'inserted_designs', 'f3z', 'up_axis',
-                     'dxf', 'dwg', 'pdf', 'extra_formats', 'format_problems'])
+                     'dxf', 'dwg', 'pdf', 'extra_formats', 'format_problems', 'export_seconds', 'slowest_step'])
     extra_roles = [r for r in ROLE_LABEL if r in ('iges', 'sat', 'smt', 'stl', '3mf', 'obj', 'obj_material', 'usd')]
     for row in items(manifest, run_info):
         design = row['kind'] != 'file'
@@ -769,6 +774,9 @@ def render_csv(manifest, run_info):
             by_role.setdefault(role, path)
         extra = '; '.join('%s: %s' % (ROLE_LABEL[role], path) for path, role in zip(row['files'], row['roles'])
                           if role in extra_roles) if row['kind'] == 'design' else ''
+        timings = (row.get('step_seconds') or {}) if row['kind'] == 'design' else {}
+        slowest = min(timings, key=lambda name: (-timings[name], name)) if timings else ''
+        seconds = row.get('slow_seconds') if row['kind'] == 'design' else None
         archive = (ARCHIVE_NOT_REQUESTED if row.get('archive_off') else by_role.get('archive', '')) if design else ''
         step = (STEP_NOT_REQUESTED if row.get('step_off') else by_role.get('step', '')) if design else ''
         write_row([row['status'], row['hub'], row['project'], row['folder'], row['name'],
@@ -780,7 +788,8 @@ def render_csv(manifest, run_info):
                          row['slow_seconds'] or '', row.get('note') or row.get('kept') or '', '', '',
                          '; '.join(inserted_text(design) for design in row['inserted']), row['f3z'],
                          row.get('up_axis') or '', by_role.get('dxf', ''), by_role.get('dwg', ''),
-                         by_role.get('pdf', ''), extra, row.get('format_problems') or ''])
+                         by_role.get('pdf', ''), extra, row.get('format_problems') or '',
+                         '' if seconds is None else seconds, slowest])
     for status, reason, label in ((MOVED, 'Older version moved to the %s folder on %%s' % OLDER_FOLDER, 'Moved: '),
                                   (REMOVED, 'Older version deleted from this folder on %s', 'Deleted: ')):
         # One row per moved or deleted older version: its status, and its files in note.
@@ -791,7 +800,7 @@ def render_csv(manifest, run_info):
                              '' if entry.get('version') is None else entry['version'], '', '',
                              reason % str(entry.get(OLDER_WORDS[status]['field']) or '')[:10],
                              '', '', '', 'design', '', '', '', '', '', '', '',
-                             (label + '; '.join(paths)) if paths else '', '', '', '', '', '', '', '', '', '', ''])
+                             (label + '; '.join(paths)) if paths else '', '', '', '', '', '', '', '', '', '', '', '', ''])
     for entry in toollibs.entries(manifest):
         # One row per tool library (kind tool_library): its location and tool count in the last
         # two columns, its name in "design", its .json in "file".
@@ -800,7 +809,7 @@ def render_csv(manifest, run_info):
                          '', '', '', (entry.get('error') or '') if entry.get('status') == 'failed' else '', '', '', '',
                          toollibs.KIND, entry.get('path') or '', '', '', '', '', '', '',
                          '; '.join(toollibs.entry_notes(entry, run_info)), entry.get('location') or '',
-                         '' if tools is None else tools, '', '', '', '', '', '', '', ''])
+                         '' if tools is None else tools, '', '', '', '', '', '', '', '', '', ''])
     return stream.getvalue()
 
 
