@@ -716,6 +716,19 @@ class LauncherTests(unittest.TestCase):
                          'Counts: 0 exported now, 1 already up to date, 0 other files saved, '
                          '2 other files already up to date, 0 skipped, 0 failed')
 
+    def test_status_pause_wording(self):
+        out = self.root / 'out'
+        out.mkdir()
+        for run in ({'stall_max_seconds': 8.26, 'stalls_over_5s': 2},
+                    {'stall_max_seconds': 0, 'stalls_over_5s': 0}, {}):
+            (out / 'manifest.json').write_text(json.dumps(dict(entries=[], runs=[run])))
+            text = '\n'.join(launcher.summary(out))
+            if run:
+                self.assertIn('Fusion paused at most %.1f s; %d times over 5 s (Not Responding)' % (
+                    run['stall_max_seconds'], run['stalls_over_5s']), text)
+            else:
+                self.assertNotIn('Fusion paused', text)
+
     def test_status_counts_slow_items_without_names(self):
         out = self.root / 'out'
         out.mkdir()
