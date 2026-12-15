@@ -17,6 +17,8 @@ from fusion_bulk_export.autorun import run_autorun
 
 class AutorunTests(unittest.TestCase):
     def setUp(self):
+        from tests.fusion_time import use_virtual_time
+        use_virtual_time(self)
         import adsk
         adsk.doEvents = lambda: None
         adsk.core.CommandEventHandler = object
