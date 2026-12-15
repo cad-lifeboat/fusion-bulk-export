@@ -1222,14 +1222,14 @@ class Exporter:
         return WINDOWS_NAME_LIMIT if self.platform == 'win32' else NAME_LIMIT
 
     def mark_long_path(self, entry):
-        """On Windows, long_path: true on an entry with a file whose full path is over 260
+        """On Windows, long_path: true on an entry with a file whose full path is over 259
         characters: it is written (with the long-path prefix), but Explorer, many programs, and
         Fusion's own Open cannot use it. The report lists such items."""
         entry.pop('long_path', None)
         if self.platform != 'win32':
             return
         infos = list(entry.get('files') or []) + [entry.get('thumbnail') or {}]
-        if any(info.get('path') and windows_length(self.root / info['path']) > 260 for info in infos):
+        if any(info.get('path') and windows_length(self.root / info['path']) > WINDOWS_LIMIT for info in infos):
             entry['long_path'] = True
 
     def hold(self, entry, paths=None):

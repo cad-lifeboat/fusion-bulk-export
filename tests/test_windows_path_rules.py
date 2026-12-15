@@ -19,7 +19,7 @@ class WindowsPathRulesTests(unittest.TestCase):
     def test_report_boundary_uses_full_windows_path(self):
         for root in ('C:\\', 'C:\\out', 'C:\\out\\',
                      '\\\\server\\share\\out', '\\\\server\\share\\out\\'):
-            for length in (260, 261):
+            for length in (259, 260):  # Windows' 260 counts the closing NUL
                 with self.subTest(root=root, length=length), patch.object(core.os, 'path', ntpath):
                     exporter = self.exporter(root)
                     relative = 'x' * (length - len(ntpath.join(root, '')) - 4) + '.f3d'
@@ -30,8 +30,8 @@ class WindowsPathRulesTests(unittest.TestCase):
                         info = dict(path=relative)
                         entry[field] = [info] if field == 'files' else info
                         exporter.mark_long_path(entry)
-                        self.assertEqual(bool(entry.get('long_path')), length > 260)
-                        self.assertEqual(report.long_path_count(dict(entries=[entry])), int(length > 260))
+                        self.assertEqual(bool(entry.get('long_path')), length > 259)
+                        self.assertEqual(report.long_path_count(dict(entries=[entry])), int(length > 259))
 
     def test_output_root_boundary_and_normalization(self):
         for prefix in ('C:\\', '\\\\server\\share\\'):

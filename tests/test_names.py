@@ -75,7 +75,7 @@ class NamesTests(unittest.TestCase):
                         if reverse:
                             files.reverse()
                         data = fake.data(files)
-                        def allocate(suffixes):
+                        def allocate():
                             from fusion_bulk_export.core import walk
                             options = ({'prepare': exporter.prepare_names}
                                        if hasattr(exporter, 'prepare_names') else {})

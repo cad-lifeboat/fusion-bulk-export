@@ -277,7 +277,7 @@ class ReportTests(unittest.TestCase):
         self.assertLess(text.index('<h2>Designs</h2>'), text.index('<h2>Other files</h2>'))
         self.assertLess(text.index('<h2>Other files</h2>'), text.index('Spec'))
         self.assertIn('Other files saved: <b>1</b>', text)
-        self.assertIn('href="Hub/Proj/Spec.pdf">PDF</a>', text)
+        self.assertIn('href="Hub/Proj/Spec.pdf" aria-label="Spec: PDF">PDF</a>', text)
         # A file type Fusion cannot export, recorded as a skip by an older version, reads as not supported.
         self.assertIn('<td class="unsupported">Not supported</td>', text)
         self.assertIn('use File &gt; Export', text)

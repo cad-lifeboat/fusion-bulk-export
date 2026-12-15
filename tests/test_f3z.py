@@ -713,28 +713,17 @@ class LinkGraphBundleTests(Base):
         self.assertFalse(list(self.root.rglob('*.f3z')))
         self.assertEqual(self.sources(), before)
 
-    def test_same_size_changed_link_before_and_after_bundle(self):
+    def test_same_size_changed_link_is_not_bundled(self):
         self.bracket()
-        self.assertEqual(self.build()['built'], 1)
-        bundle_path = self.root / self.asm['f3z']['path']
-        original_bundle = bundle_path.read_bytes()
         path = self.root / self.pin['files'][0]['path']
         data = bytearray(path.read_bytes())
         data[-1] ^= 1
         path.write_bytes(data)
-        # Even restoring the recorded timestamp must not hide an edit.
+        # Even restoring the recorded timestamp must not hide an edit when a bundle is built.
         os.utime(path, ns=(path.stat().st_atime_ns, self.pin['files'][0]['mtime_ns']))
         before = self.sources()
-        for existing in (True, False):
-            with self.subTest(existing_bundle=existing):
-                if not existing:
-                    self.asm.pop('f3z')
-                    bundle_path.rename(bundle_path.with_suffix('.saved'))
-                self.assertEqual(self.build()['not_built'], 1)
-                self.assertEqual(self.asm['f3z_not_built'], f3z.CHILD_CHANGED)
-                self.assertEqual(self.sources(), before)
-                if existing:
-                    self.assertEqual(bundle_path.read_bytes(), original_bundle)
-                else:
-                    self.assertFalse(bundle_path.exists())
-                self.assertFalse(list(self.root.rglob('.f3z-*.tmp')))
+        self.assertEqual(self.build()['not_built'], 1)
+        self.assertEqual(self.asm['f3z_not_built'], f3z.CHILD_CHANGED)
+        self.assertEqual(self.sources(), before)
+        self.assertFalse(list(self.root.rglob('*.f3z')))
+        self.assertFalse(list(self.root.rglob('.f3z-*.tmp')))

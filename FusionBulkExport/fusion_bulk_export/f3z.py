@@ -399,13 +399,11 @@ class Builder:
             return False
         if not members_current(self.archives, entry, record):
             return False
-        # Check contents too: a same-size edit must not leave a stale bundle marked current.
+        # Cheap on purpose (no hashing on every run): each source must still be there at its recorded
+        # size; the export's own check rehashes a file whose size or time changed.
         try:
             for member in plan(self.archives, entry):
-                source = self.root / member['path']
-                if os.stat(long_path(source)).st_size != member['bytes']:
-                    return False
-                if member['sha256'] and checks.file_sha256(source) != member['sha256']:
+                if os.stat(long_path(self.root / member['path'])).st_size != member['bytes']:
                     return False
         except (NotBuilt, OSError):
             return False

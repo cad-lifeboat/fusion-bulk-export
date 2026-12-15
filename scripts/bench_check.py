@@ -1,7 +1,7 @@
 """Benchmark check_folder on synthetic data; no Fusion or account data needed.
 
-Run from the repository root. Temporary exports stay in .lane for inspection.
-Peak RSS includes the Python interpreter, imports and manifest, but not generation.
+Run from the repository root. The synthetic export is deleted at the end.
+Peak RSS includes the Python interpreter, its imports, and the manifest, but not generation.
 RSS measurement requires Linux or macOS. Timings use the warm filesystem cache.
 """
 import argparse
@@ -70,9 +70,11 @@ def main():
         return
     if args.designs < 1 or not 0 < args.size_mib <= 1024:
         parser.error('designs must be positive and size-mib must be in (0, 1024]')
-    lane = ROOT / '.lane'
-    lane.mkdir(exist_ok=True)
-    root = Path(tempfile.mkdtemp(prefix='bench-check-', dir=lane))
+    with tempfile.TemporaryDirectory(prefix='bench-check-') as folder:
+        measure(Path(folder), parser, args)
+
+
+def measure(root, parser, args):
     build(root, args.designs, args.size_mib)
     print('designs=%d payload MiB per format=%.4f; warm cache; 3 fresh processes per mode'
           % (args.designs, args.size_mib), flush=True)
@@ -98,7 +100,7 @@ def main():
         print('workers=%s median=%.4f s peak RSS=%.2f MiB samples=%s'
               % (workers if workers is not None else 'default', medians[workers],
                  max(s['peak_mib'] for s in samples),
-                 ', '.join('%.4f' % s['seconds'] for s in samples)), flush=True)
+                 ' '.join('%.4f' % s['seconds'] for s in samples)), flush=True)
     print('speedup=%.3fx' % (medians[1] / medians[None]), flush=True)
 
 
