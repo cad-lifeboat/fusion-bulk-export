@@ -8,8 +8,6 @@ import json
 import os
 from pathlib import Path
 import stat
-import subprocess
-import sys
 import tempfile
 from types import SimpleNamespace as NS
 import unittest
@@ -24,14 +22,20 @@ from fusion_bulk_export import jobs  # noqa: E402
 REQUESTED = '2026-11-23T09:31:00+00:00'
 
 
-def dead_pid():
-    """The id of a process that has just ended."""
-    process = subprocess.Popen([sys.executable, '-c', 'pass'])
-    process.wait()
-    return process.pid
-
-
 class JobTestCase(unittest.TestCase):
+    def dead_pid(self):
+        """A synthetic dead owner cannot have its PID reused by a busy runner."""
+        from fusion_bulk_export import lock
+        pid = 2147483647
+        for module in (jobs, lock):
+            original = module.process_alive
+            probe = patch.object(module, 'process_alive',
+                                 side_effect=lambda value, original=original:
+                                 False if value == pid else original(value))
+            probe.start()
+            self.addCleanup(probe.stop)
+        return pid
+
     def setUp(self):
         from tests.fusion_time import use_virtual_time
         use_virtual_time(self)
@@ -622,7 +626,7 @@ class RunTests(JobTestCase):
         self.assertEqual((status['state'], status['reason']), ('failed', 'folder_busy'))
         self.assertEqual(sorted(os.listdir(str(self.output))), ['export.lock'])
         # A stale lock (its process gone) is no obstacle.
-        lock.write_bytes(json.dumps(dict(pid=dead_pid(), host=socket.gethostname(), started=time.time())).encode())
+        lock.write_bytes(json.dumps(dict(pid=self.dead_pid(), host=socket.gethostname(), started=time.time())).encode())
         self.submit('job-2', designs=['a'])
         self.handle()
         self.assertEqual(self.status('job-2')['state'], 'done')
@@ -669,7 +673,7 @@ class RestartTests(JobTestCase):
         (self.service.jobs / (stem + '.status.json')).write_bytes(json.dumps(status).encode('utf-8'))
 
     def test_recovery_finishes_jobs_whose_request_was_removed(self):
-        gone = dead_pid()
+        gone = self.dead_pid()
         self.write_status('removed-queued', 'queued', gone)
         self.write_status('removed-running', 'running', gone)
         self.service.recover(self.busy)
@@ -680,7 +684,7 @@ class RestartTests(JobTestCase):
                          ('failed', 'interrupted', 77))
 
     def test_running_job_of_a_gone_fusion_is_interrupted_and_queued_one_taken_over(self):
-        gone = dead_pid()
+        gone = self.dead_pid()
         self.submit('was-running', designs=['a'])
         self.write_status('was-running', 'running', gone)
         self.submit('was-queued', designs=['b'], output_dir=str(self.home / 'o2'))
@@ -703,7 +707,7 @@ class CanceledSpellingTests(JobTestCase):
 
     def old_status(self, stem, **fields):
         status = self.service.new_status(stem, 'cancelled', reason='cancelled', exit_code=130,
-                                         agent_pid=dead_pid(), **fields)
+                                         agent_pid=self.dead_pid(), **fields)
         (self.service.jobs / (stem + '.status.json')).write_bytes(json.dumps(status).encode('utf-8'))
         return status
 
@@ -789,7 +793,7 @@ class EntryFileTests(JobTestCase):
     def test_lifecycle(self):
         agent = self.home / '.cad-export' / 'agents' / 'fusion-bulk-export.json'
         self.submit(designs=['a'])
-        stale = dead_pid()
+        stale = self.dead_pid()
         self.submit('left-running', designs=['b'])
         status = self.service.new_status('left-running', 'running', agent_pid=stale)
         (self.service.jobs / 'left-running.status.json').write_bytes(json.dumps(status).encode('utf-8'))

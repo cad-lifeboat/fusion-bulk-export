@@ -25,6 +25,7 @@ import platform
 import shutil
 import sys
 import tempfile
+import time
 
 ROOT = Path(__file__).resolve().parents[1]
 NAME = 'FusionBulkExport'
@@ -185,6 +186,27 @@ def recover(target):
         backup.rename(installed)
 
 
+def read_busy(beat, now=None, seconds=30):
+    """A missing or old heartbeat is clear; a partial or locked one is not."""
+    for attempt in range(3):
+        try:
+            age = (time.time() if now is None else now) - beat.stat().st_mtime
+            if age >= seconds:
+                return False
+            value = json.loads(beat.read_text())
+            if isinstance(value, dict):
+                return bool(value.get('busy'))
+            if isinstance(value, (int, float)):
+                return False  # legacy heartbeat, before busy was recorded
+        except FileNotFoundError:
+            return False
+        except (OSError, ValueError):
+            pass
+        if attempt < 2:
+            time.sleep(0.1)
+    raise SystemExit('Cannot check whether the add-in is busy. Try again.')
+
+
 def install(target, source=SOURCE, license_file=ROOT / 'LICENSE', preserve_runtime=False):
     try:
         with exclusive(target, 'install'):
@@ -206,13 +228,8 @@ def _install(target, source=SOURCE, license_file=ROOT / 'LICENSE', preserve_runt
     staging = target / ('.%s-installing' % NAME)
     backup = target / ('.%s-backup' % NAME)
     # Never replace files used by an active export, including direct installer runs.
-    try:
-        beat = installed / 'autorun.alive'
-        import time
-        if time.time() - beat.stat().st_mtime < 30 and json.loads(beat.read_text()).get('busy'):
-            raise SystemExit('An export is running in Fusion; wait for it to finish before installing.')
-    except (OSError, ValueError, AttributeError):
-        pass
+    if read_busy(installed / 'autorun.alive'):
+        raise SystemExit('An export is running in Fusion; wait for it to finish before installing.')
     _remove(staging)
     _remove(backup)
     try:

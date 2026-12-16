@@ -4,9 +4,9 @@ The busy flag in the add-in covers one Fusion; two Fusion processes (or a second
 same folder) would otherwise clean each other's staged files mid-export and overwrite each
 other's manifest. The lock file holds the process id, the computer's name, and the start time.
 It counts as stale (and is taken over) when its process is gone on this computer, or when it
-cannot be read. An export on this computer keeps it however long it runs, as long as the process
-is known to be the same one by its creation time. Otherwise (another computer's lock, or a
-process that cannot be identified) it is stale once older than STALE_SECONDS, so a crash never
+cannot be read and is confirmed old. An export on this computer keeps it however long it runs,
+as long as the process is known to be the same one by its creation time. Otherwise (another
+computer's lock, or a process that cannot be identified) it is stale once older than STALE_SECONDS, so a crash never
 locks the folder forever. Takeover is serialized across processes.
 """
 import json
@@ -47,7 +47,7 @@ def process_alive(pid):
             kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
             handle = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
             if not handle:
-                return kernel32.GetLastError() == 5  # access denied: it exists
+                return kernel32.GetLastError() != 87  # only invalid pid proves absence
             try:
                 code = ctypes.c_ulong()
                 if not kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
@@ -61,10 +61,8 @@ def process_alive(pid):
         os.kill(pid, 0)  # signal 0: only asks whether the process exists
     except ProcessLookupError:
         return False
-    except PermissionError:
-        return True
     except OSError:
-        return False
+        return True  # no permission, or unknown: not proof that the owner is gone
     return True
 
 
@@ -147,8 +145,10 @@ class FolderLock:
             # where a lock cannot be written in one step; see acquire()).
             try:
                 age = time.time() - os.stat(long_path(self.path)).st_mtime
-            except OSError:
+            except FileNotFoundError:
                 return True
+            except OSError:
+                return False  # cannot inspect it: do not take an owner's lock
             return not (-WRITING_SECONDS < age < WRITING_SECONDS)
         started = facts.get('started')
         expired = not isinstance(started, (int, float)) or self.clock() - started > STALE_SECONDS

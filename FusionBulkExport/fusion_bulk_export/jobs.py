@@ -427,6 +427,7 @@ class Service:
         self.started = now()
         self.beaten = None
         self.queued = set()  # ids of the jobs this add-in has queued (read by the watcher thread)
+        self._withdraw_errors = {}  # queued job id: job file reads that failed in a row
 
     # ---- folders and the agent file ----------------------------------------------------------
     def setup(self):
@@ -532,6 +533,7 @@ class Service:
         status['progress']['current'] = None
         status['progress']['current_number'] = None
         self.queued.discard(status['id'])
+        self._withdraw_errors.pop(status['id'], None)
         write_json(self.status_path(status['id']), dict(status, updated=now()))
 
     # ---- claiming, queuing, running ------------------------------------------------------------
@@ -612,13 +614,23 @@ class Service:
 
     def withdraw(self, stem, status):
         """A queued job that was canceled or whose job file was removed: canceled, never run.
-        True when it was."""
+        True when it was; None when a read error needs a later event."""
         if self.cancel_path(stem).exists():
             self.finish(status, CANCELED, CANCELED, 'Canceled before it ran.')
             return True
-        if not self.job_path(stem).exists():
+        try:
+            self.job_path(stem).stat()
+        except FileNotFoundError:
             self.finish(status, CANCELED, CANCELED, 'The job file was removed before it ran.')
             return True
+        except OSError:
+            failures = self._withdraw_errors
+            failures[stem] = failures.get(stem, 0) + 1
+            if failures[stem] >= 3:
+                failures.pop(stem)
+                self.finish(status, 'failed', 'invalid_job', 'The queued job file cannot be read. Try again.')
+                return True
+            return None  # a later event checks again without blocking Fusion
         return False
 
     def recover(self, busy=None):
@@ -659,7 +671,10 @@ class Service:
             if not waiting:
                 break
             _, stem, status = waiting[0]
-            if self.withdraw(stem, status):
+            withdrawn = self.withdraw(stem, status)
+            if withdrawn is None:
+                break
+            if withdrawn:
                 continue
             self.run(app, stem, status, busy)
             self.claim_new(busy)

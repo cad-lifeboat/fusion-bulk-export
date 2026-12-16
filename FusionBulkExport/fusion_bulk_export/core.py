@@ -991,9 +991,14 @@ class Exporter:
         self.manifest_path = self.root / 'manifest.json'
         self.manifest = {'schema': SCHEMA, 'runs': [], 'entries': []}
         self.upgraded = False  # this run opened a folder written by version 0.2 (schema 1)
-        if os.path.exists(long_path(self.manifest_path)):
+        try:
+            manifest_stream = open(long_path(self.manifest_path), encoding='utf-8')
+        except FileNotFoundError:
+            manifest_stream = None
+        # An inaccessible manifest is not a new export: keep its recorded ownership intact.
+        if manifest_stream is not None:
             try:
-                with open(long_path(self.manifest_path), encoding='utf-8') as stream:
+                with manifest_stream as stream:
                     loaded = json.loads(stream.read())
                 if (not isinstance(loaded, dict) or
                         not isinstance(loaded.get('entries'), list) or

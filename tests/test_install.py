@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -122,6 +123,7 @@ class InstallTests(unittest.TestCase):
     @unittest.skipIf(platform.system() == 'Windows', 'symlinks need extra rights on Windows')
     def test_replaces_a_developer_symlink_without_touching_its_target(self):
         checkout = fake_addin(self.base / 'checkout' / 'FusionBulkExport')
+        (checkout / 'autorun.alive').write_text('{"busy": null}')
         self.target.mkdir()
         (self.target / 'FusionBulkExport').symlink_to(checkout, target_is_directory=True)
         install.install(self.target, self.source, self.license)
@@ -297,8 +299,10 @@ class BusyInstallTests(unittest.TestCase):
             installed = install.install(root / 'target', source)
             (installed / 'autorun.alive').write_text('{"busy": "job"}')
             before = install.content_hash(installed)
-            with self.assertRaises(SystemExit):
-                install.install(root / 'target', source)
+            # Hashing can take longer than heartbeat freshness on a slow disk.
+            with patch.object(install.time, 'time', return_value=(installed / 'autorun.alive').stat().st_mtime):
+                with self.assertRaises(SystemExit):
+                    install.install(root / 'target', source)
             self.assertEqual(install.content_hash(installed), before)
 
 class SetupEdgeTests(InstallTests):
