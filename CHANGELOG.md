@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- In `index.csv`, a name that starts with a line break can no longer run as a formula in a spreadsheet. Names that start with `=`, `+`, `-`, or `@` already could not.
+
 ## 0.7.2
 
 - `autorun.py export` with a `--folder` that does not exist now says so before it exports anything. With `--limit`, or when its whole project was chosen too, it was left out without a word.

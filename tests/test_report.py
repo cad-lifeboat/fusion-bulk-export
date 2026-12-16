@@ -123,7 +123,7 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(rows[-1]['folder'], 'Größen')
 
     def test_csv_neutralizes_formula_prefixes_in_every_row_kind(self):
-        for prefix in ('=', '+', '-', '@', '\t', '\r'):
+        for prefix in ('=', '+', '-', '@', '\t', '\r', '\n'):
             value = prefix + '1,"雪"\nnext'
             current = entry(value, 'failed', value, path=[value])
             current.update(hub=value, project=value)
@@ -212,6 +212,42 @@ class ReportTests(unittest.TestCase):
         _, table = self.write()
         self.assertTrue(table.read_bytes().startswith(b'\xef\xbb\xbf'))
         self.assertEqual(rows_of(table)[0]['design'], '雪,"quoted"\nnext')
+
+    def test_csv_twenty_thousand_rows_match_saved_manifest(self):
+        # All names and paths here are synthetic. Read with newline='' so embedded
+        # CR, LF, and CRLF are checked without universal-newline translation.
+        names = ['comma,name', 'quote"name', 'line\nname', 'line\rname',
+                 'line\r\nname', '=1+1', '+1+1', '-1+1', '@SUM(1)',
+                 '\n=1+1', '雪 العربية Ελληνικά 😀']
+        self.manifest = dict(entries=[
+            entry(names[n % len(names)] + str(n), 'failed', 'Synthetic failure',
+                  path=[names[n % len(names)]])
+            for n in range(20000)])
+        self.run_info = {}
+        manifest_path = self.root / 'manifest.json'
+        manifest_path.write_text(json.dumps(self.manifest), encoding='utf-8')
+        saved = json.loads(manifest_path.read_text(encoding='utf-8'))
+        _, table = self.write()
+        data = table.read_bytes()
+        self.assertTrue(data.startswith(b'\xef\xbb\xbf'))
+        with table.open(encoding='utf-8-sig', newline='') as stream:
+            reader = csv.DictReader(stream)
+            columns = reader.fieldnames
+            rows = list(reader)
+        self.assertEqual(len(rows), len(saved['entries']))
+        self.assertEqual(sum(r['status'] == 'failed' for r in rows),
+                         sum(e['status'] == 'failed' for e in saved['entries']))
+        by_name = {r['design']: r for r in rows}
+        self.assertEqual(len(by_name), 20000)
+        for item in saved['entries']:
+            def protected(value):
+                return "'" + value if value.startswith(('=', '+', '-', '@', '\t', '\r', '\n')) else value
+            expected = dict.fromkeys(columns, '')
+            expected.update(status='failed', hub='Hub', project='Proj',
+                            folder=protected(item['path'][0]), design=protected(item['name']),
+                            version='2', reason='Synthetic failure', kind='design',
+                            next_step='Export again to retry; if it keeps failing, open the design in Fusion to check it.')
+            self.assertEqual(by_name[expected['design']], expected)
 
     def test_summary_text(self):
         text = report.summary_text(self.run_info['counts'], self.run_info, self.manifest, '/out', '/out/index.html')
