@@ -1,16 +1,15 @@
 # Changelog
 
-## Unreleased
+## 0.7.3
 
+- The installers in the download no longer lose the add-in that was there when copying fails, and refuse to install while an export runs. On Windows, an add-ins folder that cannot be written made the installer hang for days; it now says so within seconds.
 - Five more messages end with what to do next (folder list, output that is a file, add-in start failure, nothing to bundle, add-in not found); their details stay.
 - `status` and `check` say in words what they counted ("1 design exported now", "Unreadable folders: 2", "Files checked: ...") instead of field names and raw JSON. Stop codes, the totals line at the end of `check`, `--json`, and exit codes are unchanged.
-- Report long Fusion open, export, close, listing, and reference calls without interrupting Fusion.
-
+- When Fusion has spent 15 minutes on one step (opening, exporting, or closing a design, listing folders, reading links), `status` and the export say so, and that large designs can take this long. Fusion is never interrupted.
 - A system command that hangs (process list, Fusion start, ending Fusion) gives up after 30 seconds and says what to do, instead of waiting forever. So does a wait for another export's folder lock, after 10 seconds.
 - The `stop` message and the `account_changed` job message now say what the docs say: the export pauses between export steps, and a changed design's version history should be checked before the job is sent again.
 - Designs open in Fusion with unsaved changes, or with another version open, no longer count toward the five failures in a row that pause an export.
 - A check that fails (a process list, a heartbeat being written, a locked file) no longer counts as "gone". Before, it could let a second export start in the same folder, let an installer replace an add-in that was exporting, end a drawing helper whose Fusion still ran, or drop the record of earlier exports. Now the check is repeated briefly, and if it keeps failing the command says so and stops.
-- The installers in the download no longer lose the add-in that was there when copying fails, and refuse to install while an export runs. On Windows, an add-ins folder that cannot be written made the installer hang for days; it now says so within seconds.
 - `autorun.py` and `install.py` say in one line what to do when the add-ins folder cannot be written, instead of showing an error trace. An installed add-in without a readable version is kept; `install.py` replaces it.
 - Docs: `stop` pauses between export steps, not only between designs; after `account_changed` a job must not simply be sent again; corrected path and memory limits.
 - `autorun.py bundle` shows in a terminal how many assemblies are done. Ctrl-C ends it with one line, keeps the finished `.f3z` files, and leaves no unfinished file behind.
