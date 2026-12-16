@@ -40,7 +40,7 @@ class LongPathRunTests(unittest.TestCase):
         use_virtual_time(self)
 
     def test_export_resume_bundle_move_and_report(self):
-        with tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parents[1] / '.lane') as temporary:
+        with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             assembly = fake.File('Assembly # % é', 'assembly', references=1)
             part = assembly.childReferences.items[0]
@@ -67,7 +67,7 @@ class LongPathRunTests(unittest.TestCase):
             with ExitStack() as stack:
                 for module in list(sys.modules.values()):
                     if getattr(module, '__name__', '').startswith('fusion_bulk_export') and hasattr(module, 'long_path'):
-                        stack.enter_context(patch.object(module, 'long_path', lambda path: Extended(str(path))))
+                        stack.enter_context(patch.object(module, 'long_path', lambda path, real=module.long_path: Extended(real(path))))
                 for module, attribute in ((os, 'stat'), (builtins, 'open'), (io, 'open')):
                     stack.enter_context(patch.object(module, attribute, guard(getattr(module, attribute))))
                 exporter = Exporter(root, adapter)
