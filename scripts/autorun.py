@@ -1017,6 +1017,8 @@ def wait(installed, output, timeout, hint_after=MANUAL_HINT_SECONDS, sleep=time.
     for line in summary(output):
         print(line)
     if any(e.get('stage') == 'autorun' for e in report.get('errors', [])):
+        if report.get('reason') == 'not_found':
+            print('A requested selection was not found. Run inventory to check its current name or id.')
         return 1
     if report.get('stopped_code') == 'memory':
         print(MEMORY_LINE, flush=True)

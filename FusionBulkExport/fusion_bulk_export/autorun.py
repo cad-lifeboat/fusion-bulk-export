@@ -157,6 +157,7 @@ def check_settings(config):
     names = None if folders is None else {project: [item for item in items if isinstance(item, str)]
                                           for project, items in folders.items()}
     selection = Selection.from_config(projects, names)
+    selection.folder_names = names or {}
     # Folders given by id are turned into name paths once the account can be read.
     selection.folder_ids = {} if folders is None else {
         str(project): [item['id'] for item in items if isinstance(item, dict)]
@@ -246,6 +247,35 @@ def find_folder(folder, identity, path=(), listed=None):
     return None
 
 
+def validate_folder_names(data, selection):
+    """Check named targets before exporting, even when a limit ends traversal early.
+
+    List only the requested ancestors, once per parent for this validation. Do not
+    list files or descend into unrelated subfolders.
+    """
+    wanted = getattr(selection, 'folder_names', None) or {}
+    if not wanted:
+        return
+    projects = {str(p.id): p for h in collection(data.dataHubs) for p in collection(h.dataProjects)}
+    children = {}
+    for project_id, paths in wanted.items():
+        if project_id not in projects:
+            raise NotFound('A requested project was not found')
+        for path in dict.fromkeys(paths):
+            parents = [projects[project_id].rootFolder]
+            for segment in [part for part in path.split('/') if part]:
+                matches = []
+                for parent in parents:
+                    key = id(parent)
+                    if key not in children:
+                        children[key] = (parent, list(collection(parent.dataFolders)))
+                        adsk.doEvents()
+                    matches.extend(child for child in children[key][1] if child.name == segment)
+                if not matches:
+                    raise NotFound('A requested folder path was not found; use inventory to check its current name or id')
+                parents = matches
+
+
 def resolve_folder_ids(data, selection, log=None):
     """Add the path of every folder chosen by id, by ids from the project root down: exactly that
     folder, whatever its name (a name may hold "/", and a sibling may have the same name).
@@ -257,8 +287,6 @@ def resolve_folder_ids(data, selection, log=None):
     for project_id, identities in wanted.items():
         if project_id not in projects:
             raise NotFound('Project %s was not found' % project_id)
-        if selection.projects.get(project_id, []) is None:
-            continue  # the whole project is chosen anyway
         for identity in identities:
             def listed(count):
                 if log is not None and count % FIND_LOG_EVERY == 0:
@@ -266,7 +294,8 @@ def resolve_folder_ids(data, selection, log=None):
             path = find_folder(projects[project_id].rootFolder, identity, listed=listed)
             if path is None:
                 raise NotFound('Folder id %s was not found in project %s' % (identity, project_id))
-            selection.projects.setdefault(project_id, []).append(path)
+            if selection.projects.get(project_id, []) is not None:
+                selection.projects.setdefault(project_id, []).append(path)
 
 
 def wait_for_hubs(app, timeout, log):
@@ -665,6 +694,7 @@ def run_settings(app, settings, beside, hooks=None):
         if hooks.hubs:
             data = select_hubs(data, hooks.hubs)
             log.result['hubs_matched'] = data.dataHubs.count
+        validate_folder_names(data, selection)
         resolve_folder_ids(data, selection, log)
         log.result['selection'] = selection.describe()
         if not selection.everything:
