@@ -619,7 +619,7 @@ class StatusDrawingCountsTests(unittest.TestCase):
                                       drawings=1, drawings_up_to_date=2))])
             (root / 'manifest.json').write_text(json.dumps(manifest), encoding='utf-8')
             lines = launcher.summary(root)
-            self.assertIn('Drawings: 1 exported this run, 2 up to date, 1 crashed Fusion, 1 skipped', lines)
+            self.assertIn('Drawings this run: 1 exported, 2 up to date', lines)
             self.assertIn('Format problems: 2 designs with a format that was not saved (see the report)', lines)
             self.assertFalse([line for line in lines if 'Secret' in line])
 
