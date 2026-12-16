@@ -69,6 +69,10 @@ def clean(value, limit=NAME_LIMIT):
     if value.startswith('.'):
         value = '_' + value.lstrip('.')
     value = shorten(value, limit)
+    # A small stem budget (for example, beside a long upload extension) can
+    # turn a safe name into a device name. Keep all already safe paths stable.
+    if value.split('.')[0].rstrip(' ').upper() in RESERVED:
+        value = shorten('_' + value, limit)
     return value or '_'
 
 
