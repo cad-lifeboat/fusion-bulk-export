@@ -496,7 +496,7 @@ with patch('fusion_bulk_export.lock.os.link', side_effect=OSError('unsupported')
         with patch('fusion_bulk_export.lock.process_alive', side_effect=AssertionError('remote PID')):
             with self.assertRaises(FolderBusy):
                 self.run_export(data)
-            self.assertEqual(json.loads(path.read_text()), owner)
+            self.assertEqual(json.loads(path.read_text(encoding='utf-8')), owner)
             self.assertIsNotNone(launcher.live_progress(self.root))
             self.assertEqual(check_folder(self.root)['failed_checks'], 0)
             owner['started'] = now - STALE_SECONDS - 1
@@ -565,7 +565,7 @@ class InterruptedStatusTests(Base):
             with self.subTest(damage=damage):
                 self.run_export(data)
                 manifest_path = self.root / 'manifest.json'
-                manifest = json.loads(manifest_path.read_text())
+                manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
                 entry = manifest['entries'][0]
                 manifest['runs'][-1]['finished'] = None
                 # A dead process leaves its lock; a stale result from an earlier run
@@ -633,7 +633,7 @@ class InterruptedStatusTests(Base):
         original = {self.root / info['path']: (self.root / info['path']).read_bytes()
                     for info in self.manifest['entries'][0]['files']}
         path = self.root / 'manifest.json'
-        manifest = json.loads(path.read_text())
+        manifest = json.loads(path.read_text(encoding='utf-8'))
         manifest['entries'] = []
         manifest['runs'][-1]['finished'] = None
         path.write_text(json.dumps(manifest))
@@ -755,3 +755,98 @@ class JournalRecoveryMatrixTests(Base):
         print('Journal recovery: 100000 records in %.3f seconds' % elapsed)
         print('100000-entry manifest read: baseline %.3f seconds; recovery check %.3f seconds'
               % (baseline, checkpoint_read))
+
+
+class JournalEdgeReplayTests(Base):
+    assert_recorded = JournalRecoveryMatrixTests.assert_recorded
+    # Keep this matrix independent of the larger recovery benchmark above.
+    def test_removed_account_item_and_duplicate_records_keep_saved_counts(self):
+        data = fake.data([fake.File('Synthetic', 'one'), fake.File('Synthetic two', 'two')])
+        self.run_export(data)
+        entries = self.manifest['entries']
+        for entry in entries + entries:
+            Journal(self.root / 'manifest.journal').append(entry)
+        self.assert_recorded(2)
+        _, counts = self.run_export(fake.data([fake.File('Synthetic', 'one')]))
+        self.assertEqual((counts['exported'], counts['up_to_date']), (0, 1))
+        # A missing account item remains a local backup; it must not be opened or discarded.
+        self.assert_recorded(2)
+        _, counts = self.run_export(data)
+        self.assertEqual((counts['exported'], counts['up_to_date']), (0, 2))
+
+    def test_schema_one_journal_without_new_optional_fields(self):
+        import json
+        data = fake.data([fake.File('Synthetic', 'one')])
+        self.run_export(data)
+        entry = self.manifest['entries'][0]
+        for info in entry['files']:
+            for field in ('inode', 'device', 'ctime_ns'):
+                info.pop(field, None)
+        baseline = dict(schema=1, entries=[], runs=[])
+        for name in ('manifest.json', 'manifest.json.recovery'):
+            (self.root / name).write_text(json.dumps(baseline), encoding='utf-8')
+        Journal(self.root / 'manifest.journal').append(entry)
+        self.assert_recorded(1)
+        _, counts = self.run_export(data)
+        self.assertEqual((counts['exported'], counts['up_to_date']), (0, 1))
+        self.assertEqual(self.manifest['schema'], 2)
+        self.assert_recorded(1)
+
+    def test_crash_before_and_after_each_checkpoint_operation(self):
+        import json
+        from fusion_bulk_export import core
+        data = fake.data([fake.File('Synthetic', 'one')])
+        self.run_export(data)
+        entry = self.manifest['entries'][0]
+        baseline = json.dumps(dict(schema=2, entries=[], runs=[]))
+        operations = ((core, 'atomic_write', 1), (core.shutil, 'copyfile', 1),
+                      (core.os, 'fsync', 1), (core.os, 'fsync', 2),
+                      (core, 'replace_manifest', 1), (core, 'replace_manifest', 2),
+                      (Journal, 'clear', 1))
+        for owner, name, occurrence in operations:
+            for after in (False, True):
+                with self.subTest(operation=name, occurrence=occurrence, after=after):
+                    for filename in ('manifest.json', 'manifest.json.recovery'):
+                        (self.root / filename).write_text(baseline, encoding='utf-8')
+                    journal = Journal(self.root / 'manifest.journal')
+                    journal.append(entry)
+                    exporter = core.Exporter(self.root, self.adapter)
+                    operation = getattr(owner, name)
+
+                    calls = 0
+
+                    def crash(*args, **kwargs):
+                        nonlocal calls
+                        calls += 1
+                        if calls != occurrence:
+                            return operation(*args, **kwargs)
+                        if after:
+                            operation(*args, **kwargs)
+                        raise KeyboardInterrupt('simulated process death')
+
+                    with patch.object(owner, name, side_effect=crash, autospec=True):
+                        with self.assertRaises(KeyboardInterrupt):
+                            exporter.save()
+                    self.assert_recorded(1)
+                    _, counts = self.run_export(data)
+                    self.assertEqual((counts['exported'], counts['up_to_date']), (0, 1))
+                    self.assert_recorded(1)
+
+    def test_crash_after_append_before_periodic_save(self):
+        import json
+        from fusion_bulk_export import core
+        data = fake.data([fake.File('Synthetic', 'one')])
+        self.run_export(data)
+        entry = self.manifest['entries'][0]
+        baseline = json.dumps(dict(schema=2, entries=[], runs=[]))
+        for name in ('manifest.json', 'manifest.json.recovery'):
+            (self.root / name).write_text(baseline, encoding='utf-8')
+        exporter = core.Exporter(self.root, self.adapter)
+        exporter.unsaved = core.SAVE_EVERY_ITEMS - 1
+        with patch.object(exporter, 'save', side_effect=KeyboardInterrupt('simulated process death')):
+            with self.assertRaises(KeyboardInterrupt):
+                exporter.record(entry)
+        self.assert_recorded(1)
+        _, counts = self.run_export(data)
+        self.assertEqual((counts['exported'], counts['up_to_date']), (0, 1))
+        self.assert_recorded(1)
