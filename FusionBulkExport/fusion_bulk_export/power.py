@@ -61,7 +61,9 @@ def keep_awake(platform=None, active=None, log=lambda message: None):
 
     def note(action, error):
         try:
-            log('Note: could not ' + action + ' idle sleep prevention (' + type(error).__name__ + ')')
+            log('Note: could not ' + action + ' idle sleep prevention (' + type(error).__name__ + ')'
+                + ('; close Fusion when the export ends to release it.'
+                   if isinstance(error, subprocess.TimeoutExpired) else ''))
         except Exception:
             pass
 

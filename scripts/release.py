@@ -80,7 +80,7 @@ def run_tests(root):
     place = str(memory) if memory.is_dir() and os.access(str(memory), os.W_OK) else None
     with tempfile.TemporaryDirectory(prefix='fbe-tests-', dir=place) as temp:
         return subprocess.call([sys.executable, '-m', 'unittest', 'discover', '-s', 'tests'], cwd=str(root),
-                               env=dict(os.environ, TMPDIR=temp, TEMP=temp, TMP=temp)) == 0
+                               env=dict(os.environ, TMPDIR=temp, TEMP=temp, TMP=temp), timeout=1800) == 0
 
 
 def protocol(root):
@@ -176,6 +176,9 @@ def main(argv=None):
         return 2
     try:
         prepare(args.version)
+    except subprocess.TimeoutExpired:
+        print('Tests did not finish within 30 minutes. Run the tests again before releasing.', file=sys.stderr)
+        return 1
     except ReleaseError as error:
         print('release: %s' % error, file=sys.stderr)
         return 1
