@@ -111,7 +111,7 @@ class AutorunTests(unittest.TestCase):
                 if outcome not in ('error', 'inventory', 'diagnostics', 'invalid', 'busy'):
                     self.assertIsInstance(result['discovery_errors'], int)
                     self.assertIsInstance(result['tool_libraries']['unreadable'], int)
-                    manifest = json.loads((self.output / 'manifest.json').read_text())
+                    manifest = json.loads((self.output / 'manifest.json').read_text(encoding='utf-8'))
                     self.assertTrue(results.render(report.summary(result['counts'], result, manifest, self.output)))
                 for command in (['status'], ['status', '--json'], ['check']):
                     stream = io.StringIO()
@@ -480,6 +480,99 @@ class AutorunTests(unittest.TestCase):
         (self.output / 'STOP').unlink()
         self.assertEqual(self.run_with()['counts']['exported'], 3)
         self.assertEqual(self.run_with()['counts'], dict(exported=0, up_to_date=3, files=0, files_up_to_date=1, skipped=0, unsupported=0, failed=0, linked_copies=0))
+
+    def stop_request(self, output=None, times=1):
+        import contextlib
+        import io
+        from tests.test_launcher import launcher
+        for _ in range(times):
+            text = io.StringIO()
+            with contextlib.redirect_stdout(text):
+                self.assertEqual(launcher.main(['stop', str(output or self.output)]), 0)
+            self.assertEqual(text.getvalue(),
+                             'STOP set; the export pauses between export steps. Run export again to resume.\n')
+
+    def resume_and_check(self):
+        import contextlib
+        import io
+        from tests.test_launcher import launcher
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(launcher.check(self.output, False, False), 0)
+        # Use the real launcher job preparation: it clears STOP only for a new run.
+        with patch.object(launcher, 'update_addin'), patch.object(launcher, 'exporting', return_value=False):
+            launcher.install(self.root, self.output, 'export')
+        result = run_autorun(self.app, self.config)
+        self.assertFalse(result['canceled'])
+        self.assertEqual(result['counts']['failed'], 0)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(launcher.check(self.output, False, False), 0)
+        manifest = json.loads((self.output / 'manifest.json').read_text(encoding='utf-8'))
+        self.assertEqual(len(manifest['entries']), 4)
+        paths = [file['path'] for entry in manifest['entries'] for file in entry.get('files', [])]
+        self.assertEqual(len(paths), len(set(paths)))
+        again = self.run_with()
+        self.assertEqual(again['counts']['exported'], 0)
+        self.assertEqual(again['counts']['up_to_date'], 3)
+        self.assertEqual(again['counts']['files_up_to_date'], 1)
+        return result
+
+    def test_stop_before_job_starts_and_resume(self):
+        self.stop_request()
+        result = self.run_with()
+        self.assertTrue(result['canceled'])
+        self.assertEqual(result['counts']['exported'], 0)
+        self.resume_and_check()
+
+    def test_stop_twice_while_idle_and_resume(self):
+        self.stop_request(times=2)
+        self.assertTrue(self.run_with()['canceled'])
+        self.resume_and_check()
+
+    def test_stop_during_first_design_and_resume(self):
+        execute = fake.Manager.execute
+        called = []
+
+        def stop_after_step(manager, path):
+            result = execute(manager, path)
+            if not called:
+                called.append(True)
+                self.stop_request()
+            return result
+
+        with patch.object(fake.Manager, 'execute', stop_after_step):
+            result = self.run_with()
+        self.assertTrue(called)
+        self.assertTrue(result['canceled'])
+        self.assertEqual(result['counts']['failed'], 0)
+        self.resume_and_check()
+
+    def test_stop_during_manifest_save_and_resume(self):
+        write = core.atomic_write
+        called = []
+
+        def stop_while_saving(path, value):
+            if Path(path).name == 'manifest.json' and value.get('entries') and not called:
+                called.append(True)
+                self.stop_request()
+            return write(path, value)
+
+        with patch.object(core, 'atomic_write', stop_while_saving), patch.object(core, 'SAVE_EVERY_ITEMS', 1):
+            result = self.run_with()
+        self.assertTrue(called)
+        self.assertTrue(result['canceled'])
+        self.resume_and_check()
+
+    def test_stop_when_export_finished_and_resume(self):
+        self.assertEqual(self.run_with()['counts']['exported'], 3)
+        self.stop_request()
+        self.assertEqual(self.resume_and_check()['counts']['exported'], 0)
+
+    def test_stop_other_output_does_not_pause_this_run(self):
+        self.stop_request(self.root / 'other')
+        result = self.run_with()
+        self.assertFalse(result['canceled'])
+        self.assertEqual(result['counts']['exported'], 3)
+        self.resume_and_check()
 
     def test_unreadable_project_is_recorded_and_others_continue(self):
         class Failing:
