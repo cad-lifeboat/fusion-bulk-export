@@ -934,6 +934,16 @@ class ProtocolPromisesTests(JobTestCase):
                              ('failed', reason, 75 if reason == 'memory' else 1))
             self.assertEqual((status['progress']['current'], status['progress']['current_number']), (None, None))
 
+    def test_account_changed_requires_checking_version_history(self):
+        status = self.service.new_status('account-change', 'running')
+        self.service.conclude(NS(action='export'), status, dict(stopped_code='account_changed'),
+                              NS(total=None), self.output)
+        self.assertEqual((status['state'], status['reason'], status['exit_code']),
+                         ('failed', 'account_changed', 1))
+        self.assertEqual(status['message'],
+                         'A design changed while it was exported. Check its version history '
+                         'in Fusion before submitting the job again.')
+
     def test_failed_items_still_finish_done(self):
         status = self.service.new_status('j', 'running')
         self.service.conclude(NS(action='export'), status, dict(counts=dict(failed=2), found=2), NS(total=None), self.output)

@@ -79,7 +79,7 @@ MESSAGES = {
     'output_missing': 'The output folder went away (disconnected drive?).',
     'output_unwritable': 'The output folder cannot be written.',
     'memory': 'Fusion is using a lot of memory; restart Fusion, then submit again (it carries on).',
-    'account_changed': 'A design changed in the account while it was exported; submit again.',
+    'account_changed': 'A design changed while it was exported. Check its version history in Fusion before submitting the job again.',
     'interrupted': 'Fusion closed or crashed while the job ran; submit again (it carries on).',
 }
 
