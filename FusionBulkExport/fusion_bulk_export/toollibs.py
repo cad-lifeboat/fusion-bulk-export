@@ -537,6 +537,12 @@ class ToolLibraryExport:
 CANCELLED = 'Tool library export was canceled; saved libraries are kept. Run the export again to finish.'
 
 
+def count_of(problems):
+    """How many: the manifest lists the places that could not be read, the result file of a run
+    has only their number."""
+    return problems if isinstance(problems, int) else len(problems or [])
+
+
 def summary_notes(tally):
     """The results dialog's lines about tool libraries in this run (none when they were off)."""
     if not tally:
@@ -560,7 +566,7 @@ def summary_notes(tally):
         notes.append('Changed tool libraries: %s.' % join_list(changed))
     if failed:
         notes.append('%s could not be exported; the report says why.' % plural(failed, 'tool library'))
-    unreadable = len(tally.get('unreadable') or [])
+    unreadable = count_of(tally.get('unreadable'))
     if unreadable:
         notes.append('%s of tool libraries could not be read.' % plural(unreadable, 'location or folder',
                                                                           'locations or folders'))
