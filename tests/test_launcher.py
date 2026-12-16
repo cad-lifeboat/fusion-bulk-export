@@ -392,6 +392,18 @@ class LauncherTests(unittest.TestCase):
         self.assertEqual(status, 1)
         self.assertIn('ModuleNotFoundError', stream.getvalue())
 
+    def test_wait_reports_unknown_selection_without_private_names(self):
+        out, installed = self.root / 'out', self.root / 'inst'
+        out.mkdir()
+        (out / 'autorun-result.json').write_text(json.dumps(dict(
+            reason='not_found', errors=[dict(stage='autorun', error='private-selection')])))
+        stream = io.StringIO()
+        with contextlib.redirect_stdout(stream):
+            status = launcher.wait(installed, out, 86400, sleep=lambda _: None, clock=lambda: 0)
+        self.assertEqual(status, 1)
+        self.assertIn('selection was not found', stream.getvalue())
+        self.assertNotIn('private-selection', stream.getvalue())
+
     def test_wait_reports_rejected_job(self):
         out, installed = self.root / 'out', self.root / 'inst'
         (installed / 'autorun-output').mkdir(parents=True)

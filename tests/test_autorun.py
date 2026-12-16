@@ -169,6 +169,67 @@ class AutorunTests(unittest.TestCase):
         self.assertEqual(report['text_commands'], ['Fusion.ExportArchive  Archive things'])
         self.assertTrue(all(file.calls == 0 for file in self.files))
 
+    def test_unknown_selections_fail_before_export_even_with_limit(self):
+        cases = [
+            dict(projects=['missing']),
+            dict(folders={'missing': ['Sub']}),
+            dict(folders={'project-1': ['Missing']}),
+            dict(folders={'project-1': ['Sub/Missing']}),
+            dict(folders={'project-1': [{'id': 'missing'}]}),
+            dict(projects=['project-1'], folders={'project-1': ['Missing']}),
+            dict(projects=['project-1'], folders={'project-1': [{'id': 'missing'}]}),
+        ]
+        for settings in cases:
+            with self.subTest(settings=settings):
+                result = self.run_with(limit=1, **settings)
+                self.assertEqual(result['reason'], 'not_found')
+                self.assertTrue(result['errors'])
+                self.assertEqual(sum(f.calls for f in self.files), 0)
+
+    def test_overlapping_folders_limit_resume_and_rename(self):
+        root = self.data.dataHubs.item(0).dataProjects.item(0).rootFolder
+        first, second = fake.File('First', 'first'), fake.File('Second', 'second')
+        child = fake.folder('Child', [second], identity='child')
+        parent = fake.folder('Parent', [first], [child], identity='parent')
+        root.dataFolders = fake.Collection(parent)
+        folders = {'project-1': ['Parent', 'Parent', 'Parent/Child', {'id': 'parent'}]}
+        result = self.run_with(folders=folders, limit=1)
+        self.assertEqual(result['counts']['exported'], 1)
+        result = self.run_with(folders=folders, limit=1)
+        self.assertEqual(result['counts']['exported'], 1)
+        self.assertEqual((first.calls, second.calls), (1, 1))
+        parent.name = 'Renamed'
+        result = self.run_with(folders={'project-1': ['Parent']})
+        self.assertEqual(result['reason'], 'not_found')
+        result = self.run_with(folders={'project-1': [{'id': 'parent'}]})
+        self.assertEqual(result['errors'], [])
+        self.assertEqual(result['counts']['up_to_date'], 2)
+        self.assertEqual((first.calls, second.calls), (1, 1))
+
+    def test_case_colon_and_slash_folder_selections(self):
+        root = self.data.dataHubs.item(0).dataProjects.item(0).rootFolder
+        files = [fake.File('Part', 'edge-' + str(i)) for i in range(4)]
+        root.dataFolders = fake.Collection(*[
+            fake.folder(name, [file], identity='folder-' + str(i))
+            for i, (name, file) in enumerate(zip(['Case', 'case', 'A:B', 'A/B'], files))
+        ])
+        result = self.run_with(folders={'project-1': ['Case', 'A:B', {'id': 'folder-3'}]})
+        self.assertEqual(result['errors'], [])
+        self.assertEqual(result['counts']['exported'], 3)
+        self.assertEqual([f.calls for f in files], [1, 0, 1, 1])
+        result = self.run_with(folders={'project-1': ['case']})
+        self.assertEqual(result['counts']['exported'], 1)
+        self.assertEqual([f.calls for f in files], [1, 1, 1, 1])
+
+    def test_named_selection_validation_lists_each_parent_once(self):
+        from fusion_bulk_export.autorun import check_settings, validate_folder_names
+        selection = check_settings({'folders': {'project-1': ['Sub', 'Sub', 'Sub/Missing']}})[1]
+        with patch('fusion_bulk_export.autorun.collection', wraps=core.collection) as listing:
+            with self.assertRaises(ValueError):
+                validate_folder_names(self.data, selection)
+        # Hubs, projects, the root's children, and Sub's children; no file listings.
+        self.assertEqual(listing.call_count, 4)
+
     def test_folder_selection(self):
         result = self.run_with(folders={'project-1': ['Sub']})
         self.assertEqual(result['errors'], [])
