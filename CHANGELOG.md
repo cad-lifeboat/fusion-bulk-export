@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A long name shortened to fit (for example "Console..." beside a long extension) no longer becomes a reserved Windows name such as `CON`.
 - An `.f3z` is no longer built from a damaged `.f3d` (one that is not a ZIP archive); `index.html` gives that reason.
 - After the computer's clock moves back, `status` no longer shows an old "Fusion has been busy" line as current.
 - Docs checked against the code again: the export lock rules (process identity, clock skew), up to two tries per failed design, what `--restart-fusion` does for a stuck file, and others. `fusion-busy.json` and `manifest.json.recovery` can no longer be taken as a hub folder name.

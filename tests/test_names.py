@@ -12,6 +12,52 @@ from fusion_bulk_export.core import Exporter
 
 
 class NamesTests(unittest.TestCase):
+    def test_windows_device_spellings_and_extensions(self):
+        devices = ['CON', 'PRN', 'AUX', 'NUL']
+        devices += [prefix + str(i) for prefix in ('COM', 'LPT') for i in range(1, 10)]
+        allocator = names.Names()
+        paths = set()
+        for index, value in enumerate(name + suffix for device in devices
+                                      for name in (device, device.lower(), device.title())
+                                      for suffix in ('', '.txt', '.tar.gz')):
+            with self.subTest(index=index):
+                cleaned = names.clean(value)
+                self.assertTrue(cleaned.startswith('_'))
+                result = allocator.claim('folder', cleaned, 'item:%d' % index)
+                self.assertNotIn(names.fold(result), paths)
+                paths.add(names.fold(result))
+
+    def test_shortening_cannot_create_a_device_name(self):
+        for device in ('CON', 'PRN', 'AUX', 'NUL', 'COM1', 'LPT9'):
+            with self.subTest(device=device):
+                result = names.clean(device + 'sole', len(device))
+                self.assertNotIn(result.upper(), names.RESERVED)
+                self.assertLessEqual(len(result), len(device))
+
+    def test_dot_only_and_255_character_components_resume(self):
+        values = ['.', '..', '...', ' . . ', 'part.', 'part ', 'PART',
+                  'x' * 255, 'x' * 254 + 'y', '😀' * 255, 'é' * 255,
+                  'Café', 'Cafe\u0301']
+        for suffixes in ([''], ['.pdf'], names.design_suffixes(3)):
+            allocator = names.Names()
+            paths = set()
+            allocations = []
+            for index, value in enumerate(values):
+                base = names.clean(value)
+                identity = 'item:%d' % index
+                allocated = allocator.claim_group('folder', base, suffixes, identity)
+                allocations.append((base, identity, allocated))
+                for suffix in suffixes:
+                    full = allocated + suffix
+                    self.assertTrue(full)
+                    self.assertEqual(full, full.rstrip(' .'))
+                    self.assertLessEqual(len(full.encode('utf-8')), 255)
+                    self.assertLessEqual(names.windows_length(full), 255)
+                    self.assertNotIn(names.fold(full), paths)
+                    paths.add(names.fold(full))
+            for base, identity, allocated in reversed(allocations):
+                self.assertEqual(allocator.claim_group('folder', base, suffixes, identity), allocated)
+
     def test_superscript_device_names(self):
         for prefix in ('COM', 'LPT'):
             for digit in '¹²³':
