@@ -634,6 +634,19 @@ def live_progress(output):
         return None
 
 
+# Notes of the report's summary that status gives in its own words.
+REPEATED_NOTE = re.compile(r'Exported \d+ (drawing|electronics)|Run again to carry on|\d+ folders? could not be read'
+                           r'|.* older versions of linked designs \(|.* took Fusion over a minute'
+                           r'|.* It is not a failure; the report lists (it|them)')
+
+
+def stop_line(code):
+    if code == 'account_changed':
+        return ACCOUNT_CHANGED_LINE
+    action = package_module('errors').NEXT_STEP.get(code, 'Run export again to carry on.')
+    return 'Stopped by itself (%s): %s' % (code, action)
+
+
 def summary(output, facts=None):
     """Counts only: manifests and logs hold design names, which stay private."""
     facts = {} if facts is None else facts
@@ -645,14 +658,17 @@ def summary(output, facts=None):
         lines.append('Result: mode %s, finished %s, Fusion %s' % (
             report.get('mode'), report.get('finished'), report.get('fusion_version')))
         status_run_facts(report, facts)
-        lines.append(count_line(report.get('counts', {}), report.get('drawing_formats')))
+        counts = dict(report.get('counts') or {})
+        if (output / 'manifest.json').is_file():
+            counts = {key: value for key, value in counts.items() if key not in ('drawings', 'electronics')}
+        lines.append(count_line(counts, report.get('drawing_formats')))
         if report.get('stopped_code') == 'memory':
             lines.append('Stopped by itself (memory): Fusion is using a lot of memory. Restart Fusion, then run '
                          'export again to carry on.')
         elif report.get('stopped_code') == 'account_changed':
             lines.append(ACCOUNT_CHANGED_LINE)
-        elif report.get('stopped_reason'):
-            lines.append('Stopped by itself (%s); run export again to carry on.' % report.get('stopped_code'))
+        elif report.get('stopped_code') or report.get('stopped_reason'):
+            lines.append(stop_line(report.get('stopped_code')))
         if report.get('step') is False:
             lines.append(STEP_OFF_NOTE)
         if report.get('archive') is False:
@@ -688,7 +704,8 @@ def summary(output, facts=None):
             report['canceled'] = report.get('canceled', report.get('cancelled'))
         for key in ('found', 'canceled', 'discovery_errors', 'bytes'):
             if key in report:
-                lines.append('%s: %s' % (key, report[key]))
+                if key != 'bytes' or not (output / 'manifest.json').is_file():
+                    lines.append('%s: %s' % (key, report[key]))
         lines.append('Errors: %d' % len(report.get('errors', [])))
     manifest = output / 'manifest.json'
     if manifest.is_file():
@@ -711,9 +728,10 @@ def summary(output, facts=None):
         facts['groups'] = {}
         # The result file may not exist yet after a stop or interrupted first run.
         if not result.is_file():
-            lines.append(count_line(latest.get('counts') or {}, latest.get('drawing_formats')))
+            lines.append(count_line({key: value for key, value in (latest.get('counts') or {}).items()
+                                     if key not in ('drawings', 'electronics')}, latest.get('drawing_formats')))
             if latest.get('stopped_code'):
-                lines.append('Stopped by itself (%s); run export again to carry on.' % latest['stopped_code'])
+                lines.append(stop_line(latest['stopped_code']))
             if 'discovery_errors' in latest:
                 lines.append('discovery_errors: %d' % len(latest.get('discovery_errors') or []))
         if latest.get('canceled', latest.get('cancelled')):
@@ -728,10 +746,19 @@ def summary(output, facts=None):
         libraries_tally = dict(note_info.get('tool_libraries') or {})
         if libraries_tally.get('warning'):
             libraries_tally['warning'] = 'Could not read tool libraries.'
+        if isinstance(libraries_tally.get('unreadable'), int):  # the result file has only their number
+            libraries_tally['unreadable'] = [{}] * libraries_tally['unreadable']
         note_info['tool_libraries'] = libraries_tally
-        data = package_module('report').summary(note_info.get('counts') or {}, note_info, whole, '')
+        reporter = package_module('report')
+        data = reporter.summary(note_info.get('counts') or {}, note_info, whole, '')
+        # Every note of the report is shown, except those status says in a line of its own.
+        inserted = reporter.inserted_designs(whole)
+        repeats = {package_module('errors').NEXT_STEP.get(note_info.get('stopped_code')),
+                   reporter.assemblies_note(inserted, whole, note_info) if inserted else None}
+        if any(line.startswith('Tool libraries') for line in lines):
+            repeats.update(package_module('toollibs').summary_notes(dict(libraries_tally, cancelled=False)))
         for note in data['notes']:
-            if note not in lines:
+            if note not in repeats and not REPEATED_NOTE.match(note) and not any(note.rstrip('.') in line for line in lines):
                 lines.append(note)
 
         libraries = [e for e in whole.get('tool_libraries') or [] if isinstance(e, dict)]
@@ -754,21 +781,20 @@ def summary(output, facts=None):
             for entry in chosen:
                 statuses[entry.get('status')] = statuses.get(entry.get('status'), 0) + 1
             facts['groups'][{None: 'manifest', 'design': 'designs', 'drawing': 'drawings', 'electronics': 'electronics', 'file': 'files'}[kind]] = dict(entries=len(chosen), **{key: statuses.get(key, 0) for key in ('done', 'failed', 'skipped', 'unsupported', 'crashed', 'moved', 'removed')})
-            lines.append('%s: %s %s%s' % (label, plural(len(chosen), 'entry'), json.dumps(statuses, sort_keys=True),
-                                                  ', %d bytes' % size if kind is None else ''))
+            if kind is not None:
+                tally = words().join_list(['%d %s' % (statuses[key], {'done': 'saved', 'unsupported': 'not supported'}.get(key, key))
+                                            for key in sorted(statuses)])
+                lines.append('%s in this folder: %s' % (label, tally))
+        lines.append('Total saved: %d bytes' % size)
         drawings = [e for e in entries if e.get('kind') == 'drawing']
         run_counts = latest.get('counts') or {}
         if drawings or run_counts.get('drawings') or run_counts.get('drawings_up_to_date'):
-            lines.append('Drawings: %d exported this run, %d up to date, %d crashed Fusion, %d skipped' % (
-                run_counts.get('drawings', 0), run_counts.get('drawings_up_to_date', 0),
-                sum(1 for e in drawings if e.get('status') == 'crashed'),
-                sum(1 for e in drawings if e.get('status') in ('skipped', 'unsupported'))))
+            lines.append('Drawings this run: %d exported, %d up to date' % (
+                run_counts.get('drawings', 0), run_counts.get('drawings_up_to_date', 0)))
         boards = [e for e in entries if e.get('kind') == 'electronics']
         if boards or run_counts.get('electronics') or run_counts.get('electronics_up_to_date'):
-            lines.append('Electronics: %d exported this run, %d up to date, %d crashed Fusion, %d skipped' % (
-                run_counts.get('electronics', 0), run_counts.get('electronics_up_to_date', 0),
-                sum(1 for e in boards if e.get('status') == 'crashed'),
-                sum(1 for e in boards if e.get('status') in ('skipped', 'unsupported'))))
+            lines.append('Electronics this run: %d exported, %d up to date' % (
+                run_counts.get('electronics', 0), run_counts.get('electronics_up_to_date', 0)))
         problems = sum(1 for e in entries if (e.get('kind') or 'design') == 'design' and e.get('status') == 'done'
                        and (e.get('format_errors') or e.get('unavailable_formats')))
         facts['format_problems'] = problems
@@ -804,7 +830,7 @@ def summary(output, facts=None):
         broken = sum(1 for e in designs if e.get('status') == 'failed' and e.get('fusion_error') is not None)
         facts['links_failed'] = broken
         if broken:
-            lines.append('Links: %s failed with a linked design missing or not opening (see the report)'
+            lines.append('Links: %s failed with a linked design missing or not opening (see the report). Fix the links in Fusion, then export again.'
                          % plural(broken, 'design'))
         unread = sum(1 for e in designs if e.get('status') == 'done' and e.get('references_unreadable'))
         facts['links_unreadable'] = unread
@@ -863,6 +889,10 @@ def summary(output, facts=None):
         assemblies = assemblies_line(whole)
         if assemblies:
             lines.append(assemblies)
+    if not (facts.get('stop_reason') or {}).get('account_changed') and (
+            (facts.get('counts') or {}).get('failed') or
+            (facts.get('groups', {}).get('manifest') or {}).get('failed')):
+        lines.append('Failed items: see the report for reasons, then export again to retry them.')
     current = live_progress(output)
     if current:
         facts['current_step'] = current
@@ -882,7 +912,11 @@ def summary(output, facts=None):
         lines.append('Report: ' + str(output / 'index.html'))
     if (output / 'STOP').exists():
         lines.append('STOP is set; the export pauses between designs.')
-    return lines or ['Nothing in ' + str(output) + ' yet.']
+    # Recovery comes before counts and timings, even when only a manifest survived.
+    actions = [line for line in lines if line.startswith((
+        'Stopped by itself', 'Canceled;', 'STOP is set', 'Links:', 'Failed items:',
+        'Drawing export stopped:', 'Electronics export stopped:'))]
+    return actions + [line for line in lines if line not in actions] or ['Nothing in ' + str(output) + ' yet.']
 
 
 WAITING_LINE_SECONDS = 5  # an answer within this long (a rejected job) comes without "Waiting for"

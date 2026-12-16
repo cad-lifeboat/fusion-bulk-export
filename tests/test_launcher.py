@@ -3,6 +3,7 @@ import contextlib
 import importlib.util
 import io
 import json
+import re
 import os
 from pathlib import Path
 import tempfile
@@ -194,10 +195,56 @@ class LauncherTests(unittest.TestCase):
             self.assertNotIn(secret, text)
         self.assertIn('Last progress: t1 project 1/1 design 2', text)
         self.assertFalse(launcher.SAFE_LOG.match('t design 2/2'))  # the form of earlier versions
-        self.assertIn('"done": 1', text)
+        self.assertIn('Designs in this folder: 1 saved and 1 failed', text)
         self.assertIn('Counts: 1 exported now, 3 already up to date, 0 other files saved, 0 skipped, 1 failed', text)
         self.assertIn('Stopped by itself (output_missing)', text)
         self.assertIn('10 bytes', text)
+
+    def test_status_puts_recovery_first_without_repeated_notes(self):
+        out = self.root / 'out'
+        out.mkdir()
+        run = dict(counts=dict(exported=1, failed=1, skipped=1, unsupported=1),
+                   stopped_code='disk_full', stopped_reason='Private disk',
+                   discovery_errors=[])
+        entries = [dict(name='Private', kind='design', status='done', files=[], slow_seconds=70),
+                   dict(name='Private', kind='design', status='failed', files=[], fusion_error='Private'),
+                   dict(name='Private', kind='file', status='skipped', files=[]),
+                   dict(name='Private', kind='electronics', status='unsupported', files=[])]
+        (out / 'manifest.json').write_text(json.dumps(dict(entries=entries, runs=[run])))
+        for with_result in (False, True):
+            if with_result:
+                (out / 'autorun-result.json').write_text(json.dumps(run))
+            facts = {}
+            lines = launcher.summary(out, facts)
+            text = '\n'.join(lines)
+            self.assertTrue(lines[0].startswith('Stopped by itself (disk_full): Free some disk space'))
+            self.assertTrue(lines[1].startswith('Links:'))
+            self.assertIn('Fix the links in Fusion, then export again.', lines[1])
+            self.assertEqual(text.count('over a minute'), 1)
+            self.assertEqual(text.count('Stopped by itself'), 1)
+            self.assertEqual(text.count('Total saved:'), 1)
+            self.assertNotIn('Private', text)
+            self.assertEqual(facts['groups']['manifest']['entries'], 4)
+            self.assertEqual(facts['links_failed'], 1)
+
+    def test_status_keeps_the_reports_notes_in_every_kind_of_run(self):
+        out = self.root / 'out'
+        out.mkdir()
+        run = dict(counts=dict(exported=1), moved=dict(versions=3, files=6, kept=2),
+                   f3z=dict(moved=1, error='RuntimeError'), discovery_errors=[],
+                   tool_libraries=dict(exported=2, unreadable=[dict(location='Private', error='Private')]))
+        (out / 'manifest.json').write_text(json.dumps(dict(entries=[], runs=[run])))
+        for with_result in (False, True):
+            if with_result:  # the add-in writes only the number of unreadable places there
+                (out / 'autorun-result.json').write_text(json.dumps(dict(
+                    run, discovery_errors=0, tool_libraries=dict(exported=2, unreadable=1))))
+            text = '\n'.join(launcher.summary(out))
+            for words in ('Moved 3 older versions (6 files)', '2 older versions kept', 'Rebuilt .f3z files',
+                          'Building the .f3z files stopped'):
+                self.assertEqual(text.count(words), 1, words)
+            self.assertEqual(len(re.findall('xported 2 tool libraries', text)), 1)
+            self.assertEqual(text.count('could not be read'), 1)
+            self.assertNotIn('Private', text)
 
     def test_status_shows_fusion_memory(self):
         out = self.root / 'out'
@@ -728,7 +775,7 @@ class LauncherTests(unittest.TestCase):
         later = dict(done, key='["h","p","b",1]', id='b')
         (out / 'manifest.journal').write_text(json.dumps(dict(entry=later)) + '\n')
         text = '\n'.join(launcher.summary(out))
-        self.assertIn('Designs: 2 entries {"done": 2}', text)
+        self.assertIn('Designs in this folder: 2 saved', text)
         self.assertIn('10 bytes', text)
         self.assertEqual(launcher.count_line(dict(exported=0, up_to_date=1, files=0, files_up_to_date=2, skipped=0,
                                                   failed=0)),

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `autorun.py status` no longer fails after an export in which a tool library location could not be read.
+- `autorun.py status` puts what to do next first, counts the folder in plain words, and says each thing once.
 - The summary and the report now say when the export of tool libraries was canceled partway: the saved ones are kept, and running the export again gets the rest.
 - `autorun.py check` groups problems by kind, each with a count and one next step. It shows up to five examples per kind; `--names` lists every one.
 
