@@ -416,6 +416,46 @@ class AccountGuardTests(Base):
         page = report.render_html(self.manifest, exporter.run_info, self.counts)
         self.assertIn('Check its version history in Fusion', page)
 
+    def test_every_change_stops_keeps_files_and_resumes(self):
+        # A newer latest version alone must stop too: a save by the add-in itself can look just like
+        # one by another person. A needless stop only costs a rerun.
+        for changes in (dict(latestVersionNumber=4), dict(versionNumber=4), dict(dateModified=1700000001),
+                        dict(latestVersionNumber=2), dict(latestVersionNumber=None),
+                        dict(latestVersionNumber=4, dateModified=1700000001)):
+            with self.subTest(changes=changes):
+                assembly = self.assembly(parts=1)
+                # Each case starts a new export version, so previous cases cannot be reused.
+                assembly.id = 'case-' + str(len(self.manifest['entries']) if hasattr(self, 'manifest') else 0)
+                def change(document):
+                    for name, value in changes.items():
+                        setattr(document.dataFile, name, value)
+                assembly.on_close = change
+                later = fake.File('Later', 'later-' + assembly.id)
+                finished_first = fake.File('Finished', 'finished-' + assembly.id)
+                data = fake.data([finished_first, assembly, later])
+                self.run_export(data)
+                entry = self.entry(assembly.id)
+                self.assertTrue(entry['account_changed'])
+                self.assertEqual(self.exporter.run_info['stopped_code'], 'account_changed')
+                self.assertEqual(later.calls, 0)
+                self.assertEqual(self.entry(finished_first.id)['status'], 'done')
+                finished = {info['path']: (self.root / info['path']).read_bytes()
+                            for info in entry['files']}
+                self.assertTrue(finished)
+                page = report.render_html(self.manifest, self.exporter.run_info, self.counts)
+                self.assertIn(assembly.name, page)
+                self.assertNotIn(assembly.name, core.ACCOUNT_CHANGED)
+                summary = report.summary(self.counts, self.exporter.run_info, self.manifest, self.root)
+                self.assertNotIn(assembly.name, summary['headline'])
+                assembly.on_close = None
+                self.run_export(data)
+                self.assertNotEqual(self.exporter.run_info.get('stopped_code'), 'account_changed')
+                self.assertEqual(self.entry(later.id)['status'], 'done')
+                self.assertEqual(finished_first.calls, 1)
+                for path, content in finished.items():
+                    # Older versions may move on resume; their bytes remain in the export.
+                    self.assertTrue(any(p.read_bytes() == content for p in self.root.rglob(Path(path).name)))
+
     def test_the_guard_reads_the_file_before_and_after(self):
         assembly = self.assembly(parts=1)
         reads = []
