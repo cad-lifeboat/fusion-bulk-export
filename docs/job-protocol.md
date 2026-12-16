@@ -594,3 +594,17 @@ are additive within protocol 1 and apply to autorun and job runs.
   (`cad-export-manifest/1`; see [manifest-schema.md](manifest-schema.md)), and an inventory's
   `inventory.json` `schema_id` (`cad-export-inventory/1`; see
   [inventory-schema.md](inventory-schema.md)).
+
+
+Long Fusion calls: the agent heartbeat includes `fusion_call`, empty normally or
+`{"kind": "export", "seconds": 900}` after one call lasts 15 minutes. Kinds are
+`open`, `export`, `close`, `listing`, and `references`; no names are included.
+The watcher also writes these facts to `fusion-busy.json` in the output folder.
+`autorun.py status` reports a fresh warning there. This is an observation, not a
+timeout or a failed export. Python cannot interrupt Fusion's main thread.
+Wait if Fusion is still making progress; check for a dialog that needs closing.
+If it stays stuck, save work if possible, quit Fusion yourself (Force Quit if
+necessary), reopen it, and rerun the same export. Unsaved work may be lost on
+Force Quit. This warning never quits or restarts Fusion automatically.
+The watcher needs Python execution time; a native call holding Python's lock
+can delay the warning until it releases that lock.

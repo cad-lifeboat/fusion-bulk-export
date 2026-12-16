@@ -23,7 +23,7 @@ from .names import (LINKED_SUFFIX, NAME_LIMIT, OLDER_FOLDER, WINDOWS_LIMIT, WIND
                     clean, design_suffixes, fold, long_path, output_root_problem, too_long, windows_length)
 from .power import inside_fusion, keep_awake
 from .staging import Staging
-from .stalls import StallMeter
+from .stalls import StallMeter, call, watch_output
 from .words import minutes_left, plural, time_left
 
 SCHEMA = 2  # manifest schema; schema-1 folders are read and saved as 2
@@ -374,9 +374,9 @@ def walk(data, on_error=None, selection=None, visiting=None, prepare=None, name_
 
     def guarded(where, produce):
         if on_error is None:
-            return list(produce())
+            return call('listing', lambda: list(produce()))
         try:
-            return list(produce())
+            return call('listing', lambda: list(produce()))
         except Exception as error:
             on_error(where, error)
             return []
@@ -411,7 +411,7 @@ def walk(data, on_error=None, selection=None, visiting=None, prepare=None, name_
                     prepare(hub, project, path.child(child), None)
             pending.append(iter([(child, path.child(child)) for child in children
                                  if selection is None or selection.may_contain(project, path.child(child))]))
-    hubs = list(collection(data.dataHubs))
+    hubs = call('listing', lambda: list(collection(data.dataHubs)))
     if prepare:
         for hub in ordered(hubs):
             prepare(hub, None, None, None)
@@ -901,7 +901,7 @@ def reference_facts(file, problems=None):
     for key, member in (('has_references', 'hasChildReferences'),
                         ('references_out_of_date', 'hasOutofDateChildReferences')):
         try:
-            value = getattr(file, member, None)
+            value = call('references', getattr, file, member, None)
             facts[key] = None if value is None else bool(value)
         except Exception as error:
             facts[key] = None
@@ -970,6 +970,7 @@ class Exporter:
         # Absolute, never resolved: a mapped drive (X:) keeps its letter in the manifest, the
         # report's paths and the summary (resolve() turned it into its \\\\server\\share path).
         self.root = Path(absolute_path(output))
+        watch_output(self.root)
         problem = output_root_problem(self.root, sys.platform)
         if problem:
             raise ValueError(problem)
@@ -1645,7 +1646,7 @@ class Exporter:
                 def visiting(hub, project, path, folder):
                     place(hub, project, path)
                     try:
-                        files = int(folder.dataFiles.count)  # known without listing the files
+                        files = call('listing', lambda: int(folder.dataFiles.count))  # known without listing the files
                     except Exception:
                         files = None
                     state.update(name=None, id=None, folder_files=files, folder_item=0)

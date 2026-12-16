@@ -73,7 +73,7 @@ or longer (`long_path: true` on its entry); on Windows open it with the `\\?\` p
 The top of the export folder holds the hub folders, plus these reserved names that are never a
 hub: `Older versions/`, `Tool libraries/`, `manifest.json`, `manifest.journal`, `index.html`,
 `index.csv`, `inventory.json`, `export.log`, `autorun.log`, `autorun-result.json`,
-`export.lock`, `.staging/`, `STOP`, `manifest.json.tmp`, `diagnostics.json`, `.write-check`, `progress.json`.
+`export.lock`, `.staging/`, `STOP`, `manifest.json.tmp`, `diagnostics.json`, `.write-check`, `progress.json`, `fusion-busy.json` (only while one Fusion call has run for 15 minutes).
 
 ## Top level
 

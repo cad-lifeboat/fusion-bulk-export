@@ -1,6 +1,7 @@
 {
   "type": "object",
   "properties": {
+    "fusion_call_seconds": {"type": "integer", "minimum": 900},
     "stop_requested": {
       "type": "integer",
       "enum": [

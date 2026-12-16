@@ -1,4 +1,5 @@
 """Measure gaps in Fusion's main-thread custom event delivery during one export."""
+import os
 import threading
 import time
 import uuid
@@ -71,3 +72,53 @@ class StallMeter:
 
     def __exit__(self, *args):
         self.stop()
+
+
+# The watcher reads only Python facts. Never retain a document or a private name here.
+CALL_LIMIT_SECONDS = 15 * 60
+_active_call = None
+_output = None
+_published = None
+
+
+def call(kind, function, *args, **kwargs):
+    global _active_call
+    previous = _active_call
+    _active_call = (kind, time.monotonic())
+    try:
+        return function(*args, **kwargs)
+    finally:
+        _active_call = previous
+
+
+def snapshot():
+    active = _active_call
+    if active is None:
+        return {}
+    seconds = max(0, int(time.monotonic() - active[1]))
+    return dict(kind=active[0], seconds=seconds) if seconds >= CALL_LIMIT_SECONDS else {}
+
+
+def watch_output(output):
+    global _output, _published
+    _output = output
+    _published = None
+
+
+def publish():
+    global _published
+    facts = snapshot()
+    if _output is not None and facts != (_published or {}):
+        # The file exists only while one call is slow, so a finished export leaves none behind.
+        # Reuse the atomic writer; the watcher never reads Fusion objects.
+        from .core import atomic_write
+        record = _output / 'fusion-busy.json'
+        try:
+            if facts:
+                atomic_write(record, dict(pid=os.getpid(), **facts))
+            elif record.exists():
+                record.unlink()
+            _published = facts
+        except OSError:
+            pass  # An unreachable output must not stop the agent heartbeat.
+    return facts

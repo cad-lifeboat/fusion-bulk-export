@@ -8,6 +8,7 @@ import time
 
 import adsk.core
 import adsk.fusion
+from .stalls import call
 from .words import join_list
 from . import checks
 from .core import (DRAWING_REASON, ELECTRONICS_OLD_FUSION, RECIPE_BOTH, RECIPE_COMPUTE, RECIPE_INNERMOST, UNSUPPORTED,
@@ -261,7 +262,7 @@ class FusionAdapter:
             closed = True
         else:
             try:
-                closed = document.close(False) is not False
+                closed = call('close', document.close, False) is not False
             except Exception:
                 closed = not valid(document)
         if identity is not None:
@@ -337,7 +338,7 @@ class FusionAdapter:
             return candidate, False
         existing = None
         before = self.snapshot()
-        document = self.app.documents.open(data_file, DRAWING_OPEN_VISIBLE if (is_drawing(data_file) or is_electronics(data_file)) else False)
+        document = call('open', self.app.documents.open, data_file, DRAWING_OPEN_VISIBLE if (is_drawing(data_file) or is_electronics(data_file)) else False)
         if not document:
             raise failure('Fusion could not open the %s' % what)
         # Fusion may hand back a document that was open already: that one is not closed.
@@ -432,7 +433,7 @@ class FusionAdapter:
                     options = create(fusion_path(staged))
                     if fmt == 'pdf':
                         options.openPDF = False
-                    manager.execute(options)
+                    call('export', manager.execute, options)
                     state = wait_for_pdf(staged, seconds)
                     if state != 'missing':
                         break
@@ -578,7 +579,7 @@ class FusionAdapter:
             cache = self.child_cache = {}
         identity = str(data_file.id)
         if identity not in cache:
-            cache[identity] = list(collection(data_file.childReferences))
+            cache[identity] = call('references', lambda: list(collection(data_file.childReferences)))
         return cache[identity]
 
     def stage(self):
@@ -657,7 +658,7 @@ class FusionAdapter:
         keep = getattr(self, 'keep_roles', set())
         if with_archive and 'archive' not in keep:
             self.begin('f3d')
-            if not manager.execute(manager.createFusionArchiveExportOptions(fusion_path(staged_archive))):
+            if not call('export', manager.execute, manager.createFusionArchiveExportOptions(fusion_path(staged_archive))):
                 raise RuntimeError('Fusion archive export returned false')
             try:
                 staged_archive = staging.ready(staged_archive)
@@ -677,7 +678,7 @@ class FusionAdapter:
             try:
                 options = manager.createSTEPExportOptions(fusion_path(staged_step))
                 self.include_hidden(options)
-                if not manager.execute(options):
+                if not call('export', manager.execute, options):
                     problem = 'STEP export returned false'
                 else:
                     try:
@@ -736,7 +737,7 @@ class FusionAdapter:
                     options.isOneFilePerBody = False
                     options.isBinaryFormat = True
                     options.meshRefinement = adsk.fusion.MeshRefinementSettings.MeshRefinementMedium
-                if not manager.execute(options):
+                if not call('export', manager.execute, options):
                     raise RuntimeError(WROTE_NOTHING % format_label(fmt))
                 actual = staged
                 if not os.path.isfile(long_path(actual)) and fmt == 'usd':
@@ -856,7 +857,7 @@ class FusionAdapter:
         staged = staging.path('.f3d')
         try:
             manager = design.exportManager
-            if not manager.execute(manager.createFusionArchiveExportOptions(fusion_path(staged))):
+            if not call('export', manager.execute, manager.createFusionArchiveExportOptions(fusion_path(staged))):
                 copy['reason'] = 'Fusion did not write the copy with linked parts (its export returned false)'
                 return []
             try:
@@ -1376,7 +1377,7 @@ def write_electronics(product, fmt, path):
                 options.allSheets = True
             except Exception:
                 pass  # a board has one sheet; the option is not offered everywhere
-    if manager.execute(options) is False:
+    if call('export', manager.execute, options) is False:
         raise NotSaved('Fusion did not export it')
 
 
