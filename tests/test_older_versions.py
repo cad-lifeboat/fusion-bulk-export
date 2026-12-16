@@ -453,7 +453,8 @@ class OlderVersionsTests(unittest.TestCase):
         self.assertEqual(source.read_bytes(), content)
         old = self.entry('part', 3)
         self.assertEqual(old['files'], [info])
-        self.assertIn('Sharing violation', old['remove_error'])
+        # Windows words a sharing violation (error 32) itself; elsewhere the text given is kept.
+        self.assertRegex(old['remove_error'], 'Sharing violation|being used by another process')
         self.run_export(older_versions='delete')
         self.assertFalse(source.exists())
         self.assertEqual(self.entry('part', 3)['files'], [])
