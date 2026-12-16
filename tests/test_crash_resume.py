@@ -548,3 +548,98 @@ class WindowsProcessTests(unittest.TestCase):
         child = subprocess.Popen([sys.executable, '-c', ''])
         child.wait(timeout=60)
         self.assertFalse(process_alive(child.pid))
+
+
+class InterruptedStatusTests(Base):
+    def test_crash_snapshots_check_and_resume(self):
+        import contextlib
+        import io
+        import json
+        import socket
+        from scripts import autorun
+        from fusion_bulk_export import checks
+
+        data = fake.data([fake.File('Synthetic', 'synthetic')])
+        for damage in ('journal', 'manifest', 'staging', 'result'):
+            with self.subTest(damage=damage):
+                self.run_export(data)
+                manifest_path = self.root / 'manifest.json'
+                manifest = json.loads(manifest_path.read_text())
+                entry = manifest['entries'][0]
+                manifest['runs'][-1]['finished'] = None
+                # A dead process leaves its lock; a stale result from an earlier run
+                # must not hide this evidence either.
+                (self.root / 'export.lock').write_text(json.dumps(
+                    dict(pid=0, host=socket.gethostname(), started=0)))
+                if damage == 'journal':
+                    manifest['entries'] = []
+                    manifest_path.write_text(json.dumps(manifest))
+                    Journal(self.root / 'manifest.journal').append(entry)
+                    with (self.root / 'manifest.journal').open('ab') as stream:
+                        stream.write(b'{"entry":')
+                elif damage == 'manifest':
+                    (self.root / 'manifest.json.recovery').write_text(json.dumps(manifest))
+                    manifest_path.write_text('{')
+                elif damage == 'staging':
+                    folder = self.root / '.staging'
+                    folder.mkdir(exist_ok=True)
+                    (folder / 'unfinished.step').write_bytes(b'ISO-10303-21;')
+                # Missing autorun-result is normal for a process that died.
+                text = '\n'.join(autorun.summary(self.root))
+                self.assertIn(autorun.INTERRUPTED_EXPORT_LINE, text)
+                captured = io.StringIO()
+                with contextlib.redirect_stdout(captured):
+                    code = autorun.check(self.root)
+                self.assertEqual(code, 0)
+                self.assertIn(autorun.INTERRUPTED_EXPORT_LINE, captured.getvalue())
+                self.assertIn('0 missing file', captured.getvalue())
+                recovered = checks.read_manifest(self.root)
+                self.assertEqual(len(recovered['entries']), 1)
+                _, counts = self.run_export(data)
+                self.assertEqual(counts['up_to_date'], 1)
+                self.assertEqual(len(self.manifest['entries']), 1)
+                self.assertFalse(autorun.export_interrupted(self.root))
+                self.assertEqual(checks.check_folder(self.root)['failed_checks'], 0)
+
+    def test_live_export_is_not_reported_as_interrupted(self):
+        from scripts import autorun
+        from fusion_bulk_export.lock import FolderLock
+        lock = FolderLock(self.root)
+        lock.acquire()
+        try:
+            self.assertFalse(autorun.export_interrupted(self.root))
+        finally:
+            lock.release()
+
+    def test_recorded_half_written_file_fails_check_then_is_reexported(self):
+        from fusion_bulk_export import checks
+        data = fake.data([fake.File('Synthetic', 'synthetic')])
+        self.run_export(data)
+        info = self.manifest['entries'][0]['files'][0]
+        (self.root / info['path']).write_bytes(b'incomplete')
+        self.assertGreater(checks.check_folder(self.root)['failed_checks'], 0)
+        _, counts = self.run_export(data)
+        self.assertEqual(counts['exported'], 1)
+        self.assertEqual(len(self.manifest['entries']), 1)
+        self.assertEqual(checks.check_folder(self.root)['failed_checks'], 0)
+
+    def test_unrecorded_published_file_is_preserved_on_resume(self):
+        # Ownership cannot be inferred from a filename. Keep the existing safeguard:
+        # an output published before its journal record is treated as an unowned file.
+        import json
+        data = fake.data([fake.File('Synthetic', 'synthetic')])
+        self.run_export(data)
+        original = {self.root / info['path']: (self.root / info['path']).read_bytes()
+                    for info in self.manifest['entries'][0]['files']}
+        path = self.root / 'manifest.json'
+        manifest = json.loads(path.read_text())
+        manifest['entries'] = []
+        manifest['runs'][-1]['finished'] = None
+        path.write_text(json.dumps(manifest))
+        _, counts = self.run_export(data)
+        self.assertEqual(counts['exported'], 1)
+        self.assertEqual(len(self.manifest['entries']), 1)
+        for output, content in original.items():
+            self.assertEqual(output.read_bytes(), content)
+        resumed = {self.root / info['path'] for info in self.manifest['entries'][0]['files']}
+        self.assertTrue(resumed.isdisjoint(original))

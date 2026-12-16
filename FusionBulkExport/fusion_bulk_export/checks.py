@@ -558,9 +558,25 @@ def read_manifest(root):
     """manifest.json of an export folder with its journal (items finished after the last full
     save) applied. Raises UnknownSchema for a schema_id this version does not know."""
     root = Path(root)
-    with open(long_path(root / 'manifest.json'), encoding='utf-8') as stream:
-        manifest = json.loads(stream.read())
-    check_schema(manifest)
+    def load(path):
+        with open(long_path(path), encoding='utf-8') as stream:
+            value = json.load(stream)
+        if (not isinstance(value, dict) or not isinstance(value.get('entries'), list)
+                or not isinstance(value.get('runs', []), list)):
+            raise ValueError('Invalid manifest shape')
+        check_schema(value)
+        return value
+
+    try:
+        manifest = load(root / 'manifest.json')
+    except UnknownSchema:
+        raise
+    except (ValueError, UnicodeError) as damaged:
+        # Read-only counterpart of the exporter's recovery; never replace the damaged file.
+        try:
+            manifest = load(root / 'manifest.json.recovery')
+        except FileNotFoundError:
+            raise damaged
     manifest.setdefault('entries', [])
     pending = Journal(root / 'manifest.journal').read()
     if pending:
