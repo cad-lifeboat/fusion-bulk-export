@@ -1,5 +1,8 @@
 """scripts/verify-export.py and `autorun.py check` give the same answer for one folder."""
+import contextlib
 import hashlib
+import importlib.util
+import io
 import json
 from pathlib import Path
 import subprocess
@@ -8,9 +11,14 @@ import tempfile
 import unittest
 import zipfile
 
+from scripts import autorun
 from tests.test_verify import STEP
 
 SCRIPTS = Path(__file__).parent.parent / 'scripts'
+spec = importlib.util.spec_from_file_location('verify_export', SCRIPTS / 'verify-export.py')
+verify_export = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(verify_export)
+
 GOOD_DXF = b'  0\r\nSECTION\r\n  2\r\nHEADER\r\n  0\r\nENDSEC\r\n  0\r\nEOF\r\n'
 GOOD_STL = b'solid x\nendsolid x\n'
 
@@ -60,6 +68,18 @@ class ParityTests(unittest.TestCase):
         new = self.run_tool('autorun.py', 'check', str(self.root), *flags)
         return old, new
 
+    def both_in_process(self):
+        # Exercise every matrix case through both real entry functions. The other
+        # parity tests still launch isolated interpreters to cover CLI wiring.
+        answers = []
+        for main, args in ((verify_export.main, [str(self.root)]),
+                           (autorun.main, ['check', str(self.root)])):
+            stream = io.StringIO()
+            with contextlib.redirect_stdout(stream):
+                code = main(args)
+            answers.append((code, stream.getvalue()))
+        return answers
+
     def test_synthetic_folder_matrix(self):
         # Each case starts with one complete design. Record hashes as well as sizes
         # so a same-size edit must be detected independently of format validity.
@@ -96,7 +116,7 @@ class ParityTests(unittest.TestCase):
                 if case != 'missing_manifest':
                     (self.root / 'manifest.json').write_text(json.dumps(dict(entries=[entry])))
 
-                old, new = self.both()
+                old, new = self.both_in_process()
                 self.assertEqual(old, new)  # verdict, diagnostics, counts, and exit status
                 code, text = old
                 self.assertEqual(code, exit_code, text)
