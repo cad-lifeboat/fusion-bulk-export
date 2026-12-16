@@ -24,7 +24,7 @@ import time
 import uuid
 from datetime import datetime, timezone
 
-from . import autorun
+from . import autorun, stalls
 from .core import OLDER_VERSIONS, now, was_canceled
 from .lock import NAME as LOCK_NAME, FolderLock, process_alive
 from .names import absolute_path, long_path, output_root_problem
@@ -445,12 +445,16 @@ class Service:
             if real != home and home not in real.parents:
                 raise ValueError('The %s folder is not inside the home folder' % folder.name)
 
+    def call_progress(self):
+        # This service retains its run modules when the toolbar reloads the package.
+        return stalls.publish()
+
     def agent(self, busy):
         busy = busy or {}
         return dict(protocol=PROTOCOL, protocols=list(PROTOCOLS), agent=AGENT, exporter=AGENT, version=self.version,
                     fusion_version=self.fusion_version, fusion_running=True, pid=self.pid, started=self.started,
                     updated=now(), busy=busy.get('by'), job=busy.get('job'), jobs_dir=str(self.jobs),
-                    features=list(FEATURES))
+                    features=list(FEATURES), fusion_call=stalls.snapshot())
 
     def write_agent(self, busy=None):
         write_json(self.agent_path, self.agent(busy))

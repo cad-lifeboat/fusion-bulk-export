@@ -66,3 +66,73 @@ class Stalls(unittest.TestCase):
             events.pump()
         self.assertEqual(meter.count, 1)
         self.assertFalse(meter.thread.is_alive())
+
+class CallWatch(unittest.TestCase):
+    def test_limit_nested_calls_and_exception_cleanup(self):
+        from unittest.mock import patch
+        from fusion_bulk_export import stalls
+        with patch.object(stalls.time, 'monotonic') as clock:
+            clock.return_value = 0
+            def opening():
+                clock.return_value = stalls.CALL_LIMIT_SECONDS
+                self.assertEqual(stalls.snapshot(), dict(kind='open', seconds=900))
+                def closing():
+                    self.assertEqual(stalls.snapshot(), {})
+                    raise ValueError('private name')
+                with self.assertRaises(ValueError):
+                    stalls.call('close', closing)
+                self.assertEqual(stalls.snapshot()['kind'], 'open')
+            stalls.call('open', opening)
+            self.assertEqual(stalls.snapshot(), {})
+
+    def test_publish_counts_only(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from fusion_bulk_export import stalls
+        with tempfile.TemporaryDirectory() as temp:
+            stalls.watch_output(Path(temp))
+            try:
+                with patch.object(stalls, 'snapshot', return_value=dict(kind='export', seconds=901)):
+                    stalls.publish()
+                self.assertEqual(json.loads((Path(temp) / 'fusion-busy.json').read_text())['kind'], 'export')
+                stalls.publish()
+                self.assertFalse((Path(temp) / 'fusion-busy.json').exists())  # gone once the call ends
+            finally:
+                stalls.watch_output(None)
+
+    def test_reference_api_is_tracked_before_property_access(self):
+        from unittest.mock import patch
+        from fusion_bulk_export import stalls
+        from fusion_bulk_export.fusion import FusionAdapter
+        now = [0]
+        class DataFile:
+            id = 'test-id'
+            @property
+            def childReferences(inner):
+                now[0] = 901
+                self.assertEqual(stalls.snapshot(), dict(kind='references', seconds=901))
+                return fake.Collection()
+        with patch.object(stalls.time, 'monotonic', side_effect=lambda: now[0]):
+            self.assertEqual(FusionAdapter(NS()).children(DataFile()), [])
+        self.assertEqual(stalls.snapshot(), {})
+
+    def test_status_reads_fresh_warning_and_ignores_stale_warning(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from tests.test_launcher import launcher
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp)
+            record = output / 'fusion-busy.json'
+            record.write_text(json.dumps(dict(kind='export', seconds=901)))
+            facts = {}
+            lines = launcher.summary(output, facts)
+            self.assertEqual(facts['fusion_call_seconds'], 901)
+            self.assertTrue(any('exporting a design for 15 minutes' in line for line in lines))
+            with patch.object(launcher.time, 'time', return_value=record.stat().st_mtime + 31):
+                facts = {}
+                launcher.summary(output, facts)
+                self.assertNotIn('fusion_call_seconds', facts)

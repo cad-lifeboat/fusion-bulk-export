@@ -687,6 +687,18 @@ def summary(output, facts=None):
     facts = {} if facts is None else facts
     facts.update(stop_requested=int((output / 'STOP').exists()), report_available=int((output / 'index.html').is_file()))
     lines = []
+    try:
+        busy = json.loads((output / 'fusion-busy.json').read_text(encoding='utf-8'))
+        if busy.get('kind') in ('open', 'export', 'close', 'listing', 'references') and time.time() - (output / 'fusion-busy.json').stat().st_mtime < 30:
+            seconds = int(busy['seconds'])
+            facts['fusion_call_seconds'] = seconds
+            doing = dict(open='opening a design', export='exporting a design', close='closing a design',
+                         listing='listing folders', references='reading links between designs')[busy['kind']]
+            lines.append('Fusion has been %s for %d minutes. Large designs can take this long. If nothing changes '
+                         'for much longer, save your work, quit Fusion, and run the same export again: it carries on.'
+                         % (doing, seconds // 60))
+    except (OSError, ValueError, TypeError, KeyError):
+        pass
     result = output / 'autorun-result.json'
     if result.is_file():
         report = json.loads(result.read_text(encoding='utf-8'))
