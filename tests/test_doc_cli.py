@@ -93,3 +93,24 @@ sys.exit(130)
 raise SystemExit(77)
 '''
         self.assertEqual(return_codes(source), {0, 1, 75, 77, 130})
+
+    def test_documented_tool_library_only_conflicts(self):
+        text = (ROOT / 'README.md').read_text(encoding='utf-8')
+        sentence = text.split('it cannot be combined with ', 1)[1].split(').', 1)[0]
+        tree = ast.parse((ROOT / 'scripts/autorun.py').read_text(encoding='utf-8'))
+        main = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'main')
+        guard = next(n for n in ast.walk(main) if isinstance(n, ast.If)
+                     and 'tool_libraries_only' in ast.unparse(n.test))
+        conflicts = {n.value for n in ast.walk(guard) if isinstance(n, ast.Constant)
+                     and isinstance(n.value, str) and re.fullmatch(r'--[a-z0-9-]+', n.value)}
+        self.assertEqual(set(re.findall(r'--[a-z0-9-]+', sentence)), conflicts)
+
+    def test_job_request_fields_are_documented(self):
+        source = (ROOT / 'FusionBulkExport/fusion_bulk_export/jobs.py').read_text(encoding='utf-8')
+        tree = ast.parse(source)
+        fields = next(ast.literal_eval(n.value) for n in tree.body if isinstance(n, ast.Assign)
+                      and any(isinstance(t, ast.Name) and t.id == 'FIELDS' for t in n.targets))
+        text = (ROOT / 'docs/job-protocol.md').read_text(encoding='utf-8')
+        section = text.split('### The job file', 1)[1].split('### Claiming', 1)[0]
+        documented = set(re.findall(r'^\| `([a-z_0-9]+)` \|', section, re.M))
+        self.assertTrue(set(fields) <= documented, set(fields) - documented)

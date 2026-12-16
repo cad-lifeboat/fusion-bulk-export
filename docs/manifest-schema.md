@@ -67,13 +67,13 @@ These hold for everything the exporter writes. A manifest can still be edited by
 must reject any path that breaks them rather than follow it.
 
 Within one folder the exporter never gives two items names that differ only in letter case or
-Unicode normalization (macOS and Windows treat those as the same file). A path may be longer than
-260 characters (`long_path: true` on its entry); on Windows open it with the `\\?\` prefix.
+Unicode normalization (macOS and Windows treat those as the same file). A path may be 260 characters
+or longer (`long_path: true` on its entry); on Windows open it with the `\\?\` prefix.
 
 The top of the export folder holds the hub folders, plus these reserved names that are never a
 hub: `Older versions/`, `Tool libraries/`, `manifest.json`, `manifest.journal`, `index.html`,
 `index.csv`, `inventory.json`, `export.log`, `autorun.log`, `autorun-result.json`,
-`export.lock`, `.staging/`, `STOP`.
+`export.lock`, `.staging/`, `STOP`, `manifest.json.tmp`, `diagnostics.json`, `.write-check`, `progress.json`.
 
 ## Top level
 
@@ -127,7 +127,7 @@ exported (`v3`, then `v4`); older versions stay in the list with status `done` (
 | `format_errors` | object | no | Designs and electronics: extra formats Fusion would not write, format -> reason (its license refused it, or `Fusion wrote no X file`). An empty object when none failed. The design is still `done`; the format is tried again when the design is next exported. |
 | `format_note` | string | no | Drawings only: why `dxf`/`dwg` are in `unavailable_formats`. Present only then. |
 | `fusion_error` | string | yes | Fusion's own error text beside a plain-language `error`. |
-| `long_path` | boolean | yes | A file's full path is over 260 characters. |
+| `long_path` | boolean | yes | A file's full path is 260 characters or more. |
 | `slow_seconds` | integer | yes | Fusion took this long (over a minute) on the item. |
 | `step_seconds` | object | yes | Per-step seconds for a design taking over 60 s, rounded to one decimal. Keys match `runs[].step_seconds`. Absent on older entries and faster designs. |
 | `kept` | string | yes | Why an older version's files were not moved or deleted. |
@@ -736,7 +736,7 @@ are required on bundles as on file records. The narrative above explains stable 
 
 ## Drawings and extra design formats
 
-Drawings are exported after designs as DXF, DWG, and PDF by default. Opening can take minutes.
+Drawings are off by default. When requested, they are exported after designs as DXF, DWG, and PDF. Opening can take minutes.
 Jobs accept `drawings` (boolean), `drawing_formats` (a nonempty list of `dxf`, `dwg`, `pdf`)
 and `retry_drawings` (boolean, default false). Drawing records have kind `drawing`,
 format file roles (`dxf`, `dwg`, `pdf`, and a `thumbnail`) and `open_seconds`. A `crashed` drawing is skipped until explicitly retried.

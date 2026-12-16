@@ -1,7 +1,6 @@
 # Job protocol 1: asking the running add-in to export
 
-Status: protocol 1, implemented by the add-in from the release after 0.3.5. Draft until that
-release is out: details may still change.
+Status: protocol 1.
 
 Another program on the same computer, run by the same person, can ask Fusion Bulk Export (running
 inside that person's Fusion) to export their designs into a folder, follow its progress, cancel
@@ -159,7 +158,7 @@ only (no `archive`). The design's links are still recorded in `references`, but 
 design has nothing to show for it and is `failed`. A design exported earlier with its `.f3d`
 counts as up to date (nothing is deleted); a design exported STEP-only is exported again by a
 later job that asks for `"f3d"`. `python3 scripts/autorun.py check` checks a STEP-only entry's
-STEP and counts it as "f3d not requested".
+STEP and counts it under `archive_off`.
 
 #### Drawings and extra design formats
 
@@ -393,10 +392,10 @@ Reason codes:
 | `failing` | failed | 5 designs in a row failed (offline, signed out). | Check sign-in; resubmit (it resumes). |
 | `disk_full`, `output_missing`, `output_unwritable` | failed | The folder filled up, went away, or cannot be written. | Fix; resubmit. |
 | `memory` | failed | Fusion itself held too much memory; stopped between designs. | Have Fusion restarted (the person, or close and reopen it when nothing is open in it); resubmit (it resumes). |
-| `account_changed` | failed | A design changed in the account while it was exported. | Resubmit. |
+| `account_changed` | failed | A design changed in the account while it was exported. | Do not resubmit; check the version history in Fusion. |
 | `interrupted` | failed | Fusion closed or crashed while the job ran (set when the add-in next starts). | Resubmit (it resumes). Repeated crashes on the same design: tell the person. |
 | `error` | failed | Anything unexpected; `message` has the error type. | Report the type (not paths or names). |
-| `canceled` / `cancelled` | Whether the run was canceled; `cancelled` is the spelling 0.4.2 and earlier wrote, with the same value. |
+| `canceled` | canceled | The requester canceled the job. | Submit again to resume. |
 
 ### Canceling
 
@@ -406,7 +405,7 @@ either spelling, as final, with the same meaning.
 
 The requester creates an empty file `jobs/<id>.cancel`.
 - A `queued` job becomes `canceled` without running.
-- A `running` job stops between items, as the `STOP` file in the output folder does today:
+- A `running` job stops between export steps, as the `STOP` file in the output folder does today:
   everything finished so far is kept and recorded; state `canceled`. A later job into the same
   folder carries on.
 - A final job ignores it.
@@ -518,8 +517,7 @@ minus reading `autorun.json`).
   using it.
 - The zip holds `FusionBulkExport-X.Y.Z/FusionBulkExport/`: that folder is the add-in (with
   `FusionBulkExport.manifest` holding `version`, and `install-stamp.json` with the version and a
-  hash of its files). Install it as `scripts/install.py` does: copy it to a temporary folder
-  beside the target, remove the old `FusionBulkExport` folder, rename the new one into place.
+  hash of its files). Install it with `scripts/install.py`:
   - macOS: `~/Library/Application Support/Autodesk/Autodesk Fusion 360/API/AddIns/FusionBulkExport`
   - Windows: `%APPDATA%\Autodesk\Autodesk Fusion 360\API\AddIns\FusionBulkExport`
 - Never replace the add-in while it is exporting (agent file `busy` not `null`). Never install an

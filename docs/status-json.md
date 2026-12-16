@@ -10,7 +10,7 @@ counts holds result run counts, falling back to the last manifest run.
 groups counts manifest entries by kind and status, including journal entries.
 bytes totals completed files. drawing_run and electronics_run hold exported,
 up_to_date, crashed, and skipped counts. moved, removed, tool_libraries, and memory
-hold numeric run facts. folder_tool_libraries counts completed libraries and tools.
+hold numeric run facts. folder_tool_libraries counts completed libraries and tools. tool_libraries_warning flags a library warning.
 
 stopped flags a stop. stop_reason flags known reasons (memory, account_changed,
 failing, disk_full, output_missing, and output_unwritable); unknown reasons set

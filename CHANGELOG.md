@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Docs: `stop` pauses between export steps, not only between designs; after `account_changed` a job must not simply be sent again; corrected path and memory limits.
+
 - `autorun.py bundle` shows in a terminal how many assemblies are done. Ctrl-C ends it with one line, keeps the finished `.f3z` files, and leaves no unfinished file behind.
 - `autorun.py check` shows in a terminal that it is still working, with the number of items checked so far. Ctrl-C ends it with one line instead of an error.
 - In `index.csv`, a name that starts with a line break can no longer run as a formula in a spreadsheet. Names that start with `=`, `+`, `-`, or `@` already could not.
