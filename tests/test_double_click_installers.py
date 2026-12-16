@@ -104,7 +104,7 @@ class DoubleClickInstallerTests(unittest.TestCase):
                 ['powershell', '-NoProfile', '-Command',
                  '[System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value'],
                 text=True, timeout=10).strip()
-            subprocess.run(['icacls', str(self.addins), '/deny', '*' + sid + ':(W)'],
+            subprocess.run(['icacls', str(self.addins), '/deny', '*' + sid + ':(WD,AD,DC)'],
                            check=True, stdout=subprocess.PIPE, timeout=10)
             self.addCleanup(subprocess.run,
                             ['icacls', str(self.addins), '/remove:d', '*' + sid],
