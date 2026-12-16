@@ -1,0 +1,601 @@
+{
+  "type": "object",
+  "properties": {
+    "archive": {
+      "type": "boolean"
+    },
+    "busy": {
+      "type": "boolean"
+    },
+    "bytes": {
+      "type": "integer"
+    },
+    "canceled": {
+      "type": "boolean"
+    },
+    "cancelled": {
+      "type": "boolean"
+    },
+    "counts": {
+      "type": "object",
+      "properties": {
+        "classes": {
+          "type": "integer"
+        },
+        "designs": {
+          "type": "integer"
+        },
+        "drawings": {
+          "type": "integer"
+        },
+        "exported": {
+          "type": "integer"
+        },
+        "failed": {
+          "type": "integer"
+        },
+        "files": {
+          "type": "integer"
+        },
+        "files_up_to_date": {
+          "type": "integer"
+        },
+        "hubs": {
+          "type": "integer"
+        },
+        "linked_copies": {
+          "type": "integer"
+        },
+        "links_out_of_date": {
+          "type": "integer"
+        },
+        "links_unreadable": {
+          "type": "integer"
+        },
+        "projects": {
+          "type": "integer"
+        },
+        "skipped": {
+          "type": "integer"
+        },
+        "text_commands": {
+          "type": "integer"
+        },
+        "unreadable": {
+          "type": "integer"
+        },
+        "unsupported": {
+          "type": "integer"
+        },
+        "up_to_date": {
+          "type": "integer"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "designs_listed": {
+      "type": "integer"
+    },
+    "discovery_errors": {
+      "type": "integer"
+    },
+    "drawing_formats": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "string"
+      }
+    },
+    "error_type": {
+      "type": "string"
+    },
+    "errors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "stage": {
+            "type": "string"
+          },
+          "traceback": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error",
+          "stage",
+          "traceback"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "experiment_linked_copies": {
+      "type": "string"
+    },
+    "f3z": {
+      "type": "object",
+      "properties": {
+        "assemblies": {
+          "type": "integer"
+        },
+        "built": {
+          "type": "integer"
+        },
+        "kept": {
+          "type": "integer"
+        },
+        "moved": {
+          "type": "integer"
+        },
+        "not_built": {
+          "type": "integer"
+        },
+        "removed": {
+          "type": "integer"
+        },
+        "up_to_date": {
+          "type": "integer"
+        },
+        "without_roles": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "assemblies",
+        "built",
+        "kept",
+        "moved",
+        "not_built",
+        "removed",
+        "up_to_date",
+        "without_roles"
+      ],
+      "additionalProperties": false
+    },
+    "f3z_bundles": {
+      "type": "boolean"
+    },
+    "finished": {
+      "type": "string"
+    },
+    "found": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "free_bytes": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "fusion_version": {
+      "type": [
+        "null",
+        "string"
+      ]
+    },
+    "gc": {
+      "type": [
+        "null",
+        "object"
+      ],
+      "properties": {
+        "collections": {
+          "type": "integer"
+        },
+        "full": {
+          "type": "integer"
+        },
+        "objects": {
+          "type": "integer"
+        },
+        "seconds": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "collections",
+        "full",
+        "objects",
+        "seconds"
+      ],
+      "additionalProperties": false
+    },
+    "hubs_matched": {
+      "type": "integer"
+    },
+    "limit": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "low_memory": {
+      "type": "boolean"
+    },
+    "low_space": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "memory": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/memory"
+        }
+      ]
+    },
+    "memory_guard": {
+      "type": "string",
+      "enum": [
+        "on",
+        "off"
+      ]
+    },
+    "memory_rule": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "mode": {
+      "type": [
+        "null",
+        "string"
+      ],
+      "enum": [
+        null,
+        "export",
+        "inventory",
+        "diagnostics"
+      ]
+    },
+    "moved": {
+      "type": "object",
+      "properties": {
+        "errors": {
+          "type": "integer"
+        },
+        "files": {
+          "type": "integer"
+        },
+        "kept": {
+          "type": "integer"
+        },
+        "versions": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "errors",
+        "files",
+        "kept",
+        "versions"
+      ],
+      "additionalProperties": false
+    },
+    "older_versions": {
+      "type": "string",
+      "enum": [
+        "move",
+        "keep",
+        "delete"
+      ]
+    },
+    "open_documents": {
+      "type": "integer"
+    },
+    "open_documents_with_work": {
+      "type": "integer"
+    },
+    "other_files": {
+      "type": "boolean"
+    },
+    "projects_matched": {
+      "type": "integer"
+    },
+    "reason": {
+      "type": "string"
+    },
+    "removed": {
+      "type": "object",
+      "properties": {
+        "errors": {
+          "type": "integer"
+        },
+        "files": {
+          "type": "integer"
+        },
+        "kept": {
+          "type": "integer"
+        },
+        "versions": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "errors",
+        "files",
+        "kept",
+        "versions"
+      ],
+      "additionalProperties": false
+    },
+    "schema": {
+      "type": "integer",
+      "const": 1
+    },
+    "seconds_per_step": {
+      "type": "object",
+      "properties": {
+        "close": {
+          "type": "number"
+        },
+        "f3d": {
+          "type": "number"
+        },
+        "fusion": {
+          "type": "number"
+        },
+        "inspect": {
+          "type": "number"
+        },
+        "link_tree": {
+          "type": "number"
+        },
+        "open": {
+          "type": "number"
+        },
+        "record": {
+          "type": "number"
+        },
+        "references": {
+          "type": "number"
+        },
+        "step": {
+          "type": "number"
+        },
+        "thumbnail": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "f3d",
+        "open",
+        "step"
+      ],
+      "additionalProperties": false
+    },
+    "selection": {
+      "type": "string"
+    },
+    "stall_max_seconds": {
+      "type": "number"
+    },
+    "stalls_over_5s": {
+      "type": "integer"
+    },
+    "started": {
+      "type": "string"
+    },
+    "step": {
+      "type": "boolean"
+    },
+    "stopped_code": {
+      "type": [
+        "null",
+        "string"
+      ]
+    },
+    "stopped_reason": {
+      "type": [
+        "null",
+        "string"
+      ]
+    },
+    "timings": {
+      "type": "object",
+      "properties": {
+        "total_seconds": {
+          "type": [
+            "integer",
+            "number"
+          ]
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "tool_libraries": {
+      "type": "object",
+      "properties": {
+        "exported": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "failed": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "found": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "kept": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "moved": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "removed": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "tools_exported": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "tools_up_to_date": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "unreadable": {
+          "type": "integer"
+        },
+        "up_to_date": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "warning": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "exported",
+        "failed",
+        "found",
+        "kept",
+        "moved",
+        "removed",
+        "tools_exported",
+        "tools_up_to_date",
+        "unreadable",
+        "up_to_date",
+        "warning"
+      ],
+      "additionalProperties": false
+    },
+    "tool_libraries_choice": {
+      "type": "string",
+      "enum": [
+        "on",
+        "off",
+        "only"
+      ]
+    }
+  },
+  "required": [
+    "errors",
+    "finished",
+    "fusion_version",
+    "mode",
+    "schema",
+    "started",
+    "timings"
+  ],
+  "additionalProperties": false,
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "autorun-result writer contract",
+  "$defs": {
+    "memory": {
+      "type": "object",
+      "properties": {
+        "total": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Physical memory bytes."
+        },
+        "start_rss": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Fusion resident bytes at start."
+        },
+        "start_available": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Available bytes at start."
+        },
+        "peak_rss": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Peak Fusion resident bytes."
+        },
+        "last_rss": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Last Fusion resident bytes."
+        },
+        "last_available": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Last available bytes."
+        },
+        "samples": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Samples taken."
+        },
+        "series_every": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Sampling interval in designs."
+        },
+        "series": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "minItems": 3
+          },
+          "description": "Samples: [design count, resident bytes, available bytes]."
+        }
+      }
+    }
+  }
+}

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Docs: schemas for the agent file, job status, and autorun result, checked by tests against what the add-in writes. The manifest schema now allows a null STEP solid count, a folder path given as segments, and the older `cancelled` spelling, as the add-in already writes them.
+
 - `status` and `check` say in words what they counted ("1 design exported now", "Unreadable folders: 2", "Files checked: ...") instead of field names and raw JSON. Stop codes, the totals line at the end of `check`, `--json`, and exit codes are unchanged.
 - Report long Fusion open, export, close, listing, and reference calls without interrupting Fusion.
 
