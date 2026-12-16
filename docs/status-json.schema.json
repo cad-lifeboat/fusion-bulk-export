@@ -24,10 +24,12 @@
       ]
     },
     "errors": {
-      "type": "number"
+      "type": "number",
+      "minimum": 0
     },
     "discovery_errors": {
-      "type": "number"
+      "type": "number",
+      "minimum": 0
     },
     "tool_libraries_warning": {
       "type": "integer",
@@ -44,13 +46,16 @@
       ]
     },
     "found": {
-      "type": "number"
+      "type": "number",
+      "minimum": 0
     },
     "bytes": {
-      "type": "number"
+      "type": "number",
+      "minimum": 0
     },
     "free_bytes": {
-      "type": "number"
+      "type": "number",
+      "minimum": 0
     },
     "low_memory": {
       "type": "integer",
@@ -81,76 +86,99 @@
       ]
     },
     "format_problems": {
-      "type": "number"
+      "type": "number",
+      "minimum": 0
     },
     "unsupported": {
-      "type": "number"
+      "type": "number",
+      "minimum": 0
     },
     "warnings": {
-      "type": "number"
+      "type": "number",
+      "minimum": 0
     },
     "hidden_bodies_left_out": {
-      "type": "number"
+      "type": "number",
+      "minimum": 0
     },
     "links_failed": {
-      "type": "number"
+      "type": "number",
+      "minimum": 0
     },
     "links_unreadable": {
-      "type": "number"
+      "type": "number",
+      "minimum": 0
     },
     "slow": {
-      "type": "number"
+      "type": "number",
+      "minimum": 0
     },
     "assemblies": {
-      "type": "number"
+      "type": "number",
+      "minimum": 0
     },
     "assemblies_without_step": {
-      "type": "number"
+      "type": "number",
+      "minimum": 0
     },
     "inserted_designs_missing": {
-      "type": "number"
+      "type": "number",
+      "minimum": 0
     },
     "links_out_of_date": {
-      "type": "number"
+      "type": "number",
+      "minimum": 0
     },
     "counts": {
       "type": "object",
       "properties": {
         "exported": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         },
         "up_to_date": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         },
         "files": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         },
         "files_up_to_date": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         },
         "skipped": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         },
         "failed": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         },
         "unsupported": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         },
         "drawings": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         },
         "drawings_up_to_date": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         },
         "electronics": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         },
         "electronics_up_to_date": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         },
         "done": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         }
       },
       "additionalProperties": false
@@ -207,16 +235,20 @@
       "type": "object",
       "properties": {
         "versions": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         },
         "files": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         },
         "kept": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         },
         "errors": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         }
       },
       "additionalProperties": false
@@ -225,16 +257,20 @@
       "type": "object",
       "properties": {
         "versions": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         },
         "files": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         },
         "kept": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         },
         "errors": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         }
       },
       "additionalProperties": false
@@ -243,28 +279,36 @@
       "type": "object",
       "properties": {
         "exported": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         },
         "tools_exported": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         },
         "up_to_date": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         },
         "moved": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         },
         "kept": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         },
         "removed": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         },
         "failed": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         },
         "unreadable": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         }
       },
       "additionalProperties": false
@@ -273,16 +317,20 @@
       "type": "object",
       "properties": {
         "last_rss": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         },
         "peak_rss": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         },
         "start_rss": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         },
         "runs": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         }
       },
       "additionalProperties": false
@@ -291,13 +339,16 @@
       "type": "object",
       "properties": {
         "done": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         },
         "failed": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         },
         "tools": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         }
       },
       "additionalProperties": false
@@ -306,10 +357,12 @@
       "type": "object",
       "properties": {
         "stall_max_seconds": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         },
         "stalls_over_5s": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         }
       },
       "additionalProperties": false
@@ -318,16 +371,20 @@
       "type": "object",
       "properties": {
         "exported": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         },
         "up_to_date": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         },
         "crashed": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         },
         "skipped": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         }
       },
       "additionalProperties": false
@@ -336,16 +393,20 @@
       "type": "object",
       "properties": {
         "exported": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         },
         "up_to_date": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         },
         "crashed": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         },
         "skipped": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         }
       },
       "additionalProperties": false
@@ -354,19 +415,24 @@
       "type": "object",
       "properties": {
         "built": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         },
         "stale": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         },
         "not_built": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         },
         "missing": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         },
         "recorded": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         }
       },
       "additionalProperties": false
@@ -378,28 +444,36 @@
           "type": "object",
           "properties": {
             "entries": {
-              "type": "number"
+              "type": "number",
+              "minimum": 0
             },
             "done": {
-              "type": "number"
+              "type": "number",
+              "minimum": 0
             },
             "failed": {
-              "type": "number"
+              "type": "number",
+              "minimum": 0
             },
             "skipped": {
-              "type": "number"
+              "type": "number",
+              "minimum": 0
             },
             "unsupported": {
-              "type": "number"
+              "type": "number",
+              "minimum": 0
             },
             "crashed": {
-              "type": "number"
+              "type": "number",
+              "minimum": 0
             },
             "moved": {
-              "type": "number"
+              "type": "number",
+              "minimum": 0
             },
             "removed": {
-              "type": "number"
+              "type": "number",
+              "minimum": 0
             }
           },
           "additionalProperties": false
@@ -408,28 +482,36 @@
           "type": "object",
           "properties": {
             "entries": {
-              "type": "number"
+              "type": "number",
+              "minimum": 0
             },
             "done": {
-              "type": "number"
+              "type": "number",
+              "minimum": 0
             },
             "failed": {
-              "type": "number"
+              "type": "number",
+              "minimum": 0
             },
             "skipped": {
-              "type": "number"
+              "type": "number",
+              "minimum": 0
             },
             "unsupported": {
-              "type": "number"
+              "type": "number",
+              "minimum": 0
             },
             "crashed": {
-              "type": "number"
+              "type": "number",
+              "minimum": 0
             },
             "moved": {
-              "type": "number"
+              "type": "number",
+              "minimum": 0
             },
             "removed": {
-              "type": "number"
+              "type": "number",
+              "minimum": 0
             }
           },
           "additionalProperties": false
@@ -438,28 +520,36 @@
           "type": "object",
           "properties": {
             "entries": {
-              "type": "number"
+              "type": "number",
+              "minimum": 0
             },
             "done": {
-              "type": "number"
+              "type": "number",
+              "minimum": 0
             },
             "failed": {
-              "type": "number"
+              "type": "number",
+              "minimum": 0
             },
             "skipped": {
-              "type": "number"
+              "type": "number",
+              "minimum": 0
             },
             "unsupported": {
-              "type": "number"
+              "type": "number",
+              "minimum": 0
             },
             "crashed": {
-              "type": "number"
+              "type": "number",
+              "minimum": 0
             },
             "moved": {
-              "type": "number"
+              "type": "number",
+              "minimum": 0
             },
             "removed": {
-              "type": "number"
+              "type": "number",
+              "minimum": 0
             }
           },
           "additionalProperties": false
@@ -468,28 +558,36 @@
           "type": "object",
           "properties": {
             "entries": {
-              "type": "number"
+              "type": "number",
+              "minimum": 0
             },
             "done": {
-              "type": "number"
+              "type": "number",
+              "minimum": 0
             },
             "failed": {
-              "type": "number"
+              "type": "number",
+              "minimum": 0
             },
             "skipped": {
-              "type": "number"
+              "type": "number",
+              "minimum": 0
             },
             "unsupported": {
-              "type": "number"
+              "type": "number",
+              "minimum": 0
             },
             "crashed": {
-              "type": "number"
+              "type": "number",
+              "minimum": 0
             },
             "moved": {
-              "type": "number"
+              "type": "number",
+              "minimum": 0
             },
             "removed": {
-              "type": "number"
+              "type": "number",
+              "minimum": 0
             }
           },
           "additionalProperties": false
@@ -498,28 +596,36 @@
           "type": "object",
           "properties": {
             "entries": {
-              "type": "number"
+              "type": "number",
+              "minimum": 0
             },
             "done": {
-              "type": "number"
+              "type": "number",
+              "minimum": 0
             },
             "failed": {
-              "type": "number"
+              "type": "number",
+              "minimum": 0
             },
             "skipped": {
-              "type": "number"
+              "type": "number",
+              "minimum": 0
             },
             "unsupported": {
-              "type": "number"
+              "type": "number",
+              "minimum": 0
             },
             "crashed": {
-              "type": "number"
+              "type": "number",
+              "minimum": 0
             },
             "moved": {
-              "type": "number"
+              "type": "number",
+              "minimum": 0
             },
             "removed": {
-              "type": "number"
+              "type": "number",
+              "minimum": 0
             }
           },
           "additionalProperties": false
@@ -531,28 +637,35 @@
       "type": "object",
       "properties": {
         "designs": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         },
         "total_seconds": {
-          "type": "number"
+          "type": "number",
+          "minimum": 0
         },
         "seconds_per_step": {
           "type": "object",
           "properties": {
             "open": {
-              "type": "number"
+              "type": "number",
+              "minimum": 0
             },
             "step": {
-              "type": "number"
+              "type": "number",
+              "minimum": 0
             },
             "f3d": {
-              "type": "number"
+              "type": "number",
+              "minimum": 0
             },
             "formats": {
-              "type": "number"
+              "type": "number",
+              "minimum": 0
             },
             "other": {
-              "type": "number"
+              "type": "number",
+              "minimum": 0
             }
           },
           "additionalProperties": false

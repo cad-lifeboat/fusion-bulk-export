@@ -3,8 +3,10 @@
 Run `python3 scripts/autorun.py status OUT --json` for one JSON object on stdout.
 The [JSON Schema](status-json.schema.json) uses draft 2020-12 and describes the
 allowed fixed keys and numeric values. Exit codes match text status. Values are numbers or objects of numbers; flags use
-0 and 1. Names, paths, and error messages are omitted. Missing facts are omitted.
-An empty folder has only stop_requested and report_available.
+0 and 1. Names, paths, and error messages are omitted. All numbers are finite and nonnegative. Missing facts are omitted.
+An empty or inventory-only folder has only stop_requested and report_available.
+If status cannot read a damaged manifest, it still prints one JSON object with
+the facts read so far, writes the warning to stderr, and exits with code 1.
 
 counts holds result run counts, falling back to the last manifest run.
 groups counts manifest entries by kind and status, including journal entries.
