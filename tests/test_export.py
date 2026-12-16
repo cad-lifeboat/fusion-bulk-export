@@ -641,6 +641,31 @@ class ExportTests(unittest.TestCase):
         self.assertEqual((counts['files'], len(spec.downloads)), (1, 2))
         self.assertEqual(path.read_bytes(), spec.content)
 
+    def test_empty_download_is_not_saved_as_a_file(self):
+        # An empty download cannot be told apart from one Fusion failed to write.
+        upload = fake.File('Empty.pdf', 'empty', extension='pdf')
+        upload.content = b''
+        self.run_export(fake.data([upload]))
+        entry = self.manifest['entries'][0]
+        self.assertNotEqual(entry['status'], 'done')
+        self.assertFalse(list(self.root.rglob('Empty*.pdf')))
+
+    def test_uploads_clashing_with_both_design_formats_keep_their_contents(self):
+        design = fake.File('Bracket', 'bracket')
+        uploads = [fake.File('Bracket v3.' + suffix, suffix, extension='pdf')
+                   for suffix in ('f3d', 'step')]
+        # The cloud name is authoritative even if fileExtension disagrees.
+        data = fake.data(uploads + [design])
+        self.run_export(data)
+        entries = {entry['id']: entry for entry in self.manifest['entries']}
+        paths = [info['path'] for entry in entries.values() for info in entry['files']]
+        self.assertEqual(len(set(path.lower() for path in paths)), 4)
+        for upload in uploads:
+            self.assertEqual((self.root / entries[upload.id]['files'][0]['path']).read_bytes(), upload.content)
+        _, counts = self.run_export(data)
+        self.assertEqual((counts['up_to_date'], counts['files_up_to_date']), (1, 2))
+        self.assertEqual([len(upload.downloads) for upload in uploads], [1, 1])
+
     def test_a_name_without_an_extension_gets_fusions(self):
         from fusion_bulk_export.core import file_name_parts
         self.assertEqual(file_name_parts(fake.File('Rev 1.2', extension='pdf')), ('Rev 1.2', 'pdf'))
@@ -764,6 +789,14 @@ class ExportTests(unittest.TestCase):
         self.assertEqual(counts, dict(exported=1, up_to_date=0, files=0, files_up_to_date=0, skipped=1, unsupported=0, failed=0, linked_copies=0))
         self.assertEqual(spec.downloads, [])
         self.assertFalse(exporter.run_info['other_files'])
+        import importlib.util
+        spec_module = importlib.util.spec_from_file_location(
+            'upload_status', Path(__file__).resolve().parents[1] / 'scripts' / 'autorun.py')
+        launcher = importlib.util.module_from_spec(spec_module)
+        spec_module.loader.exec_module(launcher)
+        facts = {}
+        launcher.summary(self.root, facts)
+        self.assertEqual(facts['groups']['files']['skipped'], 1)
         self.assertEqual(self.manifest['entries'][0]['error'], 'Not a Fusion design: pdf')
 
     def test_check_folder_covers_other_files(self):
