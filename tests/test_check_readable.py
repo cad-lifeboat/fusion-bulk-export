@@ -48,8 +48,8 @@ class ReadableCheckTests(unittest.TestCase):
                 named_code, named = self.run_check(root, names=True)
                 self.assertEqual(named_code, code)
                 self.assertIn('Private synthetic name', named)
-                self.assertEqual(json.loads(text.splitlines()[-1]),
-                                 json.loads(named.splitlines()[-1]))
+                self.assertEqual(text.splitlines()[-1], named.splitlines()[-1])
+                self.assertIn('"entries"', text.splitlines()[-1])  # the totals line stays for scripts
 
     def test_ten_thousand_failures_show_five_examples_or_all_with_names(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -66,6 +66,26 @@ class ReadableCheckTests(unittest.TestCase):
                 if not names:
                     self.assertLess(len(text), 5000)
                 self.assertEqual('Private synthetic name' in text, names)
-                totals = json.loads(text.splitlines()[-1])
+                totals = autorun.package_checks().check_folder(root)
                 self.assertEqual(totals['missing'], 10000)
                 self.assertEqual(totals['failed_checks'], 10000)
+
+    def test_status_describes_older_counts_and_folder_errors(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = build(Path(folder), 1)
+            report = dict(counts=dict(done=1, skipped=2, failed=0), found=3,
+                          canceled=True, discovery_errors=2, bytes=137884)
+            (root / 'autorun-result.json').write_text(json.dumps(report))
+            (root / 'index.html').write_text('')
+            facts = {}
+            text = '\n'.join(autorun.summary(root, facts))
+            self.assertIn('Last export: 1 item saved, 2 items skipped, and 0 items failed.', text)
+            self.assertIn('Items found: 3', text)
+            self.assertIn('Export paused: yes', text)
+            self.assertIn('Unreadable folders: 2', text)
+            self.assertEqual(facts['counts'], report['counts'])
+            self.assertEqual(facts['discovery_errors'], 2)
+            self.assertNotIn('discovery_errors:', text)
+            self.assertNotIn('Counts: {', text)
+            self.assertNotIn(str(root), text)
+            self.assertIn('Report: open index.html in the export folder.', text)

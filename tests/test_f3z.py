@@ -470,7 +470,7 @@ class LauncherTests(Base):
         code, out = self.run_cli('check', str(self.root))
         self.assertEqual(code, 0, out)
         self.assertIn('Built 1 .f3z file beside it.', out)
-        self.assertEqual(json.loads(out.strip().splitlines()[-1])['f3z_bundles'], 1)
+        self.assertEqual(checks.check_folder(self.root)['f3z_bundles'], 1)
         status = '\n'.join(launcher.summary(self.root))
         self.assertIn('Built 1 .f3z file beside it.', status)
         self.assertNotIn('Bracket', status)

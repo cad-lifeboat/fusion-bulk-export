@@ -196,7 +196,7 @@ class LauncherTests(unittest.TestCase):
         self.assertIn('Last progress: t1 project 1/1 design 2', text)
         self.assertFalse(launcher.SAFE_LOG.match('t design 2/2'))  # the form of earlier versions
         self.assertIn('Designs in this folder: 1 saved and 1 failed', text)
-        self.assertIn('Counts: 1 exported now, 3 already up to date, 0 other files saved, 0 skipped, 1 failed', text)
+        self.assertIn('Counts: 1 design exported now, 3 designs already up to date, 0 other files saved, 0 skipped, 1 failed', text)
         self.assertIn('Stopped by itself (output_missing)', text)
         self.assertIn('10 bytes', text)
 
@@ -317,7 +317,7 @@ class LauncherTests(unittest.TestCase):
 
     def test_status_reads_results_of_earlier_versions(self):
         self.assertEqual(launcher.count_line(dict(done=1, failed=0, skipped=2)),
-                         'Counts: {"done": 1, "failed": 0, "skipped": 2}')
+                         'Last export: 1 item saved, 2 items skipped, and 0 items failed.')
 
     def test_stop_and_status_commands(self):
         out = self.root / 'out'
@@ -791,7 +791,7 @@ class LauncherTests(unittest.TestCase):
         self.assertIn('10 bytes', text)
         self.assertEqual(launcher.count_line(dict(exported=0, up_to_date=1, files=0, files_up_to_date=2, skipped=0,
                                                   failed=0)),
-                         'Counts: 0 exported now, 1 already up to date, 0 other files saved, '
+                         'Counts: 0 designs exported now, 1 design already up to date, 0 other files saved, '
                          '2 other files already up to date, 0 skipped, 0 failed')
 
     def test_status_pause_wording(self):
@@ -830,7 +830,7 @@ class LauncherTests(unittest.TestCase):
         self.assertNotIn('Secret', text)
         self.assertEqual(launcher.count_line(dict(exported=1, up_to_date=0, files=0, skipped=0, unsupported=6,
                                                   failed=0)),
-                         "Counts: 1 exported now, 0 already up to date, 0 other files saved, 0 skipped, 0 failed; "
+                         "Counts: 1 design exported now, 0 designs already up to date, 0 other files saved, 0 skipped, 0 failed; "
                          "6 files can't be exported by an add-in (electronics)")
 
     def test_run_time_files_come_from_the_installer_list(self):
@@ -857,7 +857,7 @@ class CanceledResultTests(unittest.TestCase):
             for result in (dict(canceled=True, cancelled=True), dict(cancelled=True), dict(canceled=True)):
                 (out / 'autorun-result.json').write_text(json.dumps(dict(mode='export', counts={}, **result)))
                 lines = launcher.summary(out)
-                self.assertIn('canceled: True', lines)
+                self.assertIn('Export paused: yes', lines)
                 self.assertFalse([line for line in lines if line.startswith('cancelled')])
 
 

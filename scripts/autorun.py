@@ -570,15 +570,20 @@ def count_line(counts, drawing_formats=None):
     if 'exported' in counts:
         unchanged = counts.get('files_up_to_date', 0)
         unsupported = counts.get('unsupported', 0)
-        return ('Counts: %d exported now, %d already up to date, %s saved%s, %d skipped, %d failed%s'
-                % (counts.get('exported', 0), counts.get('up_to_date', 0), plural(counts.get('files', 0), 'other file'),
+        return ('Counts: %s exported now, %s already up to date, %s saved%s, %d skipped, %d failed%s'
+                % (plural(counts.get('exported', 0), 'design'), plural(counts.get('up_to_date', 0), 'design'), plural(counts.get('files', 0), 'other file'),
                    ', %s already up to date' % plural(unchanged, 'other file') if unchanged else '',
                    counts.get('skipped', 0), counts.get('failed', 0),
                    ("; %s can't be exported by an add-in (electronics)" % plural(unsupported, 'file')
                     if unsupported else ''))) + ('; Exported %s (%s).' % (plural(counts['drawings'], 'drawing'), package_module('report').drawing_formats_text(drawing_formats))
                                 if counts.get('drawings') else '') + (
                 '; Exported %s.' % plural(counts['electronics'], 'electronics file') if counts.get('electronics') else '')
-    return 'Counts: ' + json.dumps(counts, sort_keys=True)
+    if not counts:
+        return 'No totals recorded for the last export.'
+    return 'Last export: ' + join_list([
+        plural(counts.get('done', 0), 'item') + ' saved',
+        plural(counts.get('skipped', 0), 'item') + ' skipped',
+        plural(counts.get('failed', 0), 'item') + ' failed']) + '.'
 
 
 def memory_line(facts):
@@ -752,7 +757,10 @@ def summary(output, facts=None):
         for key in ('found', 'canceled', 'discovery_errors', 'bytes'):
             if key in report:
                 if key != 'bytes' or not (output / 'manifest.json').is_file():
-                    lines.append('%s: %s' % (key, report[key]))
+                    lines.append({'found': 'Items found: %s', 'canceled': 'Export paused: %s',
+                                  'discovery_errors': 'Unreadable folders: %s',
+                                  'bytes': 'Total saved: %s bytes'}[key] % (
+                                      ('yes' if report[key] else 'no') if key == 'canceled' else report[key]))
         lines.append('Errors: %d' % len(report.get('errors', [])))
     manifest = output / 'manifest.json'
     if manifest.is_file():
@@ -780,7 +788,7 @@ def summary(output, facts=None):
             if latest.get('stopped_code'):
                 lines.append(stop_line(latest['stopped_code']))
             if 'discovery_errors' in latest:
-                lines.append('discovery_errors: %d' % len(latest.get('discovery_errors') or []))
+                lines.append('Unreadable folders: %d' % len(latest.get('discovery_errors') or []))
         if latest.get('canceled', latest.get('cancelled')):
             lines.append('Canceled; run export again to carry on.')
         # Use the same notes as the dialog and HTML, without exposing library API errors.
@@ -954,14 +962,14 @@ def summary(output, facts=None):
         if safe:
             lines.append('Last progress: ' + safe[-1])
     if (output / 'index.html').is_file():
-        lines.append('Report: ' + str(output / 'index.html'))
+        lines.append('Report: open index.html in the export folder.')
     if (output / 'STOP').exists():
         lines.append('STOP is set; the export pauses between designs.')
     # Recovery comes before counts and timings, even when only a manifest survived.
     actions = [line for line in lines if line.startswith((
         'Stopped by itself', 'Canceled;', 'STOP is set', 'Links:', 'Failed items:',
         'Drawing export stopped:', 'Electronics export stopped:'))]
-    return actions + [line for line in lines if line not in actions] or ['Nothing in ' + str(output) + ' yet.']
+    return actions + [line for line in lines if line not in actions] or ['No export results in this folder yet.']
 
 
 WAITING_LINE_SECONDS = 5  # an answer within this long (a rejected job) comes without "Waiting for"
@@ -1515,7 +1523,7 @@ def check(output, names=False, strict=False):
     """Check this folder: every exported file again, without Fusion. Counts only unless names."""
     checks = package_checks()
     if not (output / 'manifest.json').is_file():
-        print('Nothing to check: no manifest.json' + (' in ' + str(output) if names else ''))
+        print('Nothing to check: no export record found' + (' in ' + str(output) if names else ''))
         return 1
 
     # Five examples per kind, however many problems there are; with --names every one, because
@@ -1556,8 +1564,9 @@ def check(output, names=False, strict=False):
         print('Check stopped. No files were changed.', flush=True)
         return INTERRUPTED
     except ValueError as error:  # a manifest this version cannot read (checks.UnknownSchema), or not JSON
-        print('Could not check this folder: %s' % (error if isinstance(error, checks.UnknownSchema)
-                                                   else type(error).__name__))
+        message = ('Use a newer version of Fusion Bulk Export.' if isinstance(error, checks.UnknownSchema)
+                   else 'The export record could not be read (%s). Run export again.' % type(error).__name__)
+        print('Could not check this folder: ' + message)
         return 1
     guidance = {
         'missing': 'Files are missing. Run the export again to restore them.',
@@ -1591,7 +1600,12 @@ def check(output, names=False, strict=False):
     assemblies = assemblies_line(checks.read_manifest(output))
     if assemblies:
         print(assemblies)  # a note about the folder, never a problem
-    print(json.dumps(totals))
+    print('Files checked: %s.' % join_list([
+        plural(totals.get('f3d', 0), '.f3d file'),
+        plural(totals.get('step_ok', 0), 'readable STEP file'),
+        plural(totals.get('formats_ok', 0), 'readable file in other formats',
+               'readable files in other formats')]))
+    print(json.dumps(totals))  # scripts may read this line
     return 0 if not totals['failed_checks'] else 1
 
 

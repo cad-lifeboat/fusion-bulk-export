@@ -31,10 +31,10 @@ class ConsoleEncodingTests(unittest.TestCase):
                 'autorun.check_output(args.output), args.timeout); '
                 'sys.exit(autorun.main())')
             commands = [
-                ([str(SCRIPTS / 'autorun.py'), 'status', str(folder)], 0, 'Report: ' + str(folder / 'index.html')),
+                ([str(SCRIPTS / 'autorun.py'), 'status', str(folder)], 0, 'Report: open index.html in the export folder.'),
                 ([str(SCRIPTS / 'autorun.py'), 'check', str(folder), '--names'], 1, NAME),
                 ([str(SCRIPTS / 'verify-export.py'), str(folder), '--names'], 1, NAME),
-                (['-c', inventory, str(SCRIPTS), 'inventory', str(folder)], 0, 'Report: ' + str(folder / 'index.html')),
+                (['-c', inventory, str(SCRIPTS), 'inventory', str(folder)], 0, 'Report: open index.html in the export folder.'),
                 ([str(SCRIPTS / 'install.py'), '--uninstall', '--target', str(folder)], 0, str(folder)),
             ]
             for encoding in ('cp1252', 'cp437', 'utf-8'):
