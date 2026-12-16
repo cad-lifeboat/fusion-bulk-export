@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `autorun.py check` shows in a terminal that it is still working, with the number of items checked so far. Ctrl-C ends it with one line instead of an error.
 - In `index.csv`, a name that starts with a line break can no longer run as a formula in a spreadsheet. Names that start with `=`, `+`, `-`, or `@` already could not.
 
 ## 0.7.2
