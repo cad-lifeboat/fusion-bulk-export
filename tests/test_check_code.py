@@ -11,6 +11,17 @@ class CodeChecks(unittest.TestCase):
         self.assertIn(rule, [finding[1] for finding in check_source(broken)])
         self.assertEqual(check_source(repaired), [])
 
+    def test_shared_windows_loader_in_addin(self):
+        source = 'import ctypes\nctypes.windll.kernel32.SomeCall()\n'
+        findings = check_source(source, 'FusionBulkExport/example.py')
+        self.assertEqual([item[1] for item in findings], ['shared-windll'])
+        self.assertEqual(check_source(source, 'scripts/example.py'), [])
+        self.assertEqual(check_source(
+            'import ctypes\nctypes.WinDLL("kernel32")\n',
+            'FusionBulkExport/example.py'), [])
+        self.assertEqual(check_source(
+            '# ctypes.windll is shared\n', 'FusionBulkExport/example.py'), [])
+
     def test_unused_import(self):
         self.assert_repaired('import os\n', 'import os\nprint(os.name)\n', 'unused-import')
 
