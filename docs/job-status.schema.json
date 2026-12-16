@@ -1,0 +1,190 @@
+{
+  "type": "object",
+  "properties": {
+    "agent": {
+      "type": "string",
+      "const": "fusion-bulk-export"
+    },
+    "agent_pid": {
+      "type": "integer"
+    },
+    "agent_version": {
+      "type": "string"
+    },
+    "claimed": {
+      "type": "string"
+    },
+    "counts": {
+      "type": [
+        "null",
+        "object"
+      ],
+      "properties": {
+        "exported": {
+          "type": "integer"
+        },
+        "failed": {
+          "type": "integer"
+        },
+        "files": {
+          "type": "integer"
+        },
+        "files_up_to_date": {
+          "type": "integer"
+        },
+        "skipped": {
+          "type": "integer"
+        },
+        "unsupported": {
+          "type": "integer"
+        },
+        "up_to_date": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "exported",
+        "failed",
+        "files",
+        "files_up_to_date",
+        "skipped",
+        "unsupported",
+        "up_to_date"
+      ],
+      "additionalProperties": false
+    },
+    "exit_code": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "enum": [
+        null,
+        0,
+        1,
+        75,
+        77,
+        130
+      ]
+    },
+    "finished": {
+      "type": [
+        "null",
+        "string"
+      ]
+    },
+    "id": {
+      "type": "string"
+    },
+    "inventory": {
+      "type": "string"
+    },
+    "manifest": {
+      "type": [
+        "null",
+        "string"
+      ]
+    },
+    "message": {
+      "type": "string"
+    },
+    "output_dir": {
+      "type": [
+        "null",
+        "string"
+      ]
+    },
+    "progress": {
+      "type": "object",
+      "properties": {
+        "current": {
+          "type": [
+            "null",
+            "string"
+          ]
+        },
+        "current_number": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "done": {
+          "type": "integer"
+        },
+        "total": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "current",
+        "current_number",
+        "done",
+        "total"
+      ],
+      "additionalProperties": false
+    },
+    "protocol": {
+      "type": "integer",
+      "const": 1
+    },
+    "reason": {
+      "type": [
+        "null",
+        "string"
+      ]
+    },
+    "result": {
+      "type": [
+        "null",
+        "string"
+      ]
+    },
+    "started": {
+      "type": [
+        "null",
+        "string"
+      ]
+    },
+    "state": {
+      "type": "string",
+      "enum": [
+        "queued",
+        "running",
+        "done",
+        "failed",
+        "canceled",
+        "cancelled"
+      ]
+    },
+    "updated": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "agent",
+    "agent_pid",
+    "agent_version",
+    "claimed",
+    "counts",
+    "exit_code",
+    "finished",
+    "id",
+    "manifest",
+    "message",
+    "output_dir",
+    "progress",
+    "protocol",
+    "reason",
+    "result",
+    "started",
+    "state",
+    "updated"
+  ],
+  "additionalProperties": false,
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "job-status writer contract"
+}

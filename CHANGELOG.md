@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Moving an older version into `Older versions` no longer takes over a file already there with the same contents (one you copied there, say); it gets a numbered name instead.
+- Docs: schemas for the agent file, job status, and autorun result, checked by tests against what the add-in writes. The manifest schema now allows a null STEP solid count, a folder path given as segments, and the `cancelled` spelling from 0.4.2, as the add-in already writes them.
 
 ## 0.7.3
 
