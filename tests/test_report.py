@@ -248,7 +248,7 @@ class ReportTests(unittest.TestCase):
             self.assertNotIn(' ', url)
             resolved = urlsplit(urljoin((self.root / 'index.html').as_uri(), url))
             self.assertEqual(Path(url2pathname(resolved.path)), self.root / path)
-            self.assertEqual(Path(unquote(resolved.path)).read_bytes(), (self.root / path).read_bytes())
+            self.assertEqual(Path(url2pathname(resolved.path)).read_bytes(), (self.root / path).read_bytes())
 
     def test_optional_problem_and_link_sections(self):
         plain = entry('Synthetic', 'done')
