@@ -802,6 +802,57 @@ class ExportTests(unittest.TestCase):
         self.assertEqual(entry['identities'], ['hub:hub-1', 'project:project-1', 'folder:f-1', 'folder:f-2'])
         self.assertEqual((entry['base'], entry['shortened']), (name, False))
 
+    def test_edge_names_export_without_overwrites_and_resume_with_matching_reports(self):
+        from html.parser import HTMLParser
+        from urllib.parse import unquote
+
+        class Links(HTMLParser):
+            def __init__(self, text):
+                super().__init__()
+                self.paths = set()
+                self.feed(text)
+
+            def handle_starttag(self, tag, attrs):
+                if tag == 'a':
+                    self.paths.update(unquote(value) for key, value in attrs
+                                      if key == 'href' and value)
+
+        edge_names = ['Case', 'case', 'Café', 'Cafe\u0301', 'Trim', 'Trim.', 'Trim ',
+                      'CON', '_CON', 'NUL.txt', 'COM¹', 'LPT9', 'x' * 300,
+                      'x' * 299 + 'y', '😀' * 300, 'جزء שלום 😀']
+        files = [fake.File(name, 'edge-%d' % i) for i, name in enumerate(edge_names)]
+        folders = [fake.folder(name, [fake.File('Part', 'nested-%d' % i)],
+                               identity='folder-%d' % i) for i, name in enumerate(edge_names)]
+        data = fake.data(files, folders)
+
+        def verify():
+            paths = self.paths()
+            self.assertEqual(len(paths), 4 * len(edge_names))
+            self.assertEqual(len({names.fold(path) for path in paths}), len(paths))
+            self.assertTrue(all(entry['status'] == 'done' for entry in self.manifest['entries']))
+            disk = {path.relative_to(self.root).as_posix() for path in self.root.rglob('*')
+                    if path.suffix in ('.f3d', '.step')}
+            self.assertEqual(set(paths), disk)
+            links = Links((self.root / 'index.html').read_text(encoding='utf-8')).paths
+            self.assertEqual(set(paths), {path for path in links if path.endswith(('.f3d', '.step'))})
+            with (self.root / 'index.csv').open(encoding='utf-8-sig', newline='') as stream:
+                rows = list(csv.DictReader(stream))
+            self.assertEqual(set(paths), {row[key] for row in rows for key in ('archive', 'step')})
+            return {entry['id']: [info['path'] for info in entry['files']]
+                    for entry in self.manifest['entries']}
+
+        exporter, counts = self.run_export(data)
+        report.write(exporter, counts)
+        first = verify()
+        contents = {path: (self.root / path).read_bytes() for path in self.paths()}
+        project = data.dataHubs.item(0).dataProjects.item(0)
+        project.rootFolder.dataFiles.items.reverse()
+        project.rootFolder.dataFolders.items.reverse()
+        exporter, counts = self.run_export(data)
+        report.write(exporter, counts)
+        self.assertEqual(verify(), first)
+        self.assertEqual(contents, {path: (self.root / path).read_bytes() for path in self.paths()})
+
     def test_same_names_in_one_folder_get_a_suffix_and_keep_it(self):
         files = [fake.File('Bracket', 'one'), fake.File('bracket', 'two'), fake.File('Brack:et', 'three'),
                  fake.File('Brack_et', 'four')]
