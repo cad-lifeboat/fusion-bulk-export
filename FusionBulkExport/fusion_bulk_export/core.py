@@ -1028,6 +1028,7 @@ class Exporter:
                     pass
                 if not recovered_ok and not Journal(self.root / 'manifest.journal').read():
                     raise
+            loaded = checks.newer_recovery(self.root, loaded)
             if loaded.get('schema') not in (1, SCHEMA):
                 raise ValueError('Unsupported manifest schema')
             checks.check_schema(loaded)
@@ -1098,6 +1099,7 @@ class Exporter:
     def save(self):
         """Rewrite manifest.json in full (with schema_id and exporter: checks.stamped), then empty
         the journal it now contains."""
+        self.manifest['checkpoint'] = self.manifest.get('checkpoint', 0) + 1
         atomic_write(self.manifest_path, checks.stamped(self.manifest))
         recovery = str(self.manifest_path) + '.recovery'
         temporary = recovery + '.tmp'

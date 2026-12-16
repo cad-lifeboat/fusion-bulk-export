@@ -802,6 +802,39 @@ class ExportTests(unittest.TestCase):
         self.assertEqual(entry['identities'], ['hub:hub-1', 'project:project-1', 'folder:f-1', 'folder:f-2'])
         self.assertEqual((entry['base'], entry['shortened']), (name, False))
 
+    def test_twenty_thousand_unsupported_items_report_counts(self):
+        data = fake.data([fake.File('Item %d' % i, 'item-%d' % i,
+                                    extension='fbrd', design=False) for i in range(20000)])
+        # Exercise report scale without hundreds of durability checkpoints; other tests
+        # cover journal replay and periodic saves. The final manifest is still saved.
+        with patch.object(core, 'SAVE_EVERY_ITEMS', 20001), patch.object(core, 'SAVE_EVERY_SECONDS', 10**9):
+            exporter, counts = self.run_export(data)
+        page, table = report.write(exporter, counts)
+        self.assertEqual(len(self.manifest['entries']), 20000)
+        self.assertEqual(counts['unsupported'], 20000)
+        self.assertEqual(sum(item['status'] == 'unsupported'
+                             for item in self.manifest['entries']), 20000)
+        text = page.read_text(encoding='utf-8')
+        self.assertIn("Can't be exported by an add-in: <b>20000</b>", text)
+        self.assertLess(page.stat().st_size, 32 * 1024 * 1024)
+        with table.open(encoding='utf-8-sig', newline='') as stream:
+            self.assertEqual(sum(1 for _ in csv.DictReader(stream)), 20000)
+
+    def test_empty_and_only_other_files_have_matching_reports(self):
+        for files in ([], [fake.File('Upload', 'upload', extension='pdf', design=False)]):
+            with self.subTest(count=len(files)):
+                exporter, counts = self.run_export(fake.data(files))
+                page, table = report.write(exporter, counts)
+                rows = list(csv.DictReader(io.StringIO(table.read_text(encoding='utf-8-sig'))))
+                self.assertEqual(len(rows), len(self.manifest['entries']))
+                self.assertEqual(counts['exported'], 0)
+                self.assertEqual(counts['files'], len(files))
+                self.assertIn('Other files saved: <b>%d</b>' % len(files),
+                              page.read_text(encoding='utf-8'))
+                for item in self.manifest['entries']:
+                    for info in item['files']:
+                        self.assertTrue((self.root / info['path']).is_file())
+
     def test_edge_names_export_without_overwrites_and_resume_with_matching_reports(self):
         from html.parser import HTMLParser
         from urllib.parse import unquote
@@ -819,7 +852,7 @@ class ExportTests(unittest.TestCase):
 
         edge_names = ['Case', 'case', 'Café', 'Cafe\u0301', 'Trim', 'Trim.', 'Trim ',
                       'CON', '_CON', 'NUL.txt', 'COM¹', 'LPT9', 'x' * 300,
-                      'x' * 299 + 'y', '😀' * 300, 'جزء שלום 😀']
+                      'x' * 299 + 'y', '😀' * 300, 'جزء שלום 😀', '<b>&"quoted"</b>', '=1+1', '+1+1', '-1+1', '@SUM(1)']
         files = [fake.File(name, 'edge-%d' % i) for i, name in enumerate(edge_names)]
         folders = [fake.folder(name, [fake.File('Part', 'nested-%d' % i)],
                                identity='folder-%d' % i) for i, name in enumerate(edge_names)]
@@ -838,6 +871,12 @@ class ExportTests(unittest.TestCase):
             with (self.root / 'index.csv').open(encoding='utf-8-sig', newline='') as stream:
                 rows = list(csv.DictReader(stream))
             self.assertEqual(set(paths), {row[key] for row in rows for key in ('archive', 'step')})
+            from html import escape
+            page = (self.root / 'index.html').read_text(encoding='utf-8')
+            for name in edge_names:
+                self.assertIn(escape(name), page)
+            self.assertEqual({row['design'] for row in rows},
+                             {report.csv_cell(item['name']) for item in self.manifest['entries']})
             return {entry['id']: [info['path'] for info in entry['files']]
                     for entry in self.manifest['entries']}
 

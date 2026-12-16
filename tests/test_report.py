@@ -115,6 +115,25 @@ class ReportTests(unittest.TestCase):
         opening = report.render_html(manifest, {}, {}).split('In this folder:')[0]
         self.assertEqual(opening.count(escape(report.next_step('failed', ''))), 1)
 
+    def test_failure_categories_escape_reason_and_keep_csv_text(self):
+        from html import escape
+        reasons = ['unsaved changes', 'close this design', 'disk is full', 'no space',
+                   'linked design is missing', 'Synthetic failure', 'electronics',
+                   'may 2026', 'electronics option', 'drawing', 'not a fusion design',
+                   'no fusion design', 'not a fusion document', 'cannot export this file type',
+                   'offers no export', 'download', 'not saved']
+        payload = '<img src=x onerror="alert(1)">& שלום 😀'
+        for status in ('failed', 'crashed', 'unsupported', 'skipped', 'unreadable'):
+            for reason in reasons:
+                value = reason + payload
+                manifest = dict(entries=[entry(payload, status, value)])
+                page = report.render_html(manifest, {}, {})
+                self.assertNotIn(payload, page)
+                self.assertIn(escape(value), page)
+                rows = list(csv.DictReader(io.StringIO(report.render_csv(manifest, {}))))
+                self.assertEqual(rows[0]['reason'], value)
+                self.assertEqual(rows[0]['next_step'], report.next_step(status, value))
+
     def test_csv_has_one_row_per_item(self):
         _, table = self.write()
         rows = list(csv.DictReader(io.StringIO(table.read_text(encoding='utf-8-sig'))))
@@ -223,11 +242,20 @@ class ReportTests(unittest.TestCase):
             entry(names[n % len(names)] + str(n), 'failed', 'Synthetic failure',
                   path=[names[n % len(names)]])
             for n in range(20000)])
-        self.run_info = {}
+        self.run_info = dict(counts=dict(failed=20000))
         manifest_path = self.root / 'manifest.json'
         manifest_path.write_text(json.dumps(self.manifest), encoding='utf-8')
         saved = json.loads(manifest_path.read_text(encoding='utf-8'))
-        _, table = self.write()
+        page, table = self.write()
+        html_data = page.read_bytes()
+        self.assertLess(len(html_data), 32 * 1024 * 1024)
+        text = html_data.decode('utf-8')
+        self.assertIn('Failed: <b>20000</b>', text)
+        self.assertIn('In this folder: 0 designs exported, 20000 failed, 0 skipped', text)
+        self.assertEqual(text.count('<script'), 1)
+        from html import escape
+        for item in saved['entries'][::1000]:
+            self.assertIn(escape(item['name']), text)
         data = table.read_bytes()
         self.assertTrue(data.startswith(b'\xef\xbb\xbf'))
         with table.open(encoding='utf-8-sig', newline='') as stream:

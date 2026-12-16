@@ -7,6 +7,7 @@
   "required": ["schema", "entries", "runs"],
   "properties": {
     "schema": {"type": "integer", "const": 2},
+    "checkpoint": {"type": "integer", "minimum": 0, "description": "Increasing full-save number; a higher number in manifest.json.recovery takes precedence over an older restored manifest."},
     "schema_id": {"const": "cad-export-manifest/1"},
     "exporter": {"$ref": "#/$defs/exporter"},
     "older_layout": {"type": "boolean"},

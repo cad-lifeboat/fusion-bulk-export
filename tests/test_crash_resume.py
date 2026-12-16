@@ -77,8 +77,9 @@ class JournalTailRecoveryTests(Base):
                 self.assertEqual(Exporter(self.root, self.adapter).manifest['entries'],
                                  expected + [following])
                 # Keep each damage experiment independent of the preceding checkpoint.
-                (self.root / 'manifest.json').write_text(
-                    '{"schema":2,"runs":[],"entries":[]}', encoding='utf-8')
+                for name in ('manifest.json', 'manifest.json.recovery'):
+                    (self.root / name).write_text(
+                        '{"schema":2,"runs":[],"entries":[]}', encoding='utf-8')
 
 
 class ResumeIntegrityTests(Base):
@@ -643,3 +644,114 @@ class InterruptedStatusTests(Base):
             self.assertEqual(output.read_bytes(), content)
         resumed = {self.root / info['path'] for info in self.manifest['entries'][0]['files']}
         self.assertTrue(resumed.isdisjoint(original))
+
+
+class JournalRecoveryMatrixTests(Base):
+    def assert_recorded(self, count):
+        from fusion_bulk_export import checks
+        from tests.test_launcher import launcher
+        entries = checks.read_manifest(self.root)['entries']
+        self.assertEqual(len(entries), count)
+        self.assertEqual(len({e['key'] for e in entries}), count)
+        self.assertIn('Designs in this folder: %d saved' % count,
+                      '\n'.join(launcher.summary(self.root)))
+
+    def test_torn_tail_and_missing_file_are_retried_without_duplicates(self):
+        data = fake.data([fake.File('Synthetic', 'one'), fake.File('Synthetic two', 'two')])
+        self.run_export(data)
+        entries = self.manifest['entries']
+        journal = Journal(self.root / 'manifest.journal')
+        for entry in entries:
+            journal.append(entry)
+        with journal.path.open('ab') as stream:
+            stream.write(b'{"entry":')
+        # Simulate a lost file by moving it aside, retaining it for inspection.
+        path = self.root / entries[0]['files'][0]['path']
+        path.rename(path.with_suffix('.missing'))
+        _, counts = self.run_export(data)
+        self.assertEqual((counts['exported'], counts['up_to_date']), (1, 1))
+        self.assert_recorded(2)
+
+    def test_older_backup_uses_newer_checkpoint_before_journal_replay(self):
+        data = fake.data([fake.File('Synthetic', 'one')])
+        self.run_export(data)
+        old = (self.root / 'manifest.json').read_bytes()
+        data = fake.data([fake.File('Synthetic', 'one'), fake.File('Synthetic two', 'two')])
+        self.run_export(data)
+        (self.root / 'manifest.json').write_bytes(old)
+        self.assert_recorded(2)
+        _, counts = self.run_export(data)
+        self.assertEqual((counts['exported'], counts['up_to_date']), (0, 2))
+        self.assert_recorded(2)
+
+    def test_versions_share_journal_entry_format(self):
+        import json
+        data = fake.data([fake.File('Synthetic', 'one')])
+        self.run_export(data)
+        entry = self.manifest['entries'][0]
+        for version in ('0.4.2', '99.0.0'):
+            with self.subTest(version=version):
+                manifest = dict(self.manifest, entries=[])
+                manifest['exporter'] = dict(name='FusionBulkExport', version=version)
+                (self.root / 'manifest.json').write_text(json.dumps(manifest), encoding='utf-8')
+                Journal(self.root / 'manifest.journal').append(entry)
+                self.assert_recorded(1)
+                _, counts = self.run_export(data)
+                self.assertEqual((counts['exported'], counts['up_to_date']), (0, 1))
+                self.assert_recorded(1)
+
+    def test_restart_on_either_side_of_manifest_swap(self):
+        from fusion_bulk_export import core
+        data = fake.data([fake.File('Synthetic', 'one'), fake.File('Synthetic two', 'two')])
+        self.run_export(data)
+        for after_swap in (False, True):
+            with self.subTest(after_swap=after_swap):
+                exporter = core.Exporter(self.root, self.adapter)
+                for entry in exporter.manifest['entries']:
+                    exporter.journal.append(entry)
+                replace = core.replace_manifest
+
+                def killed(source, target):
+                    if Path(target) == exporter.manifest_path:
+                        if after_swap:
+                            replace(source, target)
+                        raise KeyboardInterrupt('simulated process death')
+                    replace(source, target)
+
+                with patch.object(core, 'replace_manifest', side_effect=killed):
+                    with self.assertRaises(KeyboardInterrupt):
+                        exporter.save()
+                self.assert_recorded(2)
+                _, counts = self.run_export(data)
+                self.assertEqual((counts['exported'], counts['up_to_date']), (0, 2))
+                self.assert_recorded(2)
+
+    def test_100000_records_replay_and_status(self):
+        import json
+        import time
+        from fusion_bulk_export.core import Exporter
+        # Batch the fixture write: this measures recovery, not 100,000 fsync calls.
+        (self.root / 'manifest.json').write_text(
+            json.dumps(dict(schema=2, entries=[], runs=[])), encoding='utf-8')
+        with (self.root / 'manifest.journal').open('w', encoding='utf-8') as stream:
+            for n in range(100000):
+                stream.write(json.dumps(dict(entry=dict(key=str(n), id=str(n),
+                                                       kind='design', status='done', files=[]))) + '\n')
+        started = time.perf_counter()
+        exporter = Exporter(self.root, self.adapter)
+        elapsed = time.perf_counter() - started
+        self.assertEqual(exporter.replayed, 100000)
+        self.assert_recorded(100000)
+        exporter.save()
+        self.assert_recorded(100000)
+        from fusion_bulk_export import checks
+        started = time.perf_counter()
+        with patch.object(checks, 'newer_recovery', side_effect=lambda root, manifest: manifest):
+            checks.read_manifest(self.root)
+        baseline = time.perf_counter() - started
+        started = time.perf_counter()
+        checks.read_manifest(self.root)
+        checkpoint_read = time.perf_counter() - started
+        print('Journal recovery: 100000 records in %.3f seconds' % elapsed)
+        print('100000-entry manifest read: baseline %.3f seconds; recovery check %.3f seconds'
+              % (baseline, checkpoint_read))
