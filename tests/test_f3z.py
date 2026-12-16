@@ -7,7 +7,9 @@ as a 32-bit count of UTF-16 code units, then the text; each link record starts w
 then the linked design's paths, "LineageId", "LineageUrn", "toDocDisplayName", "URL"...)."""
 import contextlib
 import csv
+import errno
 import hashlib
+import html
 import importlib.util
 import io
 import json
@@ -727,3 +729,91 @@ class LinkGraphBundleTests(Base):
         self.assertEqual(self.sources(), before)
         self.assertFalse(list(self.root.rglob('*.f3z')))
         self.assertFalse(list(self.root.rglob('.f3z-*.tmp')))
+
+
+class BundleCommandEdgeTests(Base):
+    """Synthetic exports through the offline command, including failed writes."""
+
+    def run_bundle(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(launcher.main(['bundle', str(self.root)]), 0)
+        self.assertFalse(list(self.root.rglob('.f3z-*.tmp')))
+        return checks.read_manifest(self.root)
+
+    def sources(self):
+        return {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in self.root.rglob('*.f3d')}
+
+    def test_missing_and_changed_link_on_disk(self):
+        self.bracket()
+        path = self.root / self.pin['files'][0]['path']
+        original = path.read_bytes()
+        for data, reason in ((None, f3z.CHILD_MISSING), (original + b'edit', f3z.CHILD_CHANGED)):
+            with self.subTest(missing=data is None):
+                if data is None:
+                    path.unlink()
+                else:
+                    path.write_bytes(data)
+                self.folder.save()
+                before = self.sources()
+                manifest = self.run_bundle()
+                failures = [e['f3z_not_built'] for e in manifest['entries'] if e.get('f3z_not_built')]
+                self.assertEqual(failures, [reason])
+                self.assertIn(reason, html.unescape((self.root / 'index.html').read_text(encoding='utf-8')))
+                self.assertFalse(list(self.root.rglob('*.f3z')))
+                self.assertEqual(self.sources(), before)
+
+    def test_cycle_repeated_part_same_names_and_unchanged_second_run(self):
+        left = self.folder.design('left', 'Part', folder='Left')
+        right = self.folder.design('right', 'Part', folder='Right')
+        a = self.folder.design('a', 'A', references=[ref('b', 'B')] +
+                               [ref('left', 'Part')] * 200 + [ref('right', 'Part')])
+        b = self.folder.design('b', 'B', references=[ref('a', 'A')])
+        self.folder.save()
+        before = self.sources()
+        manifest = self.run_bundle()
+        bundles = {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in self.root.rglob('*.f3z')}
+        self.assertEqual(len(bundles), 2)
+        entry = next(e for e in manifest['entries'] if e['id'] == a['id'])
+        with zipfile.ZipFile(self.root / entry['f3z']['path']) as archive:
+            self.assertIsNone(archive.testzip())
+            objects = json.loads(archive.read('DesignDescription.json'))['designDescription']['designGraphs'][0]['designObjects']
+            by_id = {o['lineage']: o for o in objects}
+            self.assertEqual(set(by_id), {a['id'], b['id'], left['id'], right['id']})
+            self.assertEqual(len(archive.namelist()), 6)
+            self.assertEqual(len(by_id[a['id']]['references'][0]['ids']), 3)
+            self.assertEqual(by_id[b['id']]['references'][0]['ids'], [by_id[a['id']]['id']])
+            for design in (a, b, left, right):
+                self.assertEqual(archive.read(by_id[design['id']]['relativePath']),
+                                 before[self.root / design['files'][0]['path']][0])
+        # An unchanged run must neither rewrite an archive nor open a writer.
+        with mock.patch.object(zipfile.ZipFile, 'writestr', side_effect=AssertionError('unexpected rebuild')):
+            self.run_bundle()
+        self.assertEqual({p: (p.read_bytes(), p.stat().st_mtime_ns) for p in bundles}, bundles)
+        self.assertEqual(self.sources(), before)
+
+    def test_disk_full_partway_then_retry(self):
+        self.bracket()
+        self.folder.save()
+        before = self.sources()
+        write = zipfile._ZipWriteFile.write
+        writes = []
+
+        def disk_full(stream, data):
+            writes.append(len(data))
+            if len(writes) == 3:
+                raise OSError(errno.ENOSPC, 'No space left on device')
+            return write(stream, data)
+
+        with mock.patch.object(zipfile._ZipWriteFile, 'write', disk_full):
+            manifest = self.run_bundle()
+        self.assertEqual(len(writes), 3)
+        entry = next(e for e in manifest['entries'] if e['id'] == self.asm['id'])
+        self.assertEqual(entry['f3z_not_built'], f3z.NOT_WRITTEN % 'No space left on device')
+        self.assertFalse(list(self.root.rglob('*.f3z')))
+        self.assertEqual(self.sources(), before)
+        manifest = self.run_bundle()
+        entry = next(e for e in manifest['entries'] if e['id'] == self.asm['id'])
+        self.assertNotIn('f3z_not_built', entry)
+        with zipfile.ZipFile(self.root / entry['f3z']['path']) as archive:
+            self.assertIsNone(archive.testzip())
+        self.assertEqual(self.sources(), before)
