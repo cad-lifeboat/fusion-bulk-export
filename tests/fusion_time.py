@@ -20,10 +20,11 @@ class FusionTime:
 
 
 def use_virtual_time(test):
-    """Patch only Fusion's time reference; runner and other clocks stay real."""
-    from fusion_bulk_export import fusion
+    """Patch Fusion and staging waits; runner and other clocks stay real."""
+    from fusion_bulk_export import fusion, staging
     clock = FusionTime()
-    replacement = patch.object(fusion, 'time', clock)
-    replacement.start()
-    test.addCleanup(replacement.stop)
+    for module in (fusion, staging):
+        replacement = patch.object(module, 'time', clock)
+        replacement.start()
+        test.addCleanup(replacement.stop)
     return clock

@@ -18,9 +18,11 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import os
 import re
 import subprocess
 import sys
+import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import package  # noqa: E402
@@ -72,7 +74,13 @@ def move_unreleased(text, new):
 
 
 def run_tests(root):
-    return subprocess.call([sys.executable, '-m', 'unittest', 'discover', '-s', 'tests'], cwd=str(root)) == 0
+    """The full suite. Its temporary files go to memory where Linux offers that: the tests wait for
+    thousands of small writes, which take minutes on a busy disk (CI runs them on real disks)."""
+    memory = Path('/dev/shm')
+    place = str(memory) if memory.is_dir() and os.access(str(memory), os.W_OK) else None
+    with tempfile.TemporaryDirectory(prefix='fbe-tests-', dir=place) as temp:
+        return subprocess.call([sys.executable, '-m', 'unittest', 'discover', '-s', 'tests'], cwd=str(root),
+                               env=dict(os.environ, TMPDIR=temp, TEMP=temp, TMP=temp)) == 0
 
 
 def protocol(root):

@@ -26,6 +26,8 @@ class UIBase(unittest.TestCase):
     results_dialog = True  # results.DIALOG_ENABLED during the test
 
     def setUp(self):
+        from tests.fusion_time import use_virtual_time
+        use_virtual_time(self)
         import adsk
         self.adsk = adsk
         adsk.core.CommandEventHandler = object
