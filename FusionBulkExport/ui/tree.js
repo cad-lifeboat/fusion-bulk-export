@@ -288,7 +288,7 @@ if (typeof document !== 'undefined') {
     } else if (n.open && n.kind === 'hub') {
       const ul = document.createElement('ul');
       ul.setAttribute('role', 'group');
-      if (n.error) ul.appendChild(note('Could not list all projects: ' + n.error, depth + 1, 'error'));
+      if (n.error) ul.appendChild(note('Could not list all projects: ' + n.error + ' Close this window and try again.', depth + 1, 'error'));
       rows.filter(function (r) { return r.node.parent === n; })
         .forEach(function (r) { ul.appendChild(row(r.node, depth + 1, rows)); });
       li.appendChild(ul);

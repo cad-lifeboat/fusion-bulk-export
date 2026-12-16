@@ -385,7 +385,7 @@ def check_output(output):
     the add-in writes long paths itself (and says so if a folder cannot be used)."""
     path = Path(os.path.normpath(os.path.abspath(os.path.expanduser(str(output)))))
     if path.exists() and not path.is_dir():
-        raise SystemExit('OUTPUT must be a folder, not a file.')
+        raise SystemExit('OUTPUT must be a folder, not a file. Choose another output folder.')
     return path
 
 
@@ -1034,7 +1034,8 @@ def wait(installed, output, timeout, hint_after=MANUAL_HINT_SECONDS, sleep=time.
             waiting = True
         crash = installed / 'startup-error.txt'
         if crash.is_file():
-            print('The add-in failed to start:\n' + crash.read_text(encoding='utf-8'), flush=True)
+            print('The add-in failed to start:\n' + crash.read_text(encoding='utf-8')
+                  + '\nReport this startup error before trying again.', flush=True)
             return 1
         if not hinted and elapsed >= hint_after and not (installed / 'autorun.alive').exists():
             print(MANUAL_HINT, flush=True)
@@ -1451,7 +1452,8 @@ def bundle(output, older_versions='move'):
     f3z = package_module('f3z')
     lock = package_module('lock')
     if not (output / 'manifest.json').is_file():
-        print('Nothing to bundle: no manifest.json in ' + str(output))
+        print('Nothing to bundle: no manifest.json in ' + str(output)
+              + '. Run export into this folder before building bundles.')
         return 1
     try:
         with check_progress('bundle') as completed:
