@@ -352,7 +352,7 @@ class Builder:
         self.tally = new_tally()
         self.roles_readable = zstd_readable()
 
-    def run(self, cancelled=lambda: False, progress=None):
+    def run(self, cancelled=lambda: False, progress=None, completed=None):
         assemblies = checks.inserted_designs(self.manifest)
         self.tally['assemblies'] = len(assemblies)
         for number, item in enumerate(assemblies, 1):
@@ -362,6 +362,8 @@ class Builder:
             if progress is not None:
                 progress(number, len(assemblies), item['entry'])
             self.one(item['entry'])
+            if completed is not None:
+                completed()
         return self.tally
 
     def one(self, entry):
@@ -697,7 +699,7 @@ def tally_lines(tally):
     return lines
 
 
-def bundle_folder(root, older_versions='move'):
+def bundle_folder(root, older_versions='move', completed=None):
     """`autorun.py bundle OUT`: build the .f3z of every assembly in an export folder, without
     Fusion (pure file work), then save manifest.json and write index.html and index.csv again.
     The folder is locked as an export locks it. Returns the tally (new_tally()). Raises
@@ -725,7 +727,7 @@ def bundle_folder(root, older_versions='move'):
             except OSError:
                 pass
         log('bundle started (older versions: %s)' % older_versions)
-        tally = Builder(root, manifest, older_versions, log).run()
+        tally = Builder(root, manifest, older_versions, log).run(completed=completed)
         atomic_write(root / 'manifest.json', checks.stamped(manifest))
         Journal(root / 'manifest.journal').clear()
         log('bundle finished ' + json.dumps(dict((key, value) for key, value in tally.items() if key != 'reasons')))

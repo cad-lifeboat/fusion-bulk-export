@@ -849,9 +849,16 @@ def yes_no(value):
 
 def _write(path, text, encoding):
     temporary = str(path) + '.tmp'
-    with open(long_path(temporary), 'w', encoding=encoding, newline='') as stream:
-        stream.write(text)
-    os.replace(long_path(temporary), long_path(path))
+    try:
+        with open(long_path(temporary), 'w', encoding=encoding, newline='') as stream:
+            stream.write(text)
+        os.replace(long_path(temporary), long_path(path))
+    except BaseException:
+        try:
+            os.unlink(long_path(temporary))
+        except OSError:
+            pass
+        raise
 
 
 def write(exporter, counts=None):
