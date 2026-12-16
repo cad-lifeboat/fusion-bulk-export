@@ -82,6 +82,34 @@ def sources():
 
 
 class TextTests(unittest.TestCase):
+    def test_documented_job_completion_message(self):
+        from tests import fake_adsk as fake
+        fake.install()
+        from fusion_bulk_export.jobs import Service
+        text = (ROOT.parent / 'docs' / 'job-protocol.md').read_text(encoding='utf-8')
+        self.assertIn(Service.done_message({'exported': 38, 'up_to_date': 2},
+                                          {'f3z': {'built': 3}}), text)
+
+    def test_documented_empty_step_notes(self):
+        from fusion_bulk_export.checks import no_solids_note
+        readme = (ROOT.parent / 'README.md').read_text(encoding='utf-8')
+        for surfaces, meshes in ((0, 0), (1, 0), (0, 1)):
+            self.assertIn(no_solids_note(surfaces, meshes), readme)
+
+    def test_documented_flags_exist_in_launcher(self):
+        # Check spellings without importing the launcher or starting Fusion.
+        source = (ROOT.parent / 'scripts' / 'autorun.py').read_text(encoding='utf-8')
+        flags = {node.args[0].value for node in ast.walk(ast.parse(source))
+                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                 and node.func.attr == 'add_argument' and node.args
+                 and isinstance(node.args[0], ast.Constant)}
+        for name in ('AGENTS.md', 'README.md'):
+            text = (ROOT.parent / name).read_text(encoding='utf-8')
+            for flag in re.findall(r'`(--[a-z][a-z0-9-]*)', text):
+                # install.py owns this flag.
+                if flag != '--uninstall':
+                    self.assertIn(flag, flags, name)
+
     def test_no_text_explains_buttons(self):
         found = []
         for path in sources():

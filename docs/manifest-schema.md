@@ -76,7 +76,8 @@ or longer (`long_path: true` on its entry); on Windows open it with the `\\?\` p
 The top of the export folder holds the hub folders, plus these reserved names that are never a
 hub: `Older versions/`, `Tool libraries/`, `manifest.json`, `manifest.journal`, `index.html`,
 `index.csv`, `inventory.json`, `export.log`, `autorun.log`, `autorun-result.json`,
-`export.lock`, `.staging/`, `STOP`, `manifest.json.tmp`, `diagnostics.json`, `.write-check`, `progress.json`, `fusion-busy.json` (only while one Fusion call has run for 15 minutes).
+`export.lock`, `.staging/`, `STOP`, `manifest.json.tmp`, `diagnostics.json`, `.write-check`, `progress.json`.
+The watcher also writes `fusion-busy.json` after a Fusion call lasts 15 minutes.
 
 ## Top level
 
@@ -145,7 +146,7 @@ exported (`v3`, then `v4`); older versions stay in the list with status `done` (
 | `status` | Meaning | Files on disk |
 |---|---|---|
 | `done` | Exported and checked. **Also used for an item found up to date on a later run**: "up to date" is a run count, never a status. | `files` (and `thumbnail`, `f3z`) are in the folder with the recorded size and SHA-256. |
-| `failed` | Tried (twice) and did not work; `error` says why. The next run tries again. | None recorded. |
+| `failed` | Tried and did not work; designs get up to two attempts per run; `error` says why. The next run tries again. | None recorded. |
 | `skipped` | Deliberately not saved: other files when only designs were asked for, a design without a design product, a file Fusion would not hand out. `error` says why. | None. |
 | `unsupported` | A type an add-in cannot export: electronics while the Electronics option is off, or on a Fusion from before May 2026 (`error` says which). Neither failure nor skip. | None. |
 | `moved` | An older version of a design whose files were moved into `Older versions/` once the newest version was saved. | `moved_files[].moved_to`. `files` holds any file that could not be moved. |
@@ -310,9 +311,9 @@ While an export runs, the folder has `export.lock` and the latest items may be o
 current state, read `manifest.json`, then for each journal line replace the entry with the same
 `key` (or append it). Ignore a last line that does not parse (cut off by a crash).
 
-`export.lock` is `{"pid", "host", "started"}` (`started` in seconds since 1970). It belongs to a
-running export unless it is stale: unreadable, older than 12 hours, or (written on this computer)
-its process is gone. The exact rule is in [job-protocol.md, export.lock](job-protocol.md#exportlock).
+`export.lock` records `pid`, `host`, `started` (seconds since 1970), and an optional
+process creation `identity`. A matching live process on this computer keeps the lock even
+after 12 hours. Unknown identities and remote locks use a 12-hour age limit. The exact rule is in [job-protocol.md, export.lock](job-protocol.md#exportlock).
 
 ## Detecting a complete export
 

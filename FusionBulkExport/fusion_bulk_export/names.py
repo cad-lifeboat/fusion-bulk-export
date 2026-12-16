@@ -32,7 +32,8 @@ TOOL_FOLDER = 'Tool libraries'
 # Files the add-in and its command line keep in the output folder: never a hub's folder name.
 ROOT_FILES = ('manifest.json', 'manifest.json.tmp', 'manifest.journal', 'export.log', 'autorun.log',
               'autorun-result.json', 'inventory.json', 'diagnostics.json', 'STOP', '.write-check',
-              'index.html', 'index.csv', '.staging', 'export.lock', 'progress.json',
+              'index.html', 'index.csv', '.staging', 'export.lock', 'progress.json', 'fusion-busy.json',
+              'manifest.json.recovery', 'manifest.json.recovery.tmp',
               OLDER_FOLDER, TOOL_FOLDER)
 
 WINDOWS_LIMIT = 259     # characters in a full path without the long-path prefix (and Fusion's limit)
