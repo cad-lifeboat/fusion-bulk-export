@@ -57,3 +57,20 @@ jobs:
       - name: Release zip builds
         run: python scripts/package.py dist
 
+
+  installers:
+    name: Double-click installer (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        # macOS: GitHub's hosted macOS runners are often unavailable, which would hold every PR.
+        os: [windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Build release zip and test the native installer
+        run: python -m unittest discover -s tests -p test_double_click_installers.py -v
