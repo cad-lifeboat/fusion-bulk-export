@@ -210,11 +210,24 @@ def windows_launcher(environ=None):
 
 def fusion_running(name=None):
     name = name or system()
-    if name == 'Windows':
-        out = subprocess.run(['tasklist', '/FI', 'IMAGENAME eq Fusion360.exe', '/NH'],
-                             capture_output=True, text=True).stdout
-        return 'Fusion360.exe' in out
-    return subprocess.run(['pgrep', '-x', 'Autodesk Fusion'], capture_output=True).returncode == 0
+    for attempt in range(3):
+        try:
+            if name == 'Windows':
+                result = subprocess.run(['tasklist', '/FI', 'IMAGENAME eq Fusion360.exe', '/NH'],
+                                        capture_output=True, text=True, timeout=5)
+                if result.returncode == 0 and result.stdout.strip():
+                    return 'Fusion360.exe' in result.stdout
+            else:
+                result = subprocess.run(['pgrep', '-x', 'Autodesk Fusion'],
+                                        capture_output=True, timeout=5)
+                if result.returncode in (0, 1):
+                    return result.returncode == 0
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        # A failed query says nothing about Fusion. Only the terminal waits here.
+        if attempt < 2:
+            time.sleep(0.1)
+    raise SystemExit('Cannot check whether Fusion is running. Try again.')
 
 
 def launch_fusion(name=None):
@@ -287,7 +300,7 @@ def drawing_since(output):
 
 def exporting(installed, now=None):
     """Whether the running add-in says an export is running now (a fresh heartbeat with busy set)."""
-    return alive(installed, now) and bool(heartbeat(installed).get('busy'))
+    return _installer().read_busy(installed / 'autorun.alive', now, ALIVE_SECONDS)
 
 
 def choose_addin(installed, source=None):
@@ -1197,7 +1210,9 @@ def process_list(name):
                    'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.CommandLine)" }']
     else:
         command = ['ps', '-axww', '-o', 'pid=,command=']
-    out = subprocess.run(command, capture_output=True, text=True, timeout=60).stdout
+    result = subprocess.run(command, capture_output=True, text=True, timeout=60)
+    result.check_returncode()  # an incomplete list cannot prove a helper's parent is gone
+    out = result.stdout
     listing = []
     for line in out.splitlines():
         pid, _, rest = line.strip().partition(' ')

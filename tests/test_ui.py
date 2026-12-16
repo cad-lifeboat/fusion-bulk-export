@@ -355,7 +355,10 @@ class UItests(UIBase):
         from fusion_bulk_export.results import TITLE
         self.assertEqual(results.name, TITLE)
         self.assertEqual(results.commands, [])
-        self.assertEqual(len(self.custom.queue), 1)
+        # A slow export can leave stall-meter events queued after that meter stops.
+        self.custom.queue.append(('FusionBulkExport.stalls.finished', ''))
+        results_events = [name for name, _info in self.custom.queue if name == self.module._RESULTS_EVENT]
+        self.assertEqual(results_events, [self.module._RESULTS_EVENT])
         self.end(command)
         self.assertEqual(results.commands, [])  # the event starts it, not the destroy handler
         dialog, data, _text = self.results()
