@@ -270,6 +270,56 @@ class ValidationTests(JobTestCase):
         self.handle()
         self.assertEqual(self.status()['state'], 'done')
 
+    def test_hostile_jobs_leave_one_line_and_allow_the_next_job(self):
+        cases = [
+            ('huge', b' ' * (jobs.MAX_JOB_BYTES + 1)),
+            ('not-json', b'{broken'),
+            ('wrong-type', b'null'),
+        ]
+        for stem, data in cases:
+            self.service.job_path(stem).write_bytes(data)
+        self.submit('unknown', **{'bad\nfield\r\t\u2028': True})
+        self.submit('relative', output_dir='relative')
+        self.submit('parent', output_dir=str(self.output / '..' / 'other'))
+        self.submit('windows-parent', output_dir='C:\\folder\\..\\other')
+        for stem in ('huge', 'not-json', 'wrong-type', 'unknown', 'relative',
+                     'parent', 'windows-parent'):
+            self.handle()
+            status = self.status(stem)
+            self.assertEqual((status['state'], status['reason']), ('failed', 'invalid_job'))
+            self.assertEqual(len(status['message'].splitlines()), 1)
+        self.submit('healthy', designs=['a'])
+        self.handle()
+        self.assertEqual(self.status('healthy')['state'], 'done')
+
+    def test_linked_output_folder_is_allowed(self):
+        target = self.home / 'target'
+        target.mkdir()
+        try:
+            self.output.symlink_to(target, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest('Directory links are unavailable')
+        self.submit(designs=['a'])
+        self.handle()
+        self.assertEqual(self.status()['state'], 'done')
+        self.assertTrue((target / 'manifest.json').is_file())
+
+    def test_unc_output_uses_native_absolute_path_rules(self):
+        # Shares are allowed on Windows; do not contact a real network in this test.
+        import ntpath
+        output = r'\\server\share\export'
+        self.assertTrue(ntpath.isabs(output))
+        path = self.submit(output_dir=output)
+        value = json.loads(path.read_bytes())
+        if os.name == 'nt':
+            self.assertEqual(jobs.validate(value, 'job-1').output, output)
+        else:
+            self.handle()
+            self.assertEqual(self.status()['reason'], 'invalid_job')
+        self.submit('healthy', designs=['a'])
+        self.handle()
+        self.assertEqual(self.status('healthy')['state'], 'done')
+
     def test_parent_steps_and_wrong_field_types(self):
         self.check_invalid('output_dir', output_dir=str(self.output / '..' / 'elsewhere'))
         for field in ('protocol', 'requested', 'output_dir', 'action', 'formats',
@@ -324,7 +374,32 @@ class ValidationTests(JobTestCase):
             with patch('fusion_bulk_export.jobs.os.open', side_effect=racing_open):
                 self.service.claim_new(self.busy)
             self.assertEqual(self.status(stem)['state'], 'failed')
+            self.assertEqual(len(self.status(stem)['message'].splitlines()), 1)
         self.assertFalse(self.output.exists())
+        self.submit('healthy', designs=['a'])
+        self.handle()
+        self.assertEqual(self.status('healthy')['state'], 'done')
+
+    def test_job_removed_after_read_is_refused_and_service_continues(self):
+        path = self.submit('removed')
+        original = os.lstat
+        reads = []
+
+        def disappearing(name, *args, **kwargs):
+            if str(name) == str(path):
+                reads.append(name)
+                if len(reads) == 2:
+                    path.unlink()
+            return original(name, *args, **kwargs)
+
+        with patch('fusion_bulk_export.jobs.os.lstat', side_effect=disappearing):
+            self.service.claim_new(self.busy)
+        status = self.status('removed')
+        self.assertEqual((status['state'], status['reason']), ('failed', 'invalid_job'))
+        self.assertEqual(len(status['message'].splitlines()), 1)
+        self.submit('healthy', designs=['a'])
+        self.handle()
+        self.assertEqual(self.status('healthy')['state'], 'done')
 
     def test_translation_defaults(self):
         everything = jobs.validate(dict(protocol=1, id='j', requested=REQUESTED, output_dir=str(self.output)), 'j')
@@ -642,6 +717,10 @@ class RunTests(JobTestCase):
         self.submit(designs=['a'])
         self.handle()
         self.assertEqual(self.status()['reason'], 'output_unusable')
+        self.assertEqual(len(self.status()['message'].splitlines()), 1)
+        self.submit('healthy', designs=['a'], output_dir=str(self.home / 'usable'))
+        self.handle()
+        self.assertEqual(self.status('healthy')['state'], 'done')
 
     def test_not_signed_in(self):
         self.app.data = fake.with_parents(NS(dataHubs=fake.Collection()))
