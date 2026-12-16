@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `release.py review vX.Y.Z` checks the published release downloads, checksums, metadata, zip layout, and manifest version without publishing anything.
+
 - Five more messages end with what to do next (folder list, output that is a file, add-in start failure, nothing to bundle, add-in not found); their details stay.
 - `status` and `check` say in words what they counted ("1 design exported now", "Unreadable folders: 2", "Files checked: ...") instead of field names and raw JSON. Stop codes, the totals line at the end of `check`, `--json`, and exit codes are unchanged.
 - Report long Fusion open, export, close, listing, and reference calls without interrupting Fusion.
