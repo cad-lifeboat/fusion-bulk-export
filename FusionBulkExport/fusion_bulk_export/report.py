@@ -139,7 +139,9 @@ def items(manifest, run_info=None, assemblies=None):
                            archive_off=status == 'done' and entry.get('archive') == ARCHIVE_OFF,
                            warnings=warnings, step_note=step['note'] or '',
                            format_problems=(formats_note(entry) or '') if status == 'done' else '',
-                           note='; '.join(filter(None, (step['note'], formats_note(entry) if status == 'done' else None,
+                           note='; '.join(filter(None, (('Could not rename files (%s); the next run will try again.'
+                                                      % entry['rename_error']) if entry.get('rename_error') else None,
+                                                     step['note'], formats_note(entry) if status == 'done' else None,
                                                      entry.get('covered') if status == 'done' else None))),
                            thumbnail=picture or '',
                            has_links=entry.get('has_references'), links=len(links) if links else 0,

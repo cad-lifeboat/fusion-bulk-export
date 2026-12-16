@@ -1,7 +1,10 @@
 {
   "type": "object",
   "properties": {
-    "fusion_call_seconds": {"type": "integer", "minimum": 900},
+    "fusion_call_seconds": {
+      "type": "integer",
+      "minimum": 900
+    },
     "stop_requested": {
       "type": "integer",
       "enum": [
@@ -177,6 +180,10 @@
           "minimum": 0
         },
         "done": {
+          "type": "number",
+          "minimum": 0
+        },
+        "renamed": {
           "type": "number",
           "minimum": 0
         }

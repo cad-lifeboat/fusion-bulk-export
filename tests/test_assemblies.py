@@ -9,6 +9,7 @@ from pathlib import Path
 import tempfile
 from types import SimpleNamespace as NS
 import unittest
+from unittest.mock import patch
 
 from tests import fake_adsk as fake
 
@@ -223,6 +224,82 @@ class ExportTests(unittest.TestCase):
 
     def archive_path(self, entry):
         return next(info['path'] for info in entry['files'] if info['path'].endswith('.f3d'))
+
+    def test_renamed_link_updates_path_without_exporting_assembly(self):
+        part = fake.File('Part', 'part')
+        assembly = self.linked('assembly', part)
+        data = fake.data([assembly, part])
+        exporter, _ = self.run_export(data, f3z_bundles=True)
+        entries = self.entries(exporter)
+        archive = self.root / self.archive_path(entries[assembly.id])
+        stamp = archive.stat().st_mtime_ns
+        old = self.archive_path(entries[part.id])
+        part.name = 'Renamed part'
+        exporter, counts = self.run_export(data)
+        entries = self.entries(exporter)
+        self.assertEqual(entries[assembly.id]['references'][0]['path'],
+                         self.archive_path(entries[part.id]))
+        self.assertFalse((self.root / old).exists())
+        self.assertEqual(archive.stat().st_mtime_ns, stamp)
+        self.assertEqual(counts['exported'], 0)
+        self.assertEqual(counts['up_to_date'], 2)
+        self.assertEqual(counts['renamed'], 1)
+
+    def test_rename_clash_and_assembly(self):
+        part = fake.File('Part', 'part')
+        assembly = self.linked('assembly', part)
+        data = fake.data([assembly, part])
+        exporter, _ = self.run_export(data, f3z_bundles=True)
+        old = self.archive_path(self.entries(exporter)[assembly.id])
+        assembly.name = part.name
+        exporter, counts = self.run_export(data)
+        entries = self.entries(exporter)
+        self.assertNotEqual(self.archive_path(entries[assembly.id]),
+                            self.archive_path(entries[part.id]))
+        self.assertFalse((self.root / old).exists())
+        self.assertTrue((self.root / entries[assembly.id]['f3z']['path']).exists())
+        self.assertEqual(counts['exported'], 0)
+        self.assertEqual(counts['renamed'], 1)
+
+    def test_read_only_rename_retried(self):
+        part = fake.File('Part', 'part')
+        data = fake.data([part])
+        exporter, _ = self.run_export(data)
+        old = self.root / self.archive_path(self.entries(exporter)[part.id])
+        old.chmod(0o444)
+        self.addCleanup(lambda: old.chmod(0o644) if old.exists() else None)
+        part.name = 'New'
+        exporter, counts = self.run_export(data)
+        self.assertTrue(old.exists())
+        self.assertIn('rename_error', self.entries(exporter)[part.id])
+        old.chmod(0o644)
+        exporter, counts = self.run_export(data)
+        self.assertFalse(old.exists())
+        self.assertEqual(counts['renamed'], 1)
+        self.assertEqual(counts['exported'], 0)
+
+    def test_interrupted_rename_resumed(self):
+        part = fake.File('Part', 'part')
+        data = fake.data([part])
+        exporter, _ = self.run_export(data)
+        part.name = 'New'
+        import os
+        real = os.rename
+        calls = []
+        def interrupt(source, target):
+            if calls:
+                raise KeyboardInterrupt()
+            calls.append(source)
+            return real(source, target)
+        with patch('fusion_bulk_export.core.os.rename', side_effect=interrupt):
+            try:
+                self.run_export(data)
+            except KeyboardInterrupt:
+                pass
+        exporter, counts = self.run_export(data)
+        self.assertEqual(self.entries(exporter)[part.id]['name'], part.name)
+        self.assertEqual(counts['exported'], 0)
+        self.assertEqual(counts['renamed'], 1)
 
     def test_link_to_unselected_project(self):
         part = fake.File('Part', 'part')

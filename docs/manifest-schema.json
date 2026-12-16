@@ -143,7 +143,9 @@
         "identities": {"type": ["array", "null"], "description": "Disk folder identities used to avoid naming collisions.", "items": {"type": "string"}},
         "step_includes_hidden": {"type": ["boolean", "null"], "description": "Both STEP hidden-body options set; false if unavailable, null if setting failed."},
         "linked_occurrences": {"type": ["integer", "null"], "description": "Inserted linked occurrences, or null if unreadable."},
-        "linked_copy": {"$ref": "#/$defs/linkedCopy"}
+        "linked_copy": {"$ref": "#/$defs/linkedCopy"},
+        "rename_pending": {"type": "object", "description": "A planned rename of this design's files not yet finished: name, base, and moves (old path to new path). The next run finishes it."},
+        "rename_error": {"type": "string", "description": "Error type of the last failed rename of this design's files; removed when a rename succeeds."}
       }
     },
     "toolLibrary": {
