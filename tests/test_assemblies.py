@@ -14,7 +14,7 @@ from tests import fake_adsk as fake
 
 fake.install()
 from fusion_bulk_export import checks, report
-from fusion_bulk_export.core import Exporter
+from fusion_bulk_export.core import Exporter, Selection
 from fusion_bulk_export.fusion import FusionAdapter
 
 spec = importlib.util.spec_from_file_location('autorun_launcher_assemblies',
@@ -208,10 +208,82 @@ class ExportTests(unittest.TestCase):
         self.root = Path(self.temp.name).resolve()
         self.adapter = FusionAdapter(NS(documents=fake.Documents()))
 
-    def run_export(self, data):
+    def run_export(self, data, **options):
         exporter = Exporter(self.root, self.adapter)
-        counts = exporter.run(data)
+        counts = exporter.run(data, **options)
         return exporter, counts
+
+    def linked(self, identity, *children):
+        file = fake.File('Assembly', identity, references=len(children))
+        file.childReferences = fake.Collection(*children)
+        return file
+
+    def entries(self, exporter):
+        return {entry['id']: entry for entry in exporter.manifest['entries']}
+
+    def archive_path(self, entry):
+        return next(info['path'] for info in entry['files'] if info['path'].endswith('.f3d'))
+
+    def test_link_to_unselected_project(self):
+        part = fake.File('Part', 'part')
+        assembly = self.linked('assembly', part)
+        data = fake.data([assembly])
+        data.dataHubs.item(0).dataProjects.items.append(
+            NS(id='project-2', name='Other', rootFolder=fake.folder(files=[part])))
+        exporter, counts = self.run_export(data, selection=Selection({'project-1': None}))
+        entries = self.entries(exporter)
+        self.assertEqual(counts['exported'], 1)
+        self.assertNotIn(part.id, entries)
+        self.assertIsNone(entries[assembly.id]['references'][0]['path'])
+        self.assertIn('1 design not in this export', '\n'.join(launcher.summary(self.root)))
+
+    def test_link_to_older_version_maps_newest_exported_archive(self):
+        old = fake.File('Part', 'part', version=1)
+        newest = fake.File('Part', 'part', version=2)
+        assembly = self.linked('assembly', old)
+        exporter, counts = self.run_export(fake.data([assembly, newest]))
+        entries = self.entries(exporter)
+        link = entries[assembly.id]['references'][0]
+        self.assertEqual(counts['exported'], 2)
+        self.assertEqual(link['version'], 1)
+        # The path map intentionally points to the newest exported archive; the version
+        # remains separate so bundle construction can refuse a mismatched version.
+        self.assertEqual(link['path'], self.archive_path(entries[newest.id]))
+
+    def test_one_design_linked_from_fifty_assemblies(self):
+        part = fake.File('Part', 'part')
+        assemblies = [self.linked('assembly-%d' % n, part) for n in range(50)]
+        exporter, counts = self.run_export(fake.data(assemblies + [part]))
+        entries = self.entries(exporter)
+        self.assertEqual(counts['exported'], 51)
+        path = self.archive_path(entries[part.id])
+        for assembly in assemblies:
+            self.assertEqual(entries[assembly.id]['references'][0]['path'], path)
+        self.assertIn('50 assemblies use designs inserted', '\n'.join(launcher.summary(self.root)))
+
+    def test_link_chain_twenty_deep(self):
+        files = [fake.File('Part', 'leaf')]
+        for n in range(20):
+            files.insert(0, self.linked('assembly-%d' % n, files[0]))
+        exporter, counts = self.run_export(fake.data(files))
+        entries = self.entries(exporter)
+        self.assertEqual(counts['exported'], 21)
+        for parent, child in zip(files, files[1:]):
+            self.assertEqual(entries[parent.id]['references'][0]['path'],
+                             self.archive_path(entries[child.id]))
+        self.assertEqual(entries[files[-1].id]['references'], [])
+
+    def test_link_read_error_warns_but_exports_design(self):
+        file = fake.UnreadableLinks('Part', 'part')
+        exporter, counts = self.run_export(fake.data([file]))
+        entry = self.entries(exporter)[file.id]
+        self.assertEqual(counts['exported'], 1)
+        self.assertEqual(counts['failed'], 0)
+        self.assertEqual(entry['status'], 'done')
+        self.assertTrue(entry['references_unreadable'])
+        self.assertTrue((self.root / self.archive_path(entry)).is_file())
+        self.assertIn('1 design whose links to other designs could not be read',
+                      '\n'.join(launcher.summary(self.root)))
 
     def test_every_run_says_so_up_to_date_assemblies_included(self):
         assembly = fake.File('Box', 'asm', references=2)
