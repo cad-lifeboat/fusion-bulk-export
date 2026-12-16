@@ -194,6 +194,21 @@ class LoopTests(unittest.TestCase):
         self.assertEqual(fusion.actions.count('launch'), 20)
         self.assertEqual(out.count('Fusion restarted ('), 20)
 
+    def test_second_memory_stop_at_spacing_boundary(self):
+        for spacing in (49, 50, 51):
+            with self.subTest(spacing=spacing):
+                first, _ = self.runs([MEMORY], per_run=50)
+                first()
+                # Begin with an existing export: only newly exported designs count.
+                run, remaining = self.runs([MEMORY, MEMORY, 0], per_run=spacing)
+                fusion = FakeFusion()
+                with patch.object(launcher, 'done_designs', side_effect=[50, 100, 100 + spacing,
+                                                                         100 + 2 * spacing]):
+                    status, _ = quiet(launcher.with_restarts, run, fusion, self.output)
+                self.assertEqual(status, MEMORY if spacing == 49 else 0)
+                self.assertEqual(fusion.actions.count('launch'), 1 if spacing == 49 else 2)
+                self.assertEqual(remaining, [0] if spacing == 49 else [])
+
     def test_addin_missing_after_restart_does_not_run_another_job(self):
         run, remaining = self.runs([MEMORY, 0], per_run=50)
         fusion = FakeFusion(addin=False)

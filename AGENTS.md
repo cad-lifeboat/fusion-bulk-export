@@ -86,7 +86,7 @@ Below, `python3` means `py` on Windows and `OUT` is the output folder.
      close and reopen Fusion by itself (only when no saved design or unsaved document is
      open in it; they must not work in Fusion meanwhile, and Run on Startup must be on).
      Long runs can make Fusion use more memory; when Fusion itself holds too much for a
-     while (at least 2 GB and over 70% of the computer's memory, or 4 GB more than at the
+     while (at least 2 GB and over 70% of the computer's memory, or over 4 GB more than at the
      start while the computer is short of memory, for at least 5 items and 30 s, never before the 25th) the
      export stops itself (exit 75) and this flag restarts Fusion and carries on, at most 20
      times, never more than once per 50 designs: a memory stop sooner than that ends the
