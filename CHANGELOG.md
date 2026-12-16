@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- When the export of tool libraries is canceled partway, the summary and the report say that the saved ones are kept and how to get the rest.
 - `autorun.py check` groups problems by kind, each with a count and one next step. It shows up to five examples per kind; `--names` lists every one.
 
 ## 0.7.1

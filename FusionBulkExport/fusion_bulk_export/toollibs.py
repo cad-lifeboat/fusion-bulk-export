@@ -364,6 +364,7 @@ class ToolLibraryExport:
                 self.log('tool libraries: listing stopped: ' + text_of(error))
                 break
             if cancelled():
+                self.tally['cancelled'] = True
                 break
             number += 1
             self.tally['found'] += 1
@@ -533,6 +534,9 @@ class ToolLibraryExport:
 
 # The words of the summary, the report, and the command line.
 
+CANCELLED = 'Tool library export was canceled; saved libraries are kept. Run the export again to finish.'
+
+
 def summary_notes(tally):
     """The results dialog's lines about tool libraries in this run (none when they were off)."""
     if not tally:
@@ -560,7 +564,9 @@ def summary_notes(tally):
     if unreadable:
         notes.append('%s of tool libraries could not be read.' % plural(unreadable, 'location or folder',
                                                                           'locations or folders'))
-    if not (exported or up_to_date or failed or unreadable):
+    if tally.get('cancelled'):
+        notes.append(CANCELLED)
+    if not (exported or up_to_date or failed or unreadable or tally.get('cancelled')):
         notes.append('No tool libraries of your own were found.')
     return notes
 
