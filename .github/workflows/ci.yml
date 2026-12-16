@@ -65,7 +65,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        # macOS: GitHub's hosted macOS runners are often unavailable, which would hold every PR.
+        os: [windows-latest]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
