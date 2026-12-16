@@ -632,7 +632,8 @@ def status_run_facts(run, facts):
     """Copy only known numeric fields; never pass through private strings or keys."""
     def numbers(source, keys):
         return {key: int(source[key]) if isinstance(source[key], bool) else source[key]
-                for key in keys if isinstance(source.get(key), (int, float))}
+                for key in keys if isinstance(source.get(key), (int, float))
+                and math.isfinite(source[key]) and source[key] >= 0}
     facts['counts'] = numbers(run.get('counts') or {},
         ('exported', 'up_to_date', 'files', 'files_up_to_date', 'skipped', 'failed',
          'unsupported', 'drawings', 'drawings_up_to_date', 'electronics', 'electronics_up_to_date',
@@ -719,6 +720,8 @@ def summary(output, facts=None):
         if (busy.get('kind') in ('open', 'export', 'close', 'listing', 'references')
                 and -package_module('lock').WRITING_SECONDS < age < 30):
             seconds = int(busy['seconds'])
+            if seconds < 900:
+                raise ValueError('Not a prolonged call')
             facts['fusion_call_seconds'] = seconds
             doing = dict(open='opening a design', export='exporting a design', close='closing a design',
                          listing='listing folders', references='reading links between designs')[busy['kind']]
@@ -1753,7 +1756,10 @@ def main(argv=None):
         try:
             lines = summary(check_output(args.output), facts)
         except (OSError, ValueError) as error:
-            print('Could not read export status (%s). Run export again.' % type(error).__name__)
+            print('Could not read export status (%s). Run export again.' % type(error).__name__,
+                  file=sys.stderr if args.json else sys.stdout)
+            if args.json:
+                print(json.dumps(facts, sort_keys=True, allow_nan=False))
             return 1
         if args.json:
             print(json.dumps(facts, sort_keys=True, allow_nan=False))
