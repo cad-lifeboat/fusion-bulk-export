@@ -1028,6 +1028,7 @@ class Exporter:
                     pass
                 if not recovered_ok and not Journal(self.root / 'manifest.journal').read():
                     raise
+            loaded = checks.newer_recovery(self.root, loaded)
             if loaded.get('schema') not in (1, SCHEMA):
                 raise ValueError('Unsupported manifest schema')
             checks.check_schema(loaded)
@@ -1098,6 +1099,7 @@ class Exporter:
     def save(self):
         """Rewrite manifest.json in full (with schema_id and exporter: checks.stamped), then empty
         the journal it now contains."""
+        self.manifest['checkpoint'] = self.manifest.get('checkpoint', 0) + 1
         atomic_write(self.manifest_path, checks.stamped(self.manifest))
         recovery = str(self.manifest_path) + '.recovery'
         temporary = recovery + '.tmp'
@@ -2281,11 +2283,13 @@ class Exporter:
             self.record(entry)
         return None, tally
 
-    def older_target(self, relative, info):
+    def older_target(self, relative, info, recover=False):
         """(relative path in the Older versions folder, whether the file is there already) for a
         recorded file: OLDER_FOLDER/<its relative path>, or with " (2)", " (3)"... before the
         extension when that name is taken by another file. A file there matching its recorded size
-        and SHA-256 (or modified time without a hash) was moved before its record was saved."""
+        and SHA-256 (or modified time without a hash) was moved before its record was saved
+        only when recover is true (the original is missing). With an original still present,
+        even an identical destination belongs to someone else and must stay untouched."""
         base = self.root / OLDER_FOLDER / relative
         candidate, number = base, 1
         while True:
@@ -2293,7 +2297,7 @@ class Exporter:
                 stat = os.lstat(long_path(candidate))
             except FileNotFoundError:
                 return candidate.relative_to(self.root).as_posix(), False
-            if (S_ISREG(stat.st_mode) and stat.st_size == info.get('bytes')
+            if (recover and S_ISREG(stat.st_mode) and stat.st_size == info.get('bytes')
                     and (checks.file_sha256(candidate) == info['sha256'] if info.get('sha256')
                          else info.get('mtime_ns') is not None and stat.st_mtime_ns == info['mtime_ns'])):
                 return candidate.relative_to(self.root).as_posix(), True
@@ -2314,7 +2318,7 @@ class Exporter:
         for info, path, _ in plan:
             relative = info.get('path')
             try:
-                target, there = self.older_target(relative, info)
+                target, there = self.older_target(relative, info, recover=path is None)
                 if path is not None:
                     full = self.root / target
                     if not full.resolve().is_relative_to(self.root.resolve()):

@@ -554,6 +554,32 @@ def stamped(manifest, version=None):
     return ordered
 
 
+def newer_recovery(root, manifest):
+    """Use the last complete checkpoint if an older backup replaced the manifest.
+
+    Versions without checkpoint numbers keep their existing replay behavior.
+    A damaged recovery copy must never hide a readable manifest.
+    """
+    check_schema(manifest)
+    try:
+        with open(long_path(Path(root) / 'manifest.json.recovery'), encoding='utf-8') as stream:
+            recovered = json.load(stream)
+        generation = recovered.get('checkpoint', 0)
+        current = manifest.get('checkpoint', 0)
+        if (type(generation) is int and type(current) is int and generation > current
+                and recovered.get('schema') == manifest.get('schema')
+                and isinstance(recovered.get('entries'), list)
+                and isinstance(recovered.get('runs'), list)
+                and all(isinstance(e, dict) and isinstance(e.get('key'), str)
+                        for e in recovered['entries'])
+                and all(isinstance(r, dict) for r in recovered['runs'])):
+            check_schema(recovered)
+            return recovered
+    except (OSError, ValueError, AttributeError):
+        pass
+    return manifest
+
+
 def read_manifest(root):
     """manifest.json of an export folder with its journal (items finished after the last full
     save) applied. Raises UnknownSchema for a schema_id this version does not know."""
@@ -577,6 +603,8 @@ def read_manifest(root):
             manifest = load(root / 'manifest.json.recovery')
         except FileNotFoundError:
             raise damaged
+    else:
+        manifest = newer_recovery(root, manifest)
     manifest.setdefault('entries', [])
     pending = Journal(root / 'manifest.journal').read()
     if pending:

@@ -385,6 +385,80 @@ class OlderVersionsTests(unittest.TestCase):
         self.assertEqual(len(self.older()), 6)
         self.assertEqual(self.exporter.run_info['moved'], dict(versions=2, files=6, kept=0, errors=0))
 
+    def test_an_identical_collision_is_not_replaced(self):
+        self.versions(3)
+        info = self.entry('part', 3)['files'][0]
+        target = self.root / 'Older versions' / info['path']
+        target.parent.mkdir(parents=True)
+        target.write_bytes((self.root / info['path']).read_bytes())
+        os.utime(target, ns=(1600000000000000000, 1600000000000000000))
+        before = target.stat()
+        self.versions(4)
+        self.assertEqual(target.stat().st_mtime_ns, before.st_mtime_ns)
+        moved = next(f for f in self.entry('part', 3)['moved_files'] if f['role'] == 'archive')
+        self.assertNotEqual(moved['moved_to'], target.relative_to(self.root).as_posix())
+        self.assertTrue((self.root / moved['moved_to']).is_file())
+
+    def test_move_keep_move_preserves_archived_files_and_tidies_kept_versions(self):
+        self.versions(3, 4)
+        archived = {p: (self.root / 'Older versions' / p).read_bytes() for p in self.older()}
+        self.versions(5, older_versions='keep')
+        self.assertEqual(self.entry('part', 4)['status'], 'done')
+        self.assertEqual(len(self.older()), 3)
+        self.run_export()
+        self.assertEqual([self.entry('part', n)['status'] for n in (3, 4, 5)],
+                         ['moved', 'moved', 'done'])
+        self.assertEqual(len(self.older()), 6)
+        for path, content in archived.items():
+            self.assertEqual((self.root / 'Older versions' / path).read_bytes(), content)
+
+    def test_move_keeps_older_files_until_the_newest_export_succeeds(self):
+        self.versions(3)
+        self.part.open_error = 'Cannot open design'
+        self.versions(4)
+        self.assertEqual(self.entry('part', 4)['status'], 'failed')
+        self.assertEqual(self.entry('part', 3)['status'], 'done')
+        self.assertEqual(self.older(), [])
+        self.part.open_error = None
+        self.run_export()
+        self.assertEqual(self.entry('part', 3)['status'], 'moved')
+
+    def test_read_only_file_can_be_moved_without_changing_its_permissions(self):
+        self.versions(3)
+        info = self.entry('part', 3)['files'][0]
+        source = self.root / info['path']
+        source.chmod(0o444)
+        self.versions(4)
+        target = self.root / 'Older versions' / info['path']
+        self.addCleanup(target.chmod, 0o600)
+        self.assertFalse(source.exists())
+        self.assertEqual(target.stat().st_mode & 0o777, 0o444)
+
+    def test_windows_open_file_is_not_forced_closed_or_deleted(self):
+        self.versions(3)
+        info = self.entry('part', 3)['files'][0]
+        source = self.root / info['path']
+        content = source.read_bytes()
+        unlink = os.unlink
+
+        def sharing_violation(path, *args, **kwargs):
+            if str(path) == str(source):
+                error = PermissionError(13, 'Sharing violation')
+                error.winerror = 32
+                raise error
+            return unlink(path, *args, **kwargs)
+
+        with source.open('rb'), patch('os.unlink', sharing_violation):
+            self.versions(4, older_versions='delete')
+        self.assertEqual(source.read_bytes(), content)
+        old = self.entry('part', 3)
+        self.assertEqual(old['files'], [info])
+        # Windows words a sharing violation (error 32) itself; elsewhere the text given is kept.
+        self.assertRegex(old['remove_error'], 'Sharing violation|being used by another process')
+        self.run_export(older_versions='delete')
+        self.assertFalse(source.exists())
+        self.assertEqual(self.entry('part', 3)['files'], [])
+
     def test_a_name_taken_in_older_versions_gets_a_number_before_the_extension(self):
         self.versions(3)
         place = self.root / 'Older versions' / 'Hub' / 'Project'

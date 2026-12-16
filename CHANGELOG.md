@@ -2,8 +2,11 @@
 
 ## Unreleased
 
+- `autorun.py` notices Fusion closing even when it left a half-written result (before, it kept waiting), and a timeout says what to do next: check `status`, then run the same command again.
+- `autorun.py` says "Repairing the installed add-in" (not "none was installed") when the installed add-in has lost its manifest, and keeps an installed add-in whose version is newer even when only its label differs from this checkout. Its line is printed after the copy succeeds.
+- When an older `manifest.json` is put back over a newer one (from a backup or a sync tool), the export uses the newer recovery copy beside it, so finished files are not exported twice. The manifest gains a `checkpoint` number for this.
+- Moving an older version into `Older versions` no longer takes over a file already there with the same contents (one you copied there, say); it gets a numbered name instead.
 - `status` and `check` now say when Fusion crashed or was closed mid-export: "Export was interrupted. Run the same export command again to carry on." `check` also reads the manifest's recovery copy when the manifest itself is damaged, instead of failing.
-
 - `release.py review vX.Y.Z` checks the published release downloads, checksums, metadata, zip layout, and manifest version without publishing anything.
 - Docs: schemas for the agent file, job status, and autorun result, checked by tests against what the add-in writes. The manifest schema now allows a null STEP solid count, a folder path given as segments, and the `cancelled` spelling from 0.4.2, as the add-in already writes them.
 
