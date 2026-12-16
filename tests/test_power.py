@@ -10,13 +10,22 @@ from fusion_bulk_export import power
 
 class PowerTests(unittest.TestCase):
     def test_nested_windows_releases_only_after_outer_exit(self):
-        call = Mock(return_value=1)
-        with patch.object(ctypes, 'windll', SimpleNamespace(kernel32=SimpleNamespace(
-                SetThreadExecutionState=call)), create=True):
+        def native_call(flags):
+            from ctypes import wintypes
+            self.assertEqual(call.argtypes, [wintypes.DWORD])
+            self.assertIs(call.restype, wintypes.DWORD)
+            return flags
+        call = Mock(side_effect=native_call)
+        with patch.object(ctypes, 'WinDLL', return_value=SimpleNamespace(
+                SetThreadExecutionState=call), create=True) as loader:
             with power.keep_awake(platform='win32', active=True):
                 with power.keep_awake(platform='win32', active=True):
                     pass
                 self.assertNotIn(unittest.mock.call(power.ES_CONTINUOUS), call.call_args_list)
+            loader.assert_called_once_with('kernel32')
+            from ctypes import wintypes
+            self.assertEqual(call.argtypes, [wintypes.DWORD])
+            self.assertIs(call.restype, wintypes.DWORD)
             self.assertEqual(call.call_args_list, [
                 unittest.mock.call(power.ES_CONTINUOUS | power.ES_SYSTEM_REQUIRED),
                 unittest.mock.call(power.ES_CONTINUOUS)])
@@ -27,12 +36,33 @@ class PowerTests(unittest.TestCase):
                 call = Mock(return_value=result if result == 0 else None,
                             side_effect=result if isinstance(result, Exception) else None)
                 notes = []
-                with patch.object(ctypes, 'windll', SimpleNamespace(kernel32=SimpleNamespace(
-                        SetThreadExecutionState=call)), create=True):
+                with patch.object(ctypes, 'WinDLL', return_value=SimpleNamespace(
+                        SetThreadExecutionState=call), create=True):
                     with power.keep_awake(platform='win32', active=True, log=notes.append):
                         pass
                 self.assertEqual(len(notes), 1)
                 self.assertNotIn('private detail', notes[0])
+
+    def test_windows_release_failure_is_only_a_note(self):
+        for failure in (0, OSError('private detail')):
+            with self.subTest(failure=type(failure).__name__):
+                call = Mock(side_effect=[1, failure])
+                notes = []
+                with patch.object(ctypes, 'WinDLL', return_value=SimpleNamespace(
+                        SetThreadExecutionState=call), create=True):
+                    with power.keep_awake(platform='win32', active=True, log=notes.append):
+                        pass
+                self.assertEqual(len(notes), 1)
+                self.assertIn('release', notes[0])
+                self.assertNotIn('private detail', notes[0])
+
+    def test_windows_loader_failure_is_only_a_note(self):
+        notes = []
+        with patch.object(ctypes, 'WinDLL', side_effect=OSError('private detail'), create=True):
+            with power.keep_awake(platform='win32', active=True, log=notes.append):
+                pass
+        self.assertEqual(len(notes), 1)
+        self.assertNotIn('private detail', notes[0])
 
     def test_every_exit_releases(self):
         for error in (None, RuntimeError, KeyboardInterrupt, SystemExit):

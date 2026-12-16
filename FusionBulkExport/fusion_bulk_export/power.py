@@ -26,7 +26,12 @@ def inside_fusion():
 def _acquire(platform):
     if platform == 'win32':
         import ctypes
-        call = ctypes.windll.kernel32.SetThreadExecutionState
+        from ctypes import wintypes
+        # Own function declarations: other add-ins share ctypes' global loader.
+        kernel = ctypes.WinDLL('kernel32')
+        call = kernel.SetThreadExecutionState
+        call.argtypes = [wintypes.DWORD]
+        call.restype = wintypes.DWORD
         if not call(ES_CONTINUOUS | ES_SYSTEM_REQUIRED):
             raise OSError('power assertion refused')
 
