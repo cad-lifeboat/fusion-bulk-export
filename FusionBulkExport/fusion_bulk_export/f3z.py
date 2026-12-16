@@ -88,6 +88,7 @@ CHILD_VERSION_MISSING = 'version %s of an inserted design (the one the assembly 
 OUT_OF_DATE = ('it uses older versions of inserted designs, and this folder does not record which (export it '
                'again to record them)')
 CHILD_CHANGED = "an inserted design's .f3d changed since it was exported"
+INVALID_ARCHIVE = "a source .f3d is not a ZIP archive"
 TAKEN = 'another file already has its name'
 EDITED = 'the .f3z there changed since it was built, so it is left as it is'
 NOT_WRITTEN = 'it could not be written (%s)'
@@ -528,8 +529,11 @@ class Builder:
                     for chunk in iter(lambda: stream.read(CHUNK), b''):
                         digest.update(chunk)
                         sink.write(chunk)
+                    valid_zip = zipfile.is_zipfile(stream)
                 if member['sha256'] and digest.hexdigest() != member['sha256']:
                     raise NotBuilt(ARCHIVE_CHANGED if member is members[0] else CHILD_CHANGED)
+                if not valid_zip:
+                    raise NotBuilt(INVALID_ARCHIVE)
             archive.writestr(info('DesignDescription.json'), compact(description(members, entry, roles)))
 
     def set_aside(self, entry, record, target):
