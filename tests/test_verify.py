@@ -49,7 +49,7 @@ class VerifyTests(unittest.TestCase):
         status, text = self.run_check()
         self.assertEqual(status, 0, text)
         self.assertNotIn('Secret Name', text)
-        self.assertIn('"solids_match": 1', text)
+        self.assertEqual(verify.autorun.package_checks().check_folder(self.root)['solids_match'], 1)
 
     def test_step_bom_and_long_trailing_whitespace(self):
         self.build(step='\ufeff' + STEP.replace('\n', '\r\n') + ' \r\n' * 1000)
@@ -138,8 +138,8 @@ class VerifyTests(unittest.TestCase):
         (self.root / 'manifest.json').write_text(json.dumps(manifest))
         status, text = self.run_check()
         self.assertEqual(status, 0, text)
-        self.assertIn('"not_designs": 1', text)
-        self.assertIn('"solids_match": 1', text)
+        self.assertEqual(verify.autorun.package_checks().check_folder(self.root)['not_designs'], 1)
+        self.assertEqual(verify.autorun.package_checks().check_folder(self.root)['solids_match'], 1)
 
     def drawing_folder(self, files):
         entry = dict(id='d', name='Secret Drawing', kind='drawing', status='done', files=[])
@@ -158,7 +158,7 @@ class VerifyTests(unittest.TestCase):
         self.drawing_folder(self.GOOD_DRAWINGS)
         status, text = self.run_check()
         self.assertEqual(status, 0, text)
-        self.assertIn('"drawings_bad": 0', text)
+        self.assertEqual(verify.autorun.package_checks().check_folder(self.root)['drawings_bad'], 0)
 
     def test_empty_and_truncated_drawing_files_fail(self):
         bad = {
@@ -172,7 +172,7 @@ class VerifyTests(unittest.TestCase):
                     self.drawing_folder([('d.' + role, role, data)])
                     status, text = self.run_check()
                     self.assertEqual(status, 1, text)
-                    self.assertIn('"drawings_bad": 1', text)
+                    self.assertEqual(verify.autorun.package_checks().check_folder(self.root)['drawings_bad'], 1)
                     self.assertIn('PROBLEM', text)
                     self.assertNotIn('Secret Drawing', text)
                     self.assertNotIn('d.' + role, text)
@@ -185,8 +185,8 @@ class VerifyTests(unittest.TestCase):
         (self.root / 'manifest.json').write_text(json.dumps(manifest))
         status, text = self.run_check()
         self.assertEqual(status, 0, text)
-        self.assertIn('"unsupported": 1', text)
-        self.assertIn('"failed_checks": 0', text)
+        self.assertEqual(verify.autorun.package_checks().check_folder(self.root)['unsupported'], 1)
+        self.assertEqual(verify.autorun.package_checks().check_folder(self.root)['failed_checks'], 0)
 
     def test_plain_archive_passes(self):
         self.build(archive='.f3d')
@@ -205,8 +205,8 @@ class VerifyTests(unittest.TestCase):
             return real_open(archive, member, *args, **kwargs)
         with unittest.mock.patch.object(zipfile.ZipFile, 'open', fussy):
             status, text = self.run_check()
+            self.assertEqual(verify.autorun.package_checks().check_folder(self.root)['members_not_crc_checked'], 1)
         self.assertEqual(status, 0, text)
-        self.assertIn('"members_not_crc_checked": 1', text)
 
     def test_truncated_step_and_solid_mismatch_fail(self):
         self.build(step=STEP.replace('END-ISO-10303-21;', ''), solids=4, distinct=3)
@@ -219,7 +219,7 @@ class VerifyTests(unittest.TestCase):
         self.build(solids=3, distinct=3)
         status, text = self.run_check()
         self.assertEqual(status, 0, text)
-        self.assertIn('"solids_differ": 1', text)
+        self.assertEqual(verify.autorun.package_checks().check_folder(self.root)['solids_differ'], 1)
         status, text = self.run_check('--strict')
         self.assertEqual(status, 1)
         self.assertIn('PROBLEM STEP has 2 solids', text)
@@ -230,8 +230,8 @@ class VerifyTests(unittest.TestCase):
             self.build(solids=solids, distinct=distinct)
             status, text = self.run_check('--strict')
             self.assertEqual(status, 0, text)
-            self.assertIn('"solids_differ": 0', text)
-            self.assertIn('"solids_noted": 1', text)
+            self.assertEqual(verify.autorun.package_checks().check_folder(self.root)['solids_differ'], 0)
+            self.assertEqual(verify.autorun.package_checks().check_folder(self.root)['solids_noted'], 1)
             self.assertNotIn('NOTE', text)
 
 

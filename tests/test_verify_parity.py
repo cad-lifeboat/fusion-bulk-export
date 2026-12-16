@@ -121,9 +121,9 @@ class ParityTests(unittest.TestCase):
                 code, text = old
                 self.assertEqual(code, exit_code, text)
                 if case == 'missing_manifest':
-                    self.assertIn('Nothing to check: no manifest.json', text)
+                    self.assertIn('Nothing to check: no export record found', text)
                     continue
-                totals = json.loads(text.splitlines()[-1])
+                totals = autorun.package_checks().check_folder(self.root)
                 self.assertEqual(totals['done'], 1)
                 self.assertEqual(totals['missing'], missing)
                 self.assertEqual(totals['changed'], changed)
@@ -142,9 +142,10 @@ class ParityTests(unittest.TestCase):
         found = '\n'.join(self.problems(old_text))
         for expected in ('STL truncated', 'OBJ material file missing', 'STEP'):
             self.assertIn(expected, found)
-        self.assertIn('"drawings_bad": 1', old_text)
-        self.assertIn('"formats_bad": 2', old_text)
-        self.assertIn('"formats_ok": 1', old_text)
+        totals = autorun.package_checks().check_folder(self.root)
+        self.assertEqual(totals['drawings_bad'], 1)
+        self.assertEqual(totals['formats_bad'], 2)
+        self.assertIn('1 readable file in other formats', old_text)
         self.assertNotIn('Secret', old_text)
 
     def test_names_flag_behaves_the_same(self):

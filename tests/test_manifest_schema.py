@@ -322,7 +322,7 @@ class ManifestSchemaTests(unittest.TestCase):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             self.assertEqual(launcher.check(self.root), 1)
-        self.assertIn('format this version does not know', out.getvalue())
+        self.assertIn('Use a newer version of Fusion Bulk Export.', out.getvalue())
 
 
 if __name__ == '__main__':
