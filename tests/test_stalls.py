@@ -139,7 +139,14 @@ class CallWatch(unittest.TestCase):
                     facts = {}
                     launcher.summary(output, facts)
                     self.assertEqual('fusion_call_seconds' in facts, fresh)
-            with patch.object(Path, 'stat', side_effect=OSError):
+            real_stat = Path.stat
+
+            def busy_unreadable(path, *args, **kwargs):
+                # Only this file: Path.exists() calls stat() too before Python 3.14.
+                if path.name == 'fusion-busy.json':
+                    raise OSError('unreadable')
+                return real_stat(path, *args, **kwargs)
+            with patch.object(Path, 'stat', busy_unreadable):
                 facts = {}
                 launcher.summary(output, facts)
                 self.assertNotIn('fusion_call_seconds', facts)
