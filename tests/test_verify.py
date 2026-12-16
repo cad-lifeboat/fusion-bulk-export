@@ -1,4 +1,5 @@
 """Output checker on synthetic export folders."""
+import gzip
 import importlib.util
 import io
 import json
@@ -55,9 +56,30 @@ class VerifyTests(unittest.TestCase):
         self.build(step='\ufeff' + STEP.replace('\n', '\r\n') + ' \r\n' * 1000)
         self.assertEqual(self.run_check()[0], 0)
 
+    def test_autorun_step_edges(self):
+        cases = [
+            ('bom', b'\xef\xbb\xbf' + STEP.encode(), 0),
+            ('crlf', STEP.replace('\n', '\r\n').encode(), 0),
+            ('split header', STEP.replace('ISO-10303-21;', 'ISO-10303-21\r\n;', 1).encode(), 0),
+            ('trailing whitespace', STEP.encode() + b' \r\n\t' * (1 << 19), 0),
+            ('mid entity', STEP[:STEP.index('#3=') + 12].encode(), 1),
+            ('gzip', gzip.compress(STEP.encode()), 1),
+            ('empty', b'', 1),
+        ]
+        for label, data, expected in cases:
+            with self.subTest(case=label):
+                self.build()
+                (self.root / 'a.step').write_bytes(data)
+                stream = io.StringIO()
+                with redirect_stdout(stream):
+                    status = verify.autorun.main(['check', str(self.root)])
+                self.assertEqual(status, expected, stream.getvalue())
+                if expected:
+                    self.assertIn('STEP', stream.getvalue())
+
     def test_problem_paths_are_private_unless_names(self):
         self.build()
-        manifest = json.loads((self.root / 'manifest.json').read_text())
+        manifest = json.loads((self.root / 'manifest.json').read_text(encoding='utf-8'))
         manifest['entries'][0]['files'][0]['path'] = 'Private Design.f3d'
         (self.root / 'manifest.json').write_text(json.dumps(manifest))
         status, text = self.run_check()
@@ -93,7 +115,7 @@ class VerifyTests(unittest.TestCase):
 
     def test_moved_versions_extras_and_hashed_layout(self):
         self.build()
-        manifest = json.loads((self.root / 'manifest.json').read_text())
+        manifest = json.loads((self.root / 'manifest.json').read_text(encoding='utf-8'))
         folder = self.root / 'Hub~123'
         folder.mkdir()
         for info in manifest['entries'][0]['files']:
@@ -111,7 +133,7 @@ class VerifyTests(unittest.TestCase):
         autorun = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(autorun)
         self.build()
-        manifest = json.loads((self.root / 'manifest.json').read_text())
+        manifest = json.loads((self.root / 'manifest.json').read_text(encoding='utf-8'))
         manifest['entries'][0]['files'][0]['path'] = 'Private Design.f3d'
         (self.root / 'manifest.json').write_text(json.dumps(manifest))
         stream = io.StringIO()
