@@ -219,6 +219,7 @@ class ReportTests(unittest.TestCase):
     def test_file_links_open_the_saved_file(self):
         from html.parser import HTMLParser
         from urllib.parse import unquote, urljoin, urlsplit
+        from urllib.request import url2pathname
 
         class Links(HTMLParser):
             def __init__(self):
@@ -246,7 +247,7 @@ class ReportTests(unittest.TestCase):
             self.assertFalse(urlsplit(url).query or urlsplit(url).fragment)
             self.assertNotIn(' ', url)
             resolved = urlsplit(urljoin((self.root / 'index.html').as_uri(), url))
-            self.assertEqual(Path(unquote(resolved.path)), self.root / path)
+            self.assertEqual(Path(url2pathname(resolved.path)), self.root / path)
             self.assertEqual(Path(unquote(resolved.path)).read_bytes(), (self.root / path).read_bytes())
 
     def test_optional_problem_and_link_sections(self):
