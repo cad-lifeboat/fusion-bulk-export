@@ -1027,7 +1027,7 @@ def wait(installed, output, timeout, hint_after=MANUAL_HINT_SECONDS, sleep=time.
             break
         elapsed = clock() - start
         if elapsed >= timeout:
-            raise SystemExit('Timed out. Inspect ' + str(output / 'autorun.log'))
+            raise SystemExit('Timed out waiting for Fusion. Check scripts/autorun.py status, then run the same command again.')
         fallback = installed / 'autorun-output' / 'autorun-result.json'
         fallback_report = fresh_report(fallback)
         if fallback_report is not None:
@@ -1076,7 +1076,7 @@ def wait(installed, output, timeout, hint_after=MANUAL_HINT_SECONDS, sleep=time.
                     return 1
             else:
                 lost = None
-        elif seen and not running() and not fresh(result):
+        elif seen and not running():
             print(GONE_LINE, flush=True)
             return EXIT_FUSION_GONE
         sleep(5)
