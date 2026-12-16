@@ -502,9 +502,9 @@ class LauncherTests(Base):
         installed.mkdir()
         with mock.patch.object(launcher, 'update_addin'), mock.patch.object(launcher, 'exporting', return_value=False):
             launcher.install(installed, self.root / 'out', 'export', f3z_bundles=True)
-            self.assertIs(json.loads((installed / 'autorun.json').read_text())['f3z_bundles'], True)
+            self.assertIs(json.loads((installed / 'autorun.json').read_text(encoding='utf-8'))['f3z_bundles'], True)
             launcher.install(installed, self.root / 'out', 'export')
-            self.assertNotIn('f3z_bundles', json.loads((installed / 'autorun.json').read_text()))
+            self.assertNotIn('f3z_bundles', json.loads((installed / 'autorun.json').read_text(encoding='utf-8')))
 
     def test_job_key(self):
         self.assertIs(autorun.check_settings({})[-2], False)
@@ -661,7 +661,8 @@ class LinkGraphBundleTests(Base):
     """Exercise the published archive, including graph edges and untouched source files."""
 
     def sources(self):
-        return {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in self.root.rglob('*.f3d')}
+        return {p: (p.read_bytes(), p.stat().st_mtime_ns, checks.file_sha256(p))
+                for p in self.root.rglob('*.f3d')}
 
     def assert_bundle_graph(self, top, entries, edges):
         before = self.sources()
@@ -741,7 +742,8 @@ class BundleCommandEdgeTests(Base):
         return checks.read_manifest(self.root)
 
     def sources(self):
-        return {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in self.root.rglob('*.f3d')}
+        return {p: (p.read_bytes(), p.stat().st_mtime_ns, checks.file_sha256(p))
+                for p in self.root.rglob('*.f3d')}
 
     def test_missing_and_changed_link_on_disk(self):
         self.bracket()
@@ -817,3 +819,74 @@ class BundleCommandEdgeTests(Base):
         with zipfile.ZipFile(self.root / entry['f3z']['path']) as archive:
             self.assertIsNone(archive.testzip())
         self.assertEqual(self.sources(), before)
+
+
+class UnusualBundleFolderTests(Base):
+    run_bundle = BundleCommandEdgeTests.run_bundle
+
+    def sources(self):
+        return {p: (checks.file_sha256(p), p.stat().st_mtime_ns)
+                for p in self.root.rglob('*.f3d')}
+
+    def test_non_zip_source_is_not_bundled(self):
+        for broken in ('part', 'assembly'):
+            with self.subTest(broken=broken):
+                self.folder.entries = []
+                self.folder.design('part', 'Part', data=b'not a zip' if broken == 'part' else None)
+                assembly = self.folder.design('assembly', 'Assembly', references=[ref('part', 'Part')],
+                                              data=b'not a zip' if broken == 'assembly' else None)
+                self.folder.save()
+                before = self.sources()
+                manifest = self.run_bundle()
+                entry = next(e for e in manifest['entries'] if e['id'] == assembly['id'])
+                self.assertIn('not a ZIP archive', entry['f3z_not_built'])
+                self.assertNotIn('f3z', entry)
+                self.assertFalse(list(self.root.rglob('*.f3z')))
+                self.assertEqual(self.sources(), before)
+
+    def test_unicode_spaces_and_replacement_after_content_change(self):
+        part = self.folder.design('part', '部品 two', folder='部品 folder/with spaces')
+        assembly = self.folder.design('assembly', 'Assembly', references=[ref('part', part['name'])])
+        self.folder.save()
+        before = self.sources()
+        manifest = self.run_bundle()
+        entry = next(e for e in manifest['entries'] if e['id'] == assembly['id'])
+        path = self.root / entry['f3z']['path']
+        first = (checks.file_sha256(path), path.stat().st_mtime_ns)
+        self.run_bundle()
+        self.assertEqual((checks.file_sha256(path), path.stat().st_mtime_ns), first)
+        self.assertEqual(self.sources(), before)
+        source = self.root / part['files'][0]['path']
+        source.write_bytes(f3d_bytes(tag='new content'))
+        info = part['files'][0]
+        info.update(bytes=source.stat().st_size, sha256=checks.file_sha256(source))
+        # Keep the command's bundle records when updating the exported source record.
+        self.folder.entries = manifest['entries']
+        next(e for e in self.folder.entries if e['id'] == part['id'])['files'] = part['files']
+        self.folder.save()
+        before = self.sources()
+        manifest = self.run_bundle()
+        entry = next(e for e in manifest['entries'] if e['id'] == assembly['id'])
+        self.assertNotEqual(checks.file_sha256(path), first[0])
+        self.assertEqual(len(entry['f3z_older']), 1)
+        self.assertEqual(checks.file_sha256(self.root / entry['f3z_older'][0]['moved_to']), first[0])
+        self.assertEqual(self.sources(), before)
+
+    @unittest.skipIf(os.name == 'nt', 'POSIX directory permissions')
+    def test_read_only_output(self):
+        self.bracket()
+        self.folder.save()
+        before = self.sources()
+        mode = self.root.stat().st_mode & 0o777
+        self.root.chmod(0o555)
+        try:
+            if os.access(self.root, os.W_OK):
+                self.skipTest('this user bypasses directory permissions')
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                self.assertEqual(launcher.main(['bundle', str(self.root)]), 1)
+            self.assertIn('Could not build', output.getvalue())
+            self.assertFalse(list(self.root.rglob('*.f3z')))
+            self.assertEqual(self.sources(), before)
+        finally:
+            self.root.chmod(mode)

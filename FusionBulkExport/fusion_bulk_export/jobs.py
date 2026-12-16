@@ -280,7 +280,7 @@ def validate(job, stem):
                        % (protocol, join_list(str(p) for p in PROTOCOLS)))
     unknown = sorted(key for key in job if key not in FIELDS and not str(key).startswith('x-'))
     if unknown:
-        raise invalid('Unknown field: %s' % str(unknown[0])[:64])
+        raise invalid('Unknown field: %s' % json.dumps(str(unknown[0])[:64], ensure_ascii=True)[1:-1])
     for name in ('id', 'requested', 'output_dir'):
         if name not in job:
             raise invalid('%s is required' % name)

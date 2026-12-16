@@ -3,6 +3,8 @@ checked, the files this export recorded for its older versions are moved into th
 folder (the default), left beside it (keep) or deleted (delete): only those files, and only while
 they still match their record. Only delete ever deletes a file the export saved."""
 import csv
+import errno
+import importlib.util
 import io
 import json
 import os
@@ -663,12 +665,14 @@ class OlderVersionsTests(unittest.TestCase):
         self.assertEqual(old['status'], 'moved')
         self.assertEqual(len(old['moved_files']), 3)
         self.assertNotIn('removed_files', old)
+        self.assertEqual(self.exporter.run_info['moved'], dict(versions=1, files=2, kept=0, errors=0))
+        self.assert_moved_status(1, 3)
         self.assertEqual(checks.check_folder(self.root)['failed_checks'], 0)
 
     def test_move_failures_keep_sources_and_retry_without_copying(self):
         import errno
         self.versions(3, 4, older_versions='keep')
-        for code in (errno.EXDEV, errno.EACCES):
+        for code in (errno.EXDEV, errno.EACCES, errno.ENOSPC):
             with self.subTest(code=code):
                 exporter = Exporter(self.root, self.adapter)
                 old = next(e for e in exporter.manifest['entries'] if e['id'] == 'part' and e['version'] == 3)
@@ -687,6 +691,65 @@ class OlderVersionsTests(unittest.TestCase):
                     self.assertEqual(checks.file_sha256(self.root / info['path']), info['sha256'])
         self.run_export()
         self.assertEqual(len(self.entry('part', 3)['moved_files']), 3)
+
+    def assert_moved_status(self, versions, files):
+        spec = importlib.util.spec_from_file_location(
+            'older_status', Path(__file__).resolve().parents[1] / 'scripts' / 'autorun.py')
+        launcher = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(launcher)
+        self.assertIn(
+            'Older versions moved to the Older versions folder: %d (%s)' % (versions, core.plural(files, 'file')),
+            launcher.summary(self.root))
+
+    def test_rename_clash_preserves_both_designs_archived_bytes(self):
+        self.versions(3, 4)
+        archived = {path: (self.root / 'Older versions' / path).read_bytes() for path in self.older()}
+        # Another design was renamed to the first design's former name in Fusion.
+        renamed = fake.File('Before rename', 'renamed')
+        renamed.name = self.part.name
+        self.files.append(renamed)
+        self.run_export()
+        before = {info['role']: (self.root / info['path']).read_bytes()
+                  for info in core.recorded_files(self.entry('renamed', 3))}
+        renamed.versionNumber = renamed.latestVersionNumber = 4
+        self.run_export()
+        for path, content in archived.items():
+            self.assertEqual((self.root / 'Older versions' / path).read_bytes(), content)
+        old = self.entry('renamed', 3)
+        self.assertTrue(set(archived).isdisjoint(
+            info['moved_to'].removeprefix('Older versions/') for info in old['moved_files']))
+        for info in old['moved_files']:
+            self.assertEqual((self.root / info['moved_to']).read_bytes(), before[info['role']])
+        self.assertEqual(len(self.older()), 6)
+        self.assert_moved_status(2, 6)
+        self.assertEqual(checks.check_folder(self.root)['failed_checks'], 0)
+
+    def test_disk_full_mid_move_preserves_remaining_files_and_resumes(self):
+        self.versions(3)
+        real = os.replace
+
+        def full(source, target, *args, **kwargs):
+            if str(source).endswith(('Part v3.step', 'Part v3.png')):
+                raise OSError(errno.ENOSPC, 'No space left on device')
+            return real(source, target, *args, **kwargs)
+
+        with patch('os.replace', full):
+            self.versions(4)
+        old = self.entry('part', 3)
+        self.assertEqual(self.exporter.run_info['moved'], dict(versions=1, files=1, kept=0, errors=1))
+        self.assertEqual(len(old['moved_files']), 1)
+        self.assertIn('move_error', old)
+        for info in core.recorded_files(old):
+            self.assertEqual(checks.file_sha256(self.root / info['path']), info['sha256'])
+        self.assert_moved_status(1, 1)
+        self.run_export()
+        self.assertEqual(self.exporter.run_info['moved'], dict(versions=1, files=2, kept=0, errors=0))
+        self.assertNotIn('move_error', self.entry('part', 3))
+        self.assert_moved_status(1, 3)
+        self.assertEqual(checks.check_folder(self.root)['failed_checks'], 0)
+        self.run_export()
+        self.assertEqual(self.exporter.run_info['moved']['files'], 0)
+        self.assert_moved_status(1, 3)
 
     def test_changed_retained_bundle_protects_the_whole_version(self):
         self.versions(3, 4, older_versions='keep')

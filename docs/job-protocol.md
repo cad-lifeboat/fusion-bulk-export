@@ -144,7 +144,7 @@ never changes, renames or deletes it.
 | `x-*` | any | | Fields starting with `x-` are the requester's own; ignored. |
 
 Any other field makes the job invalid (status `failed`, reason `invalid_job`, the message naming
-the field), and so does a field of the wrong type or a combination that cannot work (`hubs`,
+the field, with control and non-ASCII characters escaped on one line), and so does a field of the wrong type or a combination that cannot work (`hubs`,
 `projects` or `folders` with a design list, `rebuilt_f3z` without `"f3d"`, `tool_libraries:
 "only"` with a design list, `action: "inventory"` with a design list). A requester checks the
 agent file's `features` before using a field added later.
@@ -476,7 +476,9 @@ minus reading `autorun.json`).
 - A job can only ask for this add-in's own export or inventory. No field is ever run as a
   command, loaded as code or used as a URL; paths in a job are used only as the export folder.
 - `output_dir` must be absolute and contain no `..` steps (network shares and linked output folders are allowed); the existing checks on the export folder apply (on Windows at
-  most 200 characters; a folder Fusion cannot use is refused).
+  most 200 characters; a folder Fusion cannot use is refused). An existing file is refused.
+  UNC paths use Windows path rules and are accepted on Windows; a Windows UNC path is not
+  absolute on macOS or Linux.
 - It never uploads, changes, or deletes anything in the Fusion account. The only deleting a job
   can cause is `older_versions: "delete"` of files this export wrote earlier in `output_dir`.
 - Unknown `protocol` versions and unknown fields are refused, not guessed.
