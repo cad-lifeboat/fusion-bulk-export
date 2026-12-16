@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `autorun.py check` groups problems by kind, each with a count and one next step. It shows up to five examples per kind; `--names` lists every one.
+
 ## 0.7.1
 
 - On Windows, trying a partly exported design again keeps its finished files even when their paths are longer than 260 characters.

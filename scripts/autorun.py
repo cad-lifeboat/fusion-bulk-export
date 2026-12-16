@@ -1400,22 +1400,56 @@ def check(output, names=False, strict=False):
         print('Nothing to check: no manifest.json' + (' in ' + str(output) if names else ''))
         return 1
 
+    # Five examples per kind, however many problems there are; with --names every one, because
+    # that list is how a person finds the files.
+    groups = {}
+
+    def diagnostic_kind(problem):
+        public = checks.public_diagnostic(problem)
+        detail = public.removeprefix('copy with linked parts: ').removeprefix('.f3z: ')
+        if detail.startswith('file missing'):
+            return 'missing'
+        if detail.startswith('file changed'):
+            return 'changed'
+        if detail.startswith(('archive is not a zip', 'corrupt archive member',
+                              '.f3d lacks', '.f3z contains no', '.f3z has no')):
+            return 'archive'
+        if detail.startswith('STEP truncated'):
+            return 'ending'
+        return 'other'
+
     def show(number, entry, line, problems, notes):
-        if not (problems or notes):
-            return
         kind = entry.get('kind')
         label = entry.get('name') if names else ('file %d' if kind == 'file' else 'tool library %d'
                                                  if kind == 'tool_library' else 'design %d') % number
-        for problem in problems:
-            print('%s: PROBLEM %s' % (label, problem if names else checks.public_diagnostic(problem)))
-        for note in notes:
-            print('%s: NOTE %s' % (label, note if names else checks.public_diagnostic(note)))
+        for level, messages in (('PROBLEM', problems), ('NOTE', notes)):
+            for message in messages:
+                key = (level, diagnostic_kind(message) if level == 'PROBLEM' else 'notes')
+                count, examples = groups.setdefault(key, [0, []])
+                groups[key][0] = count + 1
+                if names or len(examples) < 5:
+                    examples.append('%s: %s %s' % (
+                        label, level, message if names else checks.public_diagnostic(message)))
     try:
         totals = checks.check_folder(output, strict=strict, show=show)
     except ValueError as error:  # a manifest this version cannot read (checks.UnknownSchema), or not JSON
         print('Could not check this folder: %s' % (error if isinstance(error, checks.UnknownSchema)
                                                    else type(error).__name__))
         return 1
+    guidance = {
+        'missing': 'Files are missing. Run the export again to restore them.',
+        'changed': 'Files changed after export. Keep a copy of your edits before running the export again.',
+        'archive': 'Archives are damaged. Run the export again to replace them.',
+        'ending': 'STEP files have no ending and may be incomplete. Run the export again to replace them.',
+        'other': 'Other checks failed. See the list below.',
+        'notes': 'Notes, not failures.',
+    }
+    for (level, kind), (count, examples) in groups.items():
+        print('%s: %d. %s' % (level, count, guidance[kind]))
+        for example in examples:
+            print('  ' + example)
+        if count > len(examples):
+            print('  %d more (--names lists all, with their names).' % (count - len(examples)))
     failed = totals['failed'] + totals.get('tool_libraries_failed', 0)
     print('Checked %s: %d with a problem, %s, %s, %s missing bodies, %d not exported yet (failed).'
           % (plural(totals['done'] + totals.get('tool_libraries', 0), 'finished item'), totals['failed_checks'] - failed,
