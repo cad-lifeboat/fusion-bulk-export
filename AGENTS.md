@@ -49,7 +49,7 @@ Below, `python3` means `py` on Windows and `OUT` is the output folder.
    its root folder.
 3. **Pick OUT**, an absolute path: `~/FusionExport` on macOS, `C:\FusionExport` on
    Windows. Relative OUT paths use the current folder; a leading `~` expands to home; OUT cannot be a file.
-   On Windows OUT may be at most 200 UTF-16 code units. Use the same OUT for every run.
+   On Windows OUT may be at most 200 characters. Use the same OUT for every run.
 4. **Inventory** (opens no design): `python3 scripts/autorun.py inventory OUT`. It prints
    hub, project, file, and design counts; tell the person the counts only. If it says the
    add-in has not started, ask the person to switch it on (above); the command keeps
@@ -87,7 +87,7 @@ Below, `python3` means `py` on Windows and `OUT` is the output folder.
      open in it; they must not work in Fusion meanwhile, and Run on Startup must be on).
      Long runs can make Fusion use more memory; when Fusion itself holds too much for a
      while (at least 2 GB and over 70% of the computer's memory, or 4 GB more than at the
-     start while the computer is short of memory, for at least 5 designs and 30 s, never before the 25th) the
+     start while the computer is short of memory, for at least 5 items and 30 s, never before the 25th) the
      export stops itself (exit 75) and this flag restarts Fusion and carries on, at most 20
      times, never more than once per 50 designs: a memory stop sooner than that ends the
      command with 75 and a line saying a restart would not help (other programs, or Fusion
@@ -130,7 +130,7 @@ Below, `python3` means `py` on Windows and `OUT` is the output folder.
      (all off by default; pass it only when the person asks).
    - Progress: `python3 scripts/autorun.py status OUT` (counts only, including items still
      only in `manifest.journal`). Pause:
-     `python3 scripts/autorun.py stop OUT`; resume by running the same export again.
+     `python3 scripts/autorun.py stop OUT` pauses between export steps; resume by running the same export again.
    - Fusion cannot be used during an export and must stay signed in. The add-in keeps the
      computer awake.
 9. **Finish:** run `export` once more to retry any failures, then `check OUT`, then tell
@@ -227,9 +227,9 @@ Below, `python3` means `py` on Windows and `OUT` is the output folder.
   `inventory.json` has `has_references` and `references_out_of_date` per design.
   **"Warning: N designs whose links to other designs could not be read; they were exported all the same"** is a warning: Fusion raised on reading
   them, and the design was exported anyway; report the count.
-- **Windows paths over 260 characters**: the result says how many items have one; they are
+- **Windows paths 260 characters or more**: the result says how many items have one; they are
   saved, but Explorer may not open them. A shorter OUT (such as `C:\FusionExport`) avoids it.
-  OUT itself may be at most 200 UTF-16 code units on Windows; a longer one is refused in one line.
+  OUT itself may be at most 200 characters on Windows; a longer one is refused in one line.
 - **Two hub folders in an old OUT**: resuming a folder from version 0.2 keeps the old
   `~hash` folders and puts new items in readable folders beside them. That is expected.
 - **An assembly's `.f3d` looks nearly empty** (one screw) in the person's other tool: that

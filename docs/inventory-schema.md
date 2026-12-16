@@ -145,8 +145,8 @@ nonnegative integers.
 | `links_unreadable` | integer | Designs with `references_unreadable: true`. |
 | `unreadable` | integer | Items in `unreadable`. |
 
-The same counts are in `autorun-result.json` `counts` and (as one line) in the job's status
-`message`. All are stable.
+The same counts are in `autorun-result.json` `counts`. The job's status `message` gives
+hub, project, file, and design counts. All are stable.
 
 ## What a job's options change
 

@@ -1,4 +1,6 @@
 """The status schema rejects private text, unknown keys, and invalid flags."""
+from pathlib import Path
+import re
 import unittest
 
 from tests.status_schema import SCHEMA, validate
@@ -7,6 +9,9 @@ from tests.status_schema import SCHEMA, validate
 class StatusSchemaTests(unittest.TestCase):
     def test_schema_dialect(self):
         self.assertEqual(SCHEMA['$schema'], 'https://json-schema.org/draft/2020-12/schema')
+        prose = (Path(__file__).resolve().parents[1] / 'docs/status-json.md').read_text(encoding='utf-8')
+        for key in SCHEMA['properties']:
+            self.assertRegex(prose, r'\b' + re.escape(key) + r'\b')
 
     def test_rejects_invalid_output(self):
         base = dict(stop_requested=0, report_available=1)

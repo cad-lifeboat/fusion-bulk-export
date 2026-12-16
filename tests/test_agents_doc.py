@@ -17,7 +17,8 @@ DOC = (ROOT / 'AGENTS.md').read_text(encoding='utf-8')
 class AgentsDocTests(unittest.TestCase):
     def test_windows_path_guidance_is_consistent(self):
         self.assertNotIn('Its length does not matter.', DOC)
-        self.assertEqual(DOC.count('200 UTF-16 code units'), 2)
+        self.assertEqual(DOC.count('200 characters'), 2)
+        self.assertIn('260 characters or more', DOC)
         from fusion_bulk_export.names import OUTPUT_ROOT_LIMIT, windows_length
         self.assertEqual(OUTPUT_ROOT_LIMIT, 200)
         self.assertEqual(windows_length('\U0001f600'), 2)
