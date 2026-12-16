@@ -1689,7 +1689,7 @@ def main(argv=None):
         output = check_output(args.output)
         output.mkdir(parents=True, exist_ok=True)
         (output / 'STOP').write_text('', encoding='utf-8')
-        print('STOP set; the export pauses after the current design. Run export again to resume.')
+        print('STOP set; the export pauses between export steps. Run export again to resume.')
         return 0
     if getattr(args, 'limit', None) is not None and args.limit < 1:
         parser.error('--limit must be positive')
