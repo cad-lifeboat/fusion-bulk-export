@@ -73,6 +73,7 @@ autorun-result.json in autorun-output beside the add-in (never in the job's outp
 may be the running export's) says busy (true) with the reason, and the command can simply be run
 again.
 """
+import os
 from pathlib import Path
 import re
 import time
@@ -84,6 +85,7 @@ import adsk.core
 from .core import (LINK_RECIPES, OLDER_MOVE, OLDER_VERSIONS, Exporter, FolderPath, Listing, Selection, atomic_write,
                    collection, link_recipe, now, reference_facts, select_projects, walk)
 from .fusion import FusionAdapter
+from .names import long_path
 from .lock import FolderBusy
 from .report import memory_line, write as write_report
 from .words import plural, join_list
@@ -105,7 +107,7 @@ class Log:
 
     def write(self, message):
         try:
-            with (self.output / 'autorun.log').open('a', encoding='utf-8') as stream:
+            with open(long_path(self.output / 'autorun.log'), 'a', encoding='utf-8') as stream:
                 stream.write(now() + ' ' + message + '\n')
         except OSError:
             pass  # a progress line; the result itself always finds a place (run_autorun)
@@ -557,7 +559,7 @@ def reject_busy(app, config_path, reason=BUSY):
         config_path.replace(config_path.with_name(config_path.name + '.last'))
     except OSError:
         pass  # gone already
-    output.mkdir(parents=True, exist_ok=True)
+    os.makedirs(long_path(output), exist_ok=True)
     log = Log(output)
     log.result.update(busy=True, finished=now(), fusion_version=getattr(app, 'version', None),
                       errors=[dict(stage='busy', error=reason, traceback='')])
@@ -571,8 +573,8 @@ def usable_folder(output):
     Fusion cannot use it (a drive letter the launcher sees but Fusion's session does not, a
     folder it may not create)."""
     try:
-        output.mkdir(parents=True, exist_ok=True)
-        if output.is_dir():
+        os.makedirs(long_path(output), exist_ok=True)
+        if os.path.isdir(long_path(output)):
             return None
         problem = 'it is not a folder'
     except OSError as error:
@@ -640,7 +642,7 @@ def run_settings(app, settings, beside, hooks=None):
             unusable = usable_folder(output)
             if unusable is not None:
                 output = beside
-                beside.mkdir(parents=True, exist_ok=True)
+                os.makedirs(long_path(beside), exist_ok=True)
             log = Log(output)
         if unusable is not None:
             raise ValueError(unusable)
@@ -659,7 +661,7 @@ def run_settings(app, settings, beside, hooks=None):
         data = app.data
 
         def cancelled():
-            return (output / 'STOP').exists() or hooks.cancelled()
+            return os.path.exists(long_path(output / 'STOP')) or hooks.cancelled()
         if hooks.hubs:
             data = select_hubs(data, hooks.hubs)
             log.result['hubs_matched'] = data.dataHubs.count
@@ -763,6 +765,6 @@ def run_settings(app, settings, beside, hooks=None):
                 log.result['errors'].append(dict(stage='autorun', traceback='', error=(
                     'The result could not be written in the output folder %s (%s).'
                     % (log.output, error.strerror or type(error).__name__))))
-                beside.mkdir(parents=True, exist_ok=True)
+                os.makedirs(long_path(beside), exist_ok=True)
                 atomic_write(beside / 'autorun-result.json', log.result)
     return log.result if log else None
