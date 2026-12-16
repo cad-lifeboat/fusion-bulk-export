@@ -1268,6 +1268,53 @@ class ExportTests(unittest.TestCase):
         self.assertEqual(counts['exported'], 7)
         self.assertIsNone(exporter.run_info['stopped_reason'])
 
+    def test_local_failures_leave_good_designs_reachable(self):
+        for cause in ('edits', 'version'):
+            for across in (False, True):
+                for retry in (False, True):
+                    with self.subTest(cause=cause, across=across, retry=retry):
+                        self.setUp()
+                        bad = [fake.File(identity='bad-%d' % n, references=1) for n in range(5)]
+                        for file in bad:
+                            doc = fake.Document(file)
+                            if cause == 'edits':
+                                doc.isModified = True
+                            else:
+                                doc.dataFile = fake.File(identity=file.id)
+                                doc.dataFile.versionNumber = file.versionNumber + 1
+                            self.app.documents.items.append(doc)
+                        good = [fake.File(identity='good-%d' % n) for n in range(2)]
+                        if retry:
+                            held = []
+                            for file in good:
+                                doc = fake.Document(file)
+                                doc.isModified = True
+                                self.app.documents.items.append(doc)
+                                held.append(doc)
+                            self.run_export(fake.data(bad + good))
+                            for doc in held:
+                                self.app.documents.items.remove(doc)
+                        data = (fake.data(bad[:3], [fake.folder('Next', files=bad[3:] + good)])
+                                if across else fake.data(bad + good))
+                        exporter, counts = self.run_export(data)
+                        self.assertEqual(counts['failed'], 5)
+                        self.assertEqual(counts['exported'], 2)
+                        self.assertIsNone(exporter.run_info['stopped_reason'])
+                        html = report.render_html(self.manifest, exporter.run_info, counts)
+                        reason = {'edits': 'unsaved changes', 'version': 'Another version'}[cause]
+                        self.assertIn(reason, html)
+
+    def test_unknown_failures_still_stop_a_first_run(self):
+        for message in ('Offline', 'Signed out', 'Unknown translator failure'):
+            with self.subTest(message=message):
+                self.setUp()
+                bad = [fake.File(identity='bad-%d' % n) for n in range(5)]
+                for file in bad:
+                    file.open_error = message
+                exporter, counts = self.run_export(fake.data(bad + [fake.File(identity='good')]))
+                self.assertEqual(counts['failed'], 5)
+                self.assertEqual(exporter.run_info['stopped_code'], 'failing')
+
     def test_a_success_resets_the_failure_count(self):
         files = self.failing_files(4) + [fake.File(identity='good')] + self.failing_files(4)
         exporter, counts = self.run_export(fake.data(files))

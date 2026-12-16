@@ -12,7 +12,7 @@ from .words import join_list
 from . import checks
 from .core import (DRAWING_REASON, ELECTRONICS_OLD_FUSION, RECIPE_BOTH, RECIPE_COMPUTE, RECIPE_INNERMOST, UNSUPPORTED,
                    native_reason, DesignCanceled, DrawingTimeout, electronics_ending, ElectronicsTimeout, ElectronicsUnavailable, NonDesign, NotSaved,
-                   OpenInFusion, StepNotWritten, collection, disk_full, extension_of, is_drawing, is_electronics)
+                   OpenInFusion, DesignProblem, StepNotWritten, collection, disk_full, extension_of, is_drawing, is_electronics)
 from .names import LINKED_SUFFIX, fusion_path, long_path
 from .staging import Staging
 from .upaxis import up_axis
@@ -328,10 +328,10 @@ class FusionAdapter:
                 raise blocked('Fusion could not close an older version of this %s; restart Fusion, '
                               'then run again.' % what)
             if existing.isModified:
-                raise blocked('This %s is open in Fusion with unsaved changes; save or close it, then run again.'
+                raise (DesignProblem if blocked is OpenInFusion else blocked)('This %s is open in Fusion with unsaved changes; save or close it, then run again.'
                               % what)
             if not same_version(existing, data_file):
-                raise blocked('Another version of this %s is open in Fusion; close it, then run again.' % what)
+                raise (DesignProblem if blocked is OpenInFusion else blocked)('Another version of this %s is open in Fusion; close it, then run again.' % what)
             candidate = existing
         if candidate is not None:
             return candidate, False

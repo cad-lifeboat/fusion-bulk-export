@@ -35,7 +35,8 @@ FULL_BYTES = 100 << 20      # after a failed write, below this the disk counts a
 # run (a broken design, not a sign of trouble now). What resets the count: an item for which
 # Fusion answered from the cloud: a design exported or opened (even if it holds no design), an
 # other file downloaded. An item already up to date, or skipped without asking Fusion, neither
-# counts nor resets: it says nothing about whether Fusion can reach the account.
+# counts nor resets: it says nothing about whether Fusion can reach the account. Neither does a
+# design blocked by its own open document (unsaved changes, another version open): DesignProblem.
 FAILURES_IN_A_ROW = 5
 # An item that takes longer than SLOW_SECONDS (Fusion can block for minutes opening a design, as
 # for one "locked in another team") gets slow_seconds on its entry and is listed in the report. A
@@ -1731,7 +1732,7 @@ class Exporter:
                         sample = tracker.update(timing['designs'])
                     if self.reached_cloud(status, entries.get(self.item_key(hub, project, file))):
                         failing = []
-                    elif status == 'failed' and (problem is not None or not failed_before):
+                    elif status == 'failed' and (problem is not None or not (failed_before or self.design_failure)):
                         failing.append(str(problem.error if problem else self.last_error))
                         if problem is None and len(failing) >= FAILURES_IN_A_ROW:
                             problem = Trouble('failing', '%d designs in a row failed (offline or signed out?).'
@@ -1926,6 +1927,7 @@ class Exporter:
         """Export one design or save one other file; returns its status. Raises Trouble when
         the run must stop."""
         self.last_error = None
+        self.design_failure = False
         began = self.clock()
         key = self.item_key(hub, project, file)
         kind = self.kind_of(file)
@@ -2538,6 +2540,7 @@ class Exporter:
                 forget_frames(error)
                 entry.update(status='failed', error=str(error), files=[])
                 entry.pop('fusion_error', None)
+                self.design_failure = isinstance(error, DesignProblem)
                 self.last_error = str(error)
                 self.log('attempt failed ' + key + ': ' + str(error))
                 if self.alarm is not None:
@@ -2662,6 +2665,11 @@ class NonDesign(Exception):
 class OpenInFusion(RuntimeError):
     """The design is open in Fusion in a way that stops its export (unsaved edits,
     another version); the message says what to do. Not a link problem."""
+
+
+class DesignProblem(OpenInFusion):
+    """One design is blocked by its own open document (unsaved changes, another version open),
+    not by Fusion or the connection: it does not count toward FAILURES_IN_A_ROW."""
 
 
 class DesignCanceled(Exception):
