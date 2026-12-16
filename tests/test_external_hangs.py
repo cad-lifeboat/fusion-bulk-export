@@ -54,7 +54,7 @@ class ExternalHangTests(unittest.TestCase):
         meter = stalls.StallMeter(Mock())
         meter.thread = Mock(ident=1)
         meter.stop()
-        meter.thread.join.assert_called_once_with(timeout=0)
+        meter.thread.join.assert_called_once_with(timeout=1)
 
     def test_release_test_runner_has_limit(self):
         from tests.test_release import release
@@ -97,7 +97,7 @@ class ExternalHangTests(unittest.TestCase):
             output.isatty.return_value = True
             with launcher.check_progress():
                 pass
-            thread.return_value.join.assert_called_once_with(timeout=0)
+            thread.return_value.join.assert_called_once_with(timeout=1)
 
     def test_release_timeout_message_says_what_to_do(self):
         from tests.test_release import release

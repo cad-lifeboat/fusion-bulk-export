@@ -1494,7 +1494,7 @@ def check_progress(operation='check'):
     finally:
         stop.set()
         if thread is not None:
-            thread.join(timeout=0)  # terminal output may be blocked; the reporter is a daemon
+            thread.join(timeout=1)  # terminal output may be blocked; the reporter is a daemon
 
 
 def check(output, names=False, strict=False):
