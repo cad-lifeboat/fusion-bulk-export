@@ -1,6 +1,8 @@
 """scripts/release.py prepare: bump, changelog, tests, zip, printed (not run) publish commands.
 Runs against a temporary copy of the repository files it changes."""
 import importlib.util
+import json
+from unittest import mock
 from pathlib import Path
 import shutil
 import tempfile
@@ -82,8 +84,7 @@ class ReleaseTests(unittest.TestCase):
             version='0.3.0', sha256=digest, protocol=1,
             zip_url='https://github.com/cad-lifeboat/fusion-bulk-export/releases/download/v0.3.0/'
                     'FusionBulkExport-0.3.0.zip'))
-        from fusion_bulk_export import jobs
-        self.assertEqual(info['protocol'], jobs.PROTOCOL)
+        self.assertEqual(info['protocol'], release.protocol(ROOT))
 
     def test_release_assets_are_reproducible(self):
         target = self.prepare('0.3.0')
@@ -134,6 +135,95 @@ class ReleaseTests(unittest.TestCase):
         text, notes = release.move_unreleased('# Changelog\n\n## Unreleased\n\n- Only thing.\n', '1.0.0')
         self.assertEqual(text, '# Changelog\n\n## 1.0.0\n\n- Only thing.\n')
         self.assertEqual(notes, '- Only thing.')
+
+    def published(self):
+        self.manifest.write_text(MANIFEST, encoding='utf-8')
+        self.changelog.write_text(CHANGELOG, encoding='utf-8')
+        target = self.prepare('0.3.0')
+        paths = [target, target.with_name(target.name + '.sha256'),
+                 target.with_name(release.RELEASE_JSON)]
+        self.payloads = {path.name: path.read_bytes() for path in paths}
+        self.listing = dict(tag_name='v0.3.0', draft=False,
+                            assets=[dict(name=path.name) for path in paths])
+        self.requests = []
+
+    def download(self, url):
+        self.requests.append(url)
+        if '/releases/tags/' in url:
+            return json.dumps(self.listing).encode()
+        return self.payloads[url.rsplit('/', 1)[1]]
+
+    def verify(self):
+        self.lines = []
+        return release.check('v0.3.0', download=self.download, echo=self.lines.append)
+
+    def test_check_published_package(self):
+        self.published()
+        before = dict(self.payloads)
+        self.assertTrue(self.verify())
+        self.assertEqual(len(self.lines), 7)
+        self.assertTrue(all(line.startswith('OK:') for line in self.lines))
+        self.assertEqual(len(self.requests), 4)
+        self.assertEqual(before, self.payloads)
+
+    def test_check_missing_assets_and_unpublished_release(self):
+        self.published()
+        for name in self.payloads:
+            with self.subTest(asset=name):
+                self.listing['assets'] = [dict(name=n) for n in self.payloads if n != name]
+                self.assertFalse(self.verify())
+                self.assertIn('FAIL: asset ' + name, '\n'.join(self.lines))
+        self.listing['draft'] = True
+        self.assertFalse(self.verify())
+
+    def test_check_bad_checksum_and_metadata(self):
+        self.published()
+        sha = 'FusionBulkExport-0.3.0.zip.sha256'
+        self.payloads[sha] = b'wrong'
+        self.assertFalse(self.verify())
+        self.assertIn('FAIL: zip checksum', '\n'.join(self.lines))
+        self.published()
+        original = json.loads(self.payloads[release.RELEASE_JSON])
+        for key in ('version', 'sha256', 'zip_url'):
+            with self.subTest(field=key):
+                info = dict(original, **{key: 'wrong'})
+                self.payloads[release.RELEASE_JSON] = json.dumps(info).encode()
+                self.assertFalse(self.verify())
+                self.assertIn('FAIL: release JSON', '\n'.join(self.lines))
+
+    def test_check_wrong_manifest_layout_and_damaged_zip(self):
+        import io
+        self.published()
+        name = 'FusionBulkExport-0.3.0.zip'
+        for member, content in (
+                ('FusionBulkExport-0.3.0/FusionBulkExport/FusionBulkExport.manifest',
+                 b'{"version": "0.2.3"}'),
+                ('elsewhere/FusionBulkExport/FusionBulkExport.manifest', b'{"version": "0.3.0"}'),
+                ('FusionBulkExport-0.3.0/../escape', b'bad')):
+            with self.subTest(member=member):
+                buffer = io.BytesIO()
+                with zipfile.ZipFile(buffer, 'w') as archive:
+                    archive.writestr(member, content)
+                self.payloads[name] = buffer.getvalue()
+                self.assertFalse(self.verify())
+                self.assertIn('FAIL: zip layout', '\n'.join(self.lines))
+        self.payloads[name] = b'not a zip'
+        self.assertFalse(self.verify())
+
+    def test_check_network_and_json_errors(self):
+        self.published()
+        with mock.patch.object(self, 'download', side_effect=OSError('offline')):
+            self.assertFalse(self.verify())
+        self.payloads[release.RELEASE_JSON] = b'not JSON'
+        self.assertFalse(self.verify())
+
+    def test_check_cli_exit_codes_and_invalid_tag(self):
+        for passed, expected in ((True, 0), (False, 1)):
+            with mock.patch.object(release, 'check', return_value=passed) as check:
+                self.assertEqual(release.main(['review', 'v0.3.0']), expected)
+                check.assert_called_once_with('v0.3.0')
+        with self.assertRaises(release.ReleaseError):
+            release.check('0.3.0', download=lambda url: self.fail('unexpected download'))
 
     def test_main_without_a_command_prints_help(self):
         import contextlib

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `release.py review vX.Y.Z` checks the published release downloads, checksums, metadata, zip layout, and manifest version without publishing anything.
 - Docs: schemas for the agent file, job status, and autorun result, checked by tests against what the add-in writes. The manifest schema now allows a null STEP solid count, a folder path given as segments, and the `cancelled` spelling from 0.4.2, as the add-in already writes them.
 
 ## 0.7.3

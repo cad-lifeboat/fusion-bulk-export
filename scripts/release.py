@@ -12,10 +12,13 @@
    every release, so other programs can read the newest one from
    releases/latest/download/FusionBulkExport-release.json; see docs/job-protocol.md).
 5. Prints the git and GitHub commands that commit, tag, and publish it (all three assets). It
-   runs none of them: nothing here touches the network.
+   runs none of them.
+
+  release.py review vX.Y.Z reads the published release and checks its three assets.
 """
 import argparse
 import hashlib
+import io
 import json
 from pathlib import Path
 import os
@@ -23,6 +26,9 @@ import re
 import subprocess
 import sys
 import tempfile
+import urllib.request
+import zipfile
+import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import package  # noqa: E402
@@ -165,16 +171,97 @@ def prepare(new, root=ROOT, out_dir=None, tests=run_tests, echo=print):
     return zip_path
 
 
+def fetch(url):
+    """Read a public release resource; never change the repository or the account."""
+    request = urllib.request.Request(url, headers={'User-Agent': 'FusionBulkExport-release-check'})
+    with urllib.request.urlopen(request, timeout=60) as response:
+        return response.read()
+
+
+def check(tag, download=fetch, echo=print):
+    """Check published bytes, independently of the local checkout's version."""
+    if not re.fullmatch(r'v\d+\.\d+\.\d+', tag):
+        raise ReleaseError('Tag must look like v1.2.3.')
+    version = tag[1:]
+    name = 'FusionBulkExport-%s.zip' % version
+    base = '%s/%s/' % (RELEASES, tag)
+    failed = []
+
+    def run(label, action):
+        try:
+            result = action()
+        except (OSError, ValueError, KeyError, TypeError, zipfile.BadZipFile,
+                RuntimeError, NotImplementedError, EOFError, zlib.error) as error:
+            echo('FAIL: %s (%s)' % (label, type(error).__name__))
+            failed.append(label)
+            return None
+        echo('OK: ' + label)
+        return result
+
+    def listing():
+        info = json.loads(download(
+            'https://api.github.com/repos/cad-lifeboat/fusion-bulk-export/releases/tags/' + tag))
+        if info['tag_name'] != tag or info['draft']:
+            raise ValueError('Not a published release')
+        return {asset['name'] for asset in info['assets']}
+
+    assets = run('published release', listing)
+    data = {}
+    for asset in (name, name + '.sha256', RELEASE_JSON):
+        def get(asset=asset):
+            if assets is None or asset not in assets:
+                raise ValueError('Missing asset')
+            return download(base + asset)
+        data[asset] = run('asset ' + asset, get)
+
+    def checksum():
+        if data[name] is None or data[name + '.sha256'] is None:
+            raise ValueError('Missing download')
+        digest = hashlib.sha256(data[name]).hexdigest()
+        expected = '%s  %s' % (digest, name)
+        if data[name + '.sha256'].decode('ascii').strip() != expected:
+            raise ValueError('Checksum mismatch')
+    run('zip checksum', checksum)
+
+    def metadata():
+        info = json.loads(data[RELEASE_JSON])
+        if (info['version'] != version or info['sha256'] != hashlib.sha256(data[name]).hexdigest()
+                or info['zip_url'] != base + name):
+            raise ValueError('Release info mismatch')
+    run('release JSON version, hash, and URL', metadata)
+
+    def archive_check():
+        top = 'FusionBulkExport-%s/' % version
+        with zipfile.ZipFile(io.BytesIO(data[name])) as archive:
+            for entry in archive.infolist():
+                parts = entry.filename.split('/')
+                if (not entry.filename.startswith(top) or '..' in parts or
+                        '\\' in entry.filename or ':' in entry.filename or
+                        (entry.external_attr >> 16) & 0o170000 == 0o120000):
+                    raise ValueError('Unsafe archive layout')
+            if archive.testzip() is not None:
+                raise ValueError('Damaged archive')
+            manifest = json.loads(archive.read(top + 'FusionBulkExport/FusionBulkExport.manifest'))
+            if manifest['version'] != version:
+                raise ValueError('Manifest version mismatch')
+    run('zip layout, contents, and manifest version', archive_check)
+    return not failed
+
+
 def main(argv=None):
-    parser = argparse.ArgumentParser(description='Prepare a Fusion Bulk Export release (no network).')
+    parser = argparse.ArgumentParser(description='Prepare a release or check a published release (read-only).')
     sub = parser.add_subparsers(dest='command')
     prep = sub.add_parser('prepare', help='bump the version, move the changelog, test, and build the zip')
     prep.add_argument('version', help='new version, e.g. 0.3.0')
+    verify = sub.add_parser('review', help='check a published release without changing it')
+    verify.add_argument('tag', help='published tag, e.g. v0.3.0')
     args = parser.parse_args(argv)
-    if args.command != 'prepare':
+    if args.command not in ('prepare', 'review'):
         parser.print_help()
         return 2
     try:
+        if args.command == 'review':
+            return 0 if check(args.tag) else 1
         prepare(args.version)
     except subprocess.TimeoutExpired:
         print('Tests did not finish within 30 minutes. Run the tests again before releasing.', file=sys.stderr)
