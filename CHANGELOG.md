@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Moving an older version into `Older versions` no longer takes over a file already there with the same contents (one you copied there, say); it gets a numbered name instead.
+
 ## 0.7.3
 
 - The installers in the download no longer lose the add-in that was there when copying fails, and refuse to install while an export runs. On Windows, an add-ins folder that cannot be written made the installer hang for days; it now says so within seconds.
