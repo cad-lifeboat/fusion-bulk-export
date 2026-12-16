@@ -193,7 +193,7 @@ class LauncherTests(unittest.TestCase):
         text = '\n'.join(launcher.summary(out))
         for secret in ('Secret', 'Hidden', 'Private'):
             self.assertNotIn(secret, text)
-        self.assertIn('Last progress: t1 project 1/1 design 2', text)
+        self.assertIn('Last progress: project 1/1 design 2', text)
         self.assertFalse(launcher.SAFE_LOG.match('t design 2/2'))  # the form of earlier versions
         self.assertIn('Designs in this folder: 1 saved and 1 failed', text)
         self.assertIn('Counts: 1 design exported now, 3 designs already up to date, 0 other files saved, 0 skipped, 1 failed', text)

@@ -544,7 +544,10 @@ def tool_library_lines(tally):
     if not isinstance(tally, dict):
         return []
     if tally.get('warning'):
-        return ['Tool libraries: not exported. ' + str(tally['warning'])]
+        warning = tally['warning']
+        if warning != package_module('toollibs').NO_CAM:
+            warning = 'Could not read tool libraries.'
+        return ['Tool libraries: not exported. ' + warning]
     parts = []
     if tally.get('exported'):
         parts.append('exported %s (%s)' % (plural(tally['exported'], 'tool library'),
@@ -690,7 +693,9 @@ REPEATED_NOTE = re.compile(r'Exported \d+ (drawing|electronics)|Run again to car
 def stop_line(code):
     if code == 'account_changed':
         return ACCOUNT_CHANGED_LINE
-    action = package_module('errors').NEXT_STEP.get(code, 'Run export again to carry on.')
+    steps = package_module('errors').NEXT_STEP
+    action = steps.get(code, 'Run export again to carry on.')
+    code = code if code in steps else 'unknown'
     return 'Stopped by itself (%s): %s' % (code, action)
 
 
@@ -775,10 +780,13 @@ def summary(output, facts=None):
         for key in ('found', 'canceled', 'discovery_errors', 'bytes'):
             if key in report:
                 if key != 'bytes' or not (output / 'manifest.json').is_file():
+                    value = report[key]
+                    if key == 'discovery_errors' and isinstance(value, list):
+                        value = len(value)
                     lines.append({'found': 'Items found: %s', 'canceled': 'Export paused: %s',
                                   'discovery_errors': 'Unreadable folders: %s',
                                   'bytes': 'Total saved: %s bytes'}[key] % (
-                                      ('yes' if report[key] else 'no') if key == 'canceled' else report[key]))
+                                      ('yes' if report[key] else 'no') if key == 'canceled' else value))
         lines.append('Errors: %d' % len(report.get('errors', [])))
     manifest = output / 'manifest.json'
     if manifest.is_file():
@@ -820,6 +828,11 @@ def summary(output, facts=None):
         if libraries_tally.get('warning'):
             libraries_tally['warning'] = 'Could not read tool libraries.'
         note_info['tool_libraries'] = libraries_tally
+        # Bundle errors can contain filesystem paths from the API.
+        if isinstance(note_info.get('f3z'), dict):
+            note_info['f3z'] = dict(note_info['f3z'])
+            if note_info['f3z'].get('error'):
+                note_info['f3z']['error'] = 'see the report'
         reporter = package_module('report')
         data = reporter.summary(note_info.get('counts') or {}, note_info, whole, '')
         # Every note of the report is shown, except those status says in a line of its own.
@@ -850,7 +863,10 @@ def summary(output, facts=None):
                 continue
             statuses = {}
             for entry in chosen:
-                statuses[entry.get('status')] = statuses.get(entry.get('status'), 0) + 1
+                state = entry.get('status')
+                if state not in ('done', 'failed', 'skipped', 'unsupported', 'crashed', 'moved', 'removed'):
+                    state = 'unknown'
+                statuses[state] = statuses.get(state, 0) + 1
             facts['groups'][{None: 'manifest', 'design': 'designs', 'drawing': 'drawings', 'electronics': 'electronics', 'file': 'files'}[kind]] = dict(entries=len(chosen), **{key: statuses.get(key, 0) for key in ('done', 'failed', 'skipped', 'unsupported', 'crashed', 'moved', 'removed')})
             if kind is not None:
                 tally = words().join_list(['%d %s' % (statuses[key], {'done': 'saved', 'unsupported': 'not supported'}.get(key, key))
@@ -978,7 +994,10 @@ def summary(output, facts=None):
         # Only known counter lines: error lines can carry project or design names.
         safe = [l for l in log.read_text(encoding='utf-8').splitlines() if SAFE_LOG.match(l)]
         if safe:
-            lines.append('Last progress: ' + safe[-1])
+            # The first word is not checked, and an inventory line's lowercase words could be a name.
+            progress = safe[-1].split(' ', 1)[1]
+            if not progress.startswith('inventory:'):
+                lines.append('Last progress: ' + progress)
     if (output / 'index.html').is_file():
         lines.append('Report: open index.html in the export folder.')
     if (output / 'STOP').exists():
@@ -1583,7 +1602,7 @@ def check(output, names=False, strict=False):
     except KeyboardInterrupt:
         print('Check stopped. No files were changed.', flush=True)
         return INTERRUPTED
-    except ValueError as error:  # a manifest this version cannot read (checks.UnknownSchema), or not JSON
+    except (OSError, ValueError) as error:  # a manifest this version cannot read (checks.UnknownSchema), or not JSON
         message = ('Use a newer version of Fusion Bulk Export.' if isinstance(error, checks.UnknownSchema)
                    else 'The export record could not be read (%s). Run export again.' % type(error).__name__)
         print('Could not check this folder: ' + message)
@@ -1731,7 +1750,11 @@ def main(argv=None):
     args.timeout = float(os.environ.get('AUTORUN_TIMEOUT_SECONDS', 86400))
     if args.command == 'status':
         facts = {}
-        lines = summary(check_output(args.output), facts)
+        try:
+            lines = summary(check_output(args.output), facts)
+        except (OSError, ValueError) as error:
+            print('Could not read export status (%s). Run export again.' % type(error).__name__)
+            return 1
         if args.json:
             print(json.dumps(facts, sort_keys=True, allow_nan=False))
         else:

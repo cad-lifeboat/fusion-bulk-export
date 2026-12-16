@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `status` and `check` no longer print names from a tool library error, an .f3z error, an unusual status in the manifest, or the last inventory line.
+
 - `inventory` writes a progress line every three seconds while listing a large project, and its result counts the folders it could not read (`discovery_errors`).
 - `check` accepts a STEP file whose first line breaks before its semicolon (`ISO-10303-21` then `;`).
 - A long name shortened to fit (for example "Console..." beside a long extension) no longer becomes a reserved Windows name such as `CON`.
