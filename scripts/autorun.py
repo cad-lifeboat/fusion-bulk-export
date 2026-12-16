@@ -326,10 +326,16 @@ def choose_addin(installed, source=None):
     source = Path(source or REPO / 'FusionBulkExport')
     mine = installer.manifest_version(source)
     theirs = installer.manifest_version(installed)
+    if theirs is None and installed.exists():
+        return True, 'Repairing the installed add-in from this checkout (%s): its manifest is missing or unreadable.' % mine
     if theirs is None:
         return True, 'Installing the add-in %s from this checkout (none was installed).' % mine
     if installer.content_hash(installed) == installer.content_hash(source):
         return False, 'Using the installed add-in %s (the same as this checkout).' % theirs
+    mine_key, theirs_key = installer.version_key(mine), installer.version_key(theirs)
+    if mine_key and theirs_key and theirs_key > mine_key:
+        return False, ('Using the installed add-in %s: it is newer than this checkout (%s) and is never '
+                       'downgraded.' % (theirs, mine))
     label = (installer.MANIFEST,)
     if installer.content_hash(installed, leave_out=label) == installer.content_hash(source, leave_out=label):
         return True, ('The installed add-in has the files of this checkout (%s) but an out-of-date version label '
@@ -369,13 +375,14 @@ def _update_addin(installed, source=None):
         return False
     _installer().recover(installed.parent)
     copy, line = choose_addin(installed, source)
-    print(line, flush=True)
     if not copy:
+        print(line, flush=True)
         return False
     try:
         _installer().install(installed.parent, Path(source or REPO / 'FusionBulkExport'), preserve_runtime=True)
     except PermissionError:
         raise SystemExit('Fusion has the add-in files open. Close Fusion and retry; the installed copy was kept.')
+    print(line, flush=True)
     return True
 
 
