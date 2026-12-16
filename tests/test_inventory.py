@@ -97,6 +97,70 @@ class InventoryTests(unittest.TestCase):
                         self.assertIn(fields[key], types, (section, key))
                         self.assertTrue(types[fields[key]](value), (section, key))
 
+    def assert_saved_counts(self, data, **kwargs):
+        with tempfile.TemporaryDirectory() as directory:
+            result = inventory(data, self.log, output=Path(directory), **kwargs)
+            saved = json.loads((Path(directory) / 'inventory.json').read_text())
+        self.assertEqual(saved, result)
+        counts = saved['counts']
+        projects = [p for h in saved['hubs'].values() for p in h['projects'].values()]
+        files = [f for p in projects for f in p['files']]
+        self.assertEqual(counts['hubs'], len(saved['hubs']))
+        self.assertEqual(counts['projects'], len(projects))
+        self.assertEqual(counts['files'], len(files))
+        self.assertEqual(counts['designs'], sum(f['extension'] == 'f3d' for f in files))
+        self.assertEqual(counts['unreadable'], len(saved['unreadable']))
+        from fusion_bulk_export.autorun import plural
+        self.assertEqual(self.lines[-1], 'inventory: %s, %s, %s, %s, %d unreadable' % (
+            plural(counts['hubs'], 'hub'), plural(counts['projects'], 'project'),
+            plural(counts['files'], 'file'), plural(counts['designs'], 'design'), counts['unreadable']))
+        return saved
+
+    def test_empty_hub_and_unreadable_project_are_saved(self):
+        class UnreadableProject:
+            id, name = 'unreadable', 'Synthetic'
+
+            @property
+            def rootFolder(self):
+                raise RuntimeError('unavailable')
+
+        data = fake.data()
+        data.dataHubs.item(0).dataProjects = fake.Collection(UnreadableProject())
+        data.dataHubs.items.append(NS(id='empty', name='Empty', dataProjects=fake.Collection()))
+        result = self.assert_saved_counts(data)
+        self.assertEqual(result['counts']['unreadable'], 1)
+        self.assertEqual(result['counts']['hubs'], 2)
+
+    def test_folder_collection_failure_partway_is_counted(self):
+        class FailingCollection(fake.Collection):
+            def item(self, index):
+                if index == 1:
+                    raise RuntimeError('unavailable')
+                return super().item(index)
+
+        broken = fake.folder()
+        broken.dataFiles = FailingCollection(fake.File(), fake.File())
+        result = self.assert_saved_counts(fake.data([fake.File()], [broken]))
+        self.assertEqual(result['counts']['unreadable'], 1)
+        # A collection that cannot be read is skipped as a whole by walk.
+        self.assertEqual(result['counts']['files'], 1)
+
+    def test_large_inventory_control_characters_and_stop(self):
+        name = 'Synthetic\n\r\t\x00\x1b'
+        data = fake.data([fake.File(name, str(n), extension='pdf' if n % 2 else 'f3d')
+                          for n in range(20000)])
+        result = self.assert_saved_counts(data)
+        self.assertEqual(result['counts']['files'], 20000)
+        self.assertEqual(result['counts']['designs'], 10000)
+        self.assertEqual(result['hubs']['hub-1']['projects']['project-1']['files'][0]['name'], name)
+        self.assertNotIn(name, '\n'.join(self.lines))
+        events = []
+        with patch('adsk.doEvents', side_effect=lambda: events.append(True)):
+            result = self.assert_saved_counts(data, stop=lambda: len(events) >= 100)
+        self.assertTrue(result['stopped'])
+        self.assertGreater(result['counts']['files'], 0)
+        self.assertLess(result['counts']['files'], 20000)
+
     def test_deep_folders_keep_paths_and_ids(self):
         folder = fake.folder(files=[fake.File()])
         depth = sys.getrecursionlimit() + 20

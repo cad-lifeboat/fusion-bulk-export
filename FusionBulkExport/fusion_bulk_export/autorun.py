@@ -531,6 +531,8 @@ def inventory(data, log, stop=lambda: False, output=None):
             log.write('inventory stopped')
             break
     listing = summary()
+    if output is not None:
+        atomic_write(output / 'inventory.json', listing)
     counts = listing['counts']
     log.write('inventory: %s, %s, %s, %s, %d unreadable'
               % (plural(counts['hubs'], 'hub'), plural(counts['projects'], 'project'), plural(counts['files'], 'file'),
@@ -709,7 +711,6 @@ def run_settings(app, settings, beside, hooks=None):
             log.result.update(selection='%s by id' % plural(hooks.total, 'design'), designs_listed=hooks.total)
         if mode == 'inventory':
             listing = inventory(data, log, stop=cancelled, output=output)
-            atomic_write(output / 'inventory.json', listing)
             log.result['counts'] = listing['counts']
             log.result['cancelled'] = log.result['canceled'] = bool(listing.get('stopped'))
         else:
