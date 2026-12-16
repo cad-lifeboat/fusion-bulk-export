@@ -279,19 +279,23 @@ it can be empty for an instant. It is one line of JSON, not indented.
 **Stale rule.** The add-in, the command line, and `bundle` all use the same rule (`lock.py`). A
 lock is **stale** (left behind, taken over) when, in this order:
 1. it cannot be read, or is not a JSON object: stale, unless the file was changed less than
-   **10 seconds** ago (then it is an export creating it: held);
-2. `started` is not a number, or is more than **12 hours** old: stale;
-3. `host` is not this computer's name (another computer exporting into a shared folder): **held**
-   (only the 12 hours make it stale);
-4. `pid` is the reader's own process: stale unless that process holds it now (left by an earlier
-   run in the same Fusion);
-5. otherwise: stale when no process with `pid` runs on this computer, held while one does (on
-   Windows, a process that cannot be asked counts as running).
+   **10 seconds** ago (then it is an export creating it: held). A modification time less
+   than 10 seconds in the future is also held; if its age cannot be read, it is held;
+2. for a lock from another computer: stale if `started` is missing or nonnumeric, or if
+   its age is over **12 hours**; otherwise held;
+3. on this computer, `pid` is the reader's own process: stale unless that process holds
+   the lock now;
+4. otherwise, no process with `pid`: stale. If the recorded `identity` and the process's
+   current creation identity are both known, matching identities mean held, however old;
+   different identities mean stale (a recycled process id);
+5. when either identity is unknown, the 12-hour age rule applies. On Windows a process
+   that cannot be asked counts as running.
 
-An export that finds a held lock does not start; one that finds a stale lock deletes it and takes
-its own. A recycled process id can make a lock look held until it is 12 hours old. A program
-reading a folder (for [a complete export](manifest-schema.md#detecting-a-complete-export)) applies
-the same rule.
+`identity` is an optional process creation identity (string or null) written alongside
+`pid`, `host`, and `started`. Readers must allow it to be absent in older locks.
+An export that finds a held lock does not start; one that finds a stale lock takes its own.
+Takeover is serialized; waiting for that guard gives up after 10 seconds with a busy message.
+A program reading a folder applies the same stale rule.
 
 **When a job gets `folder_busy`.** A protocol job (export or inventory) fails with `folder_busy`:
 - when it starts (after its path is checked) and `output_dir/export.lock` exists
@@ -320,7 +324,7 @@ it, and at every change of state.
   "agent_pid": 41237,
   "state": "running",
   "reason": null,
-  "message": "Exporting design 12 of 40.",
+  "message": "Exporting item 12 of 40.",
   "claimed": "2026-11-23T09:31:02+00:00",
   "started": "2026-11-23T09:31:03+00:00",
   "updated": "2026-11-23T09:33:40+00:00",
@@ -345,7 +349,7 @@ When finished:
   "agent_pid": 41237,
   "state": "done",
   "reason": null,
-  "message": "Exported 38 designs, 2 already up to date. Built 3 .f3z files.",
+  "message": "Exported 38 designs and 2 already up to date. Built 3 .f3z files.",
   "claimed": "2026-11-23T09:31:02+00:00",
   "started": "2026-11-23T09:31:03+00:00",
   "updated": "2026-11-23T09:36:12+00:00",

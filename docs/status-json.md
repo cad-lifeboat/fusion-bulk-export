@@ -32,7 +32,7 @@ code and elapsed whole seconds. Codes are fixed: 1 reading links, 2 reading link
 designs, 3 opening, 4 inspecting, 5 writing .f3d, 6 writing STEP, 7 writing other
 formats, 8 closing, and 9 saving the thumbnail. Invalid timestamps (including a
 clock moving behind the step start) and progress predating the lock are omitted.
-minutes_left, when present, is a rough estimate for the designs still to export.
+current_step.minutes_left, when present, is a rough estimate for the designs still to export.
 
 `fusion_call_seconds`, when present, is the elapsed seconds of a Fusion API call
 that has lasted at least 15 minutes, from a watcher update less than 30 seconds old.

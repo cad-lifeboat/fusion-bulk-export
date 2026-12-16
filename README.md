@@ -164,12 +164,12 @@ The counts, in the summary, in `index.html` and from `autorun.py status`:
 - **other files already up to date**: other files saved before and checked;
 - **skipped**: not saved, with the reason (other files when you chose designs only, or a file Fusion would not hand out);
 - **can't be exported by an add-in (electronics)**: file types an add-in cannot export (electronics while the Electronics box is unchecked, or on a Fusion from before May 2026); not failures, and not something you left out (status `unsupported` in `index.csv`);
-- **failed**: tried twice and did not work; they are tried again next time.
+- **failed**: tried and did not work; designs get up to two attempts per run and are tried again next time.
 
 A design whose STEP has no bodies, or fewer solids than expected (every distinct solid body of the design when hidden bodies were included, else the distinct visible ones), is exported with a **warning**. Other differences in the count (a STEP may write a part used twice once or twice) are only recorded. The `.f3d` is still the complete copy; the warning is in the summary and in the report.
 
 - **Hidden bodies:** when your Fusion cannot include hidden bodies in a STEP, a design with some is exported with the warning "Its STEP leaves out 3 hidden bodies; they are in the .f3d." (or "All its 3 bodies are hidden, so its STEP is empty; they are in the .f3d."), and the summary, `index.html` and `status` add one note saying how many designs that applies to. Show the bodies in Fusion and export the STEP by hand if you need them in it.
-- **No solid bodies:** a design with only sketches, surfaces, or meshes gets an empty STEP (a STEP holds solid bodies). That is not a problem and not a warning: its row in the report has the note "No solid bodies (sketches only): its STEP is empty." (or "surfaces only", "meshes only"), and it is not counted under warnings. Folders exported by earlier versions read the same way.
+- **No solid bodies:** a design with only sketches, surfaces, or meshes has no solid bodies to write to STEP. That is not a problem and not a warning: its row in the report has the note "No solid bodies (sketches only): its STEP is empty." (or "No solid bodies (surfaces only): its STEP has no solids." or "No solid bodies (meshes only): its STEP has no solids."), and it is not counted under warnings. Folders exported by earlier versions read the same way.
 
 <a id="keep-it-private"></a>`manifest.json`, `index.html`, `index.csv` and the logs contain your project and design names. Keep them private, and don't attach them to issues.
 
@@ -200,7 +200,7 @@ A design whose STEP has no bodies, or fewer solids than expected (every distinct
 
 Running again on the same folder skips a finished item only if its files are still there
 unchanged: same size and modified time, or, if the time differs, the same checksum. Missing
-or changed files are made again. A failed design gets two tries per run. Each finished item
+or changed files are made again. A failed design gets up to two tries per run; a stop condition or an attempt taking over two minutes prevents an immediate retry. Each finished item
 is recorded straight away in `manifest.journal`, and `manifest.json` is rewritten every 50
 items or 30 seconds and at the end, so stopping or a crash loses at most the item in
 progress. Only one export at a time can use a folder (`export.lock`).

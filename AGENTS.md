@@ -195,8 +195,10 @@ Below, `python3` means `py` on Windows and `OUT` is the output folder.
   main thread is blocked inside a drawing open and nothing in the add-in can end that. The
   command stops cleanly: have the person save their work if they can and quit Fusion (Force Quit
   if it will not close), then rerun the same command; that drawing is recorded as "Fusion closed"
-  and skipped (add `--retry-drawings` to try it again). Do not quit or end Fusion for them. From
-  the dialog (no command line) nothing watches: save your work, quit Fusion, and export again.
+  and skipped (add `--retry-drawings` to try it again). Without `--restart-fusion`, do not quit
+  or end Fusion for them. With that flag, the command
+  tries to quit Fusion and carry on past the stuck file; the 50-design minimum does not apply
+  to this stop. From the dialog (no command line) nothing watches: save your work, quit Fusion, and export again.
 - **"Your Fusion license doesn't include X export."**: the person's Fusion license refuses
   that format (reported once per run). Not a failure; leave X out of `--formats`.
 - **"Fusion wrote no X file"**: Fusion accepted the format but wrote nothing for that design.
