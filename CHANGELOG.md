@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Report long Fusion open, export, close, listing, and reference calls without interrupting Fusion.
+
 - A system command that hangs (process list, Fusion start, ending Fusion) gives up after 30 seconds and says what to do, instead of waiting forever. So does a wait for another export's folder lock, after 10 seconds.
 - The `stop` message and the `account_changed` job message now say what the docs say: the export pauses between export steps, and a changed design's version history should be checked before the job is sent again.
 - Designs open in Fusion with unsaved changes, or with another version open, no longer count toward the five failures in a row that pause an export.

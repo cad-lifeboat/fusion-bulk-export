@@ -85,6 +85,7 @@ import adsk.core
 from .core import (LINK_RECIPES, OLDER_MOVE, OLDER_VERSIONS, Exporter, FolderPath, Listing, Selection, atomic_write,
                    collection, link_recipe, now, reference_facts, select_projects, walk)
 from .fusion import FusionAdapter
+from .stalls import call
 from .names import long_path
 from .lock import FolderBusy
 from .report import memory_line, write as write_report
@@ -102,6 +103,8 @@ class NotFound(ValueError):
 class Log:
     def __init__(self, output):
         self.output = output
+        from .stalls import watch_output
+        watch_output(output)
         self.result = dict(schema=1, started=now(), finished=None, mode=None, fusion_version=None,
                            errors=[], timings={})
 
@@ -414,7 +417,7 @@ def design_list(data, identities, include_references=True, log=None):
         count += 1
         if include_references:
             try:
-                queue.extend(str(child.id) for child in collection(file.childReferences))
+                queue.extend(call('references', lambda: [str(child.id) for child in collection(file.childReferences)]))
             except Exception:
                 unreadable += 1  # recorded on the design's own entry as its export reads them
     if missing:

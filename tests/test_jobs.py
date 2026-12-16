@@ -97,6 +97,12 @@ class JobTestCase(unittest.TestCase):
 
 
 class AgentFileTests(JobTestCase):
+    def test_agent_exposes_long_call_without_names(self):
+        with patch.object(jobs.stalls, 'snapshot', return_value=dict(kind='references', seconds=901)):
+            self.assertEqual(self.service.agent(self.busy)['fusion_call'],
+                             dict(kind='references', seconds=901))
+
+
     def test_folders_are_owner_only_and_inside_the_home(self):
         for folder in (self.service.base, self.service.agents, self.service.jobs):
             self.assertTrue(folder.is_dir())
