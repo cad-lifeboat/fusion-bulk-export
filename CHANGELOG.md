@@ -3,6 +3,7 @@
 ## Unreleased
 
 - On Windows, trying a partly exported design again keeps its finished files even when their paths are longer than 260 characters.
+- On Windows, the add-in no longer shares its system-call settings with other add-ins in Fusion.
 - The report puts recovery steps before timings and notes, explains failed items, unreadable folders, and warnings, and shows each stop reason and its next step once.
 - On Windows, the check whether a crashed export still holds the output folder no longer cuts off process handles, which could have given a wrong answer.
 - Saving new versions of other files (PDFs, uploads) over an earlier export is much faster in large exports: in a synthetic export with 20,000 of them, the add-in's own work for this went from 110 s to under 1 s.

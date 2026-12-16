@@ -26,6 +26,10 @@ def check_source(source, filename='<source>'):
         findings.append((node.lineno, rule, detail))
 
     for node in ast.walk(tree):
+        if ('FusionBulkExport' in Path(filename).parts
+                and isinstance(node, ast.Attribute) and node.attr == 'windll'
+                and isinstance(node.value, ast.Name) and node.value.id == 'ctypes'):
+            report(node, 'shared-windll', 'use a private ctypes.WinDLL instance')
         if isinstance(node, ast.ExceptHandler) and node.type is None:
             report(node, 'bare-except', 'specify an exception type')
         if isinstance(node, ast.JoinedStr) and not any(
