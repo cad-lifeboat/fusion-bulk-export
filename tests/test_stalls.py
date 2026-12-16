@@ -96,7 +96,7 @@ class CallWatch(unittest.TestCase):
             try:
                 with patch.object(stalls, 'snapshot', return_value=dict(kind='export', seconds=901)):
                     stalls.publish()
-                self.assertEqual(json.loads((Path(temp) / 'fusion-busy.json').read_text())['kind'], 'export')
+                self.assertEqual(json.loads((Path(temp) / 'fusion-busy.json').read_text(encoding='utf-8'))['kind'], 'export')
                 stalls.publish()
                 self.assertFalse((Path(temp) / 'fusion-busy.json').exists())  # gone once the call ends
             finally:
@@ -132,7 +132,14 @@ class CallWatch(unittest.TestCase):
             lines = launcher.summary(output, facts)
             self.assertEqual(facts['fusion_call_seconds'], 901)
             self.assertTrue(any('exporting a design for 15 minutes' in line for line in lines))
-            with patch.object(launcher.time, 'time', return_value=record.stat().st_mtime + 31):
+            stamp = record.stat().st_mtime
+            for age, fresh in ((-3600, False), (-10, False), (-9, True),
+                               (0, True), (29, True), (30, False), (3600, False)):
+                with self.subTest(age=age), patch.object(launcher.time, 'time', return_value=stamp + age):
+                    facts = {}
+                    launcher.summary(output, facts)
+                    self.assertEqual('fusion_call_seconds' in facts, fresh)
+            with patch.object(Path, 'stat', side_effect=OSError):
                 facts = {}
                 launcher.summary(output, facts)
                 self.assertNotIn('fusion_call_seconds', facts)

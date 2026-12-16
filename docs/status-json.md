@@ -36,4 +36,6 @@ current_step.minutes_left, when present, is a rough estimate for the designs sti
 
 `fusion_call_seconds`, when present, is the elapsed seconds of a Fusion API call
 that has lasted at least 15 minutes, from a watcher update less than 30 seconds old.
+Updates dated 10 seconds or more in the future are omitted, as are unreadable
+update times. A smaller clock difference is tolerated.
 The text status includes its kind; no private names are read from this record.
