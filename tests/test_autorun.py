@@ -163,6 +163,7 @@ class AutorunTests(unittest.TestCase):
     def test_inventory_opens_nothing(self):
         result = self.run_with(mode='inventory')
         self.assertNotIn('seconds_per_step', result)
+        self.assertEqual(result['discovery_errors'], 0)
         self.assertEqual(result['counts'], dict(hubs=1, projects=2, files=4, designs=3, links_out_of_date=0,
                                                 links_unreadable=0, unreadable=0))
         listing = json.loads((self.output / 'inventory.json').read_text(encoding='utf-8'))
@@ -173,6 +174,17 @@ class AutorunTests(unittest.TestCase):
         self.assertEqual((files[0]['has_references'], files[0]['references_out_of_date']), (False, False))
         self.assertNotIn('has_references', files[2])  # a drawing: only designs have links listed
         self.assertTrue(all(file.calls == 0 for file in self.files))
+
+    def test_inventory_reports_unreadable_project_and_continues(self):
+        class Broken:
+            id, name = 'broken', 'Synthetic'
+            @property
+            def rootFolder(self):
+                raise RuntimeError('unavailable')
+        self.data.dataHubs.item(0).dataProjects.items.insert(0, Broken())
+        result = self.run_with(mode='inventory')
+        self.assertEqual(result['discovery_errors'], 1)
+        self.assertEqual(result['counts']['files'], 4)
 
     def test_inventory_lists_out_of_date_links_without_opening(self):
         linked = fake.File('Linked', 'linked', references=1)
