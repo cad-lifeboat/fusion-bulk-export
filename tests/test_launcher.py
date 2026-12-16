@@ -51,7 +51,7 @@ class LauncherTests(unittest.TestCase):
             with self.subTest(command=command), patch.object(launcher, 'start', return_value=0):
                 with self.assertRaises(SystemExit) as stopped:
                     launcher.main([command, str(output)])
-                self.assertEqual(str(stopped.exception.code), 'OUTPUT must be a folder, not a file.')
+                self.assertEqual(str(stopped.exception.code), 'OUTPUT must be a folder, not a file. Choose another output folder.')
         self.assertEqual(output.read_text(encoding='utf-8'), 'keep')
 
     def test_each_command_help_explains_output_and_exit_codes(self):
