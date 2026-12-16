@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- An export that runs longer than 12 hours keeps its output folder to itself. Until now a second export could start in the same folder after that time.
 - `autorun.py status` no longer fails after an export in which a tool library location could not be read.
 - `autorun.py status` puts what to do next first, counts the folder in plain words, and says each thing once.
 - The summary and the report now say when the export of tool libraries was canceled partway: the saved ones are kept, and running the export again gets the rest.
