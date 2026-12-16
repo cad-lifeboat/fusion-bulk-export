@@ -221,7 +221,7 @@ def _install(target, source=SOURCE, license_file=ROOT / 'LICENSE', preserve_runt
     recover(target)
     source = Path(source)
     if not (source / MANIFEST).is_file():
-        raise SystemExit('Cannot find the add-in at %s (no %s).' % (source, MANIFEST))
+        raise SystemExit('Cannot find the add-in at %s (no %s). Download the code again, then run the installer again.' % (source, MANIFEST))
     target = Path(target)
     target.mkdir(parents=True, exist_ok=True)
     installed = target / NAME
