@@ -75,13 +75,40 @@ class ToolLibraryTests(unittest.TestCase):
     def notes(self):
         return report.summary(self.counts, self.exporter.run_info, self.manifest, self.root)['notes']
 
+    def test_no_libraries_reports_zero_without_creating_library_files(self):
+        self.libraries.locations = {}
+        self.run_export(designs=False)
+        self.assertEqual(self.manifest['tool_libraries'], [])
+        self.assertEqual(self.library_files(), [])
+        self.assertEqual((self.tally['found'], self.tally['exported'], self.tally['failed']), (0, 0, 0))
+        self.assertTrue(self.tally['listed'])
+        self.assertIn('No tool libraries of your own were found.', launcher.summary(self.root))
+        self.assertEqual(checks.check_folder(self.root)['failed_checks'], 0)
+
+    def test_500_libraries_are_all_saved_and_then_up_to_date(self):
+        self.libraries.locations = {'LocalLibraryLocation': {
+            'Library %03d' % number: fake.ToolLibrary(1) for number in range(500)}}
+        self.run_export(designs=False)
+        self.assertEqual((self.tally['found'], self.tally['exported'], self.tally['failed']), (500, 500, 0))
+        self.assertEqual(self.library_files(), ['Local/Library %03d.json' % n for n in range(500)])
+        self.assertIn('Tool libraries in this folder: 500 tool libraries (500 tools)',
+                      launcher.summary(self.root))
+        self.assertEqual(checks.check_folder(self.root)['failed_checks'], 0)
+        before = {e['path']: (e['sha256'], e['mtime_ns']) for e in self.manifest['tool_libraries']}
+        self.run_export(designs=False)
+        self.assertEqual((self.tally['exported'], self.tally['up_to_date'], self.tally['failed']), (0, 500, 0))
+        self.assertEqual(before, {e['path']: (e['sha256'], e['mtime_ns'])
+                                  for e in self.manifest['tool_libraries']})
+        self.assertIn('500 tool libraries already up to date.', launcher.summary(self.root))
+        self.assertFalse((self.root / 'Older versions').exists())
+
     def test_errors_never_persist_library_urls(self):
         private_url = 'cloud://private-id/library.json'
         self.locations['LocalLibraryLocation']['Mills'].error = RuntimeError(
             'Cannot read ' + private_url)
         self.run_export()
-        self.assertNotIn(private_url, (self.root / 'manifest.json').read_text())
-        self.assertNotIn(private_url, (self.root / 'export.log').read_text())
+        self.assertNotIn(private_url, (self.root / 'manifest.json').read_text(encoding='utf-8'))
+        self.assertNotIn(private_url, (self.root / 'export.log').read_text(encoding='utf-8'))
         self.assertIn('RuntimeError', self.entry('Mills')['error'])
 
     def test_sample_scheme_is_skipped_in_an_own_location(self):
@@ -135,7 +162,7 @@ class ToolLibraryTests(unittest.TestCase):
                     self.assertFalse(any(c in leaf for c in '<>:"|?*'))
                     self.assertNotEqual(leaf.upper(), 'CON.JSON')
                     self.assertFalse(leaf.endswith((' ', '.')))
-                self.assertEqual(json.loads((self.root / self.entry('Empty')['path']).read_text())['data'], [])
+                self.assertEqual(json.loads((self.root / self.entry('Empty')['path']).read_text(encoding='utf-8'))['data'], [])
                 page = report.render_html(self.manifest, self.exporter.run_info, self.counts)
                 self.assertIn('2 : toJson failed', page)
                 changed.tools += 1
@@ -147,6 +174,12 @@ class ToolLibraryTests(unittest.TestCase):
                         path, data = saved[entry['key']]
                         self.assertEqual((self.root / path).read_bytes(), data)
                 self.assertIn('previous copy moved to Older versions', ' '.join(self.notes()))
+                lines = launcher.summary(self.root)
+                self.assertIn('Tool libraries in this folder: 6 tool libraries (7 tools), 1 failed', lines)
+                self.assertIn('Changed tool libraries: 1 previous copy moved to Older versions.', lines)
+                self.assertEqual(len(self.library_files()), 6)
+                self.assertEqual(len(self.library_files(older=True)), 1)
+                self.assertEqual(checks.check_folder(self.root)['failed_checks'], 1)
 
     def test_cancel_keeps_saved_libraries_and_reports_how_to_finish(self):
         for designs in (True, False):
@@ -554,6 +587,15 @@ class ToolLibraryJobTests(unittest.TestCase):
                       older_versions='move', no_tool_libraries=False, tool_libraries_only=True, timeout=10)
             launcher.run_job(args, 'Darwin', self.output, installed)
         self.assertEqual(jobs[0][9], 'only')
+
+    def test_conflicting_library_flags_refuse_before_starting_an_export(self):
+        with patch.object(launcher, 'start') as start, patch('sys.stderr') as stderr:
+            with self.assertRaises(SystemExit) as refused:
+                launcher.main(['export', str(self.output), '--tool-libraries-only', '--no-tool-libraries'])
+        self.assertEqual(refused.exception.code, 2)
+        start.assert_not_called()
+        self.assertFalse(self.output.exists())
+        self.assertIn('not allowed with argument', ''.join(call.args[0] for call in stderr.write.call_args_list))
 
     def test_a_warning_reaches_the_status_line(self):
         self.output.mkdir()
