@@ -218,7 +218,7 @@ class ReportTests(unittest.TestCase):
 
     def test_file_links_open_the_saved_file(self):
         from html.parser import HTMLParser
-        from urllib.parse import unquote, urljoin, urlsplit
+        from urllib.parse import urljoin, urlsplit
         from urllib.request import url2pathname
 
         class Links(HTMLParser):
