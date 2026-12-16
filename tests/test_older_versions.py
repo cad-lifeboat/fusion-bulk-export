@@ -291,8 +291,10 @@ class OlderVersionsTests(unittest.TestCase):
 
         def interrupt(path, *args, **kwargs):
             result = real_unlink(path, *args, **kwargs)
-            if str(path) in paths:
-                deleted.append(str(path))
+            # Windows paths arrive with the long-path prefix.
+            plain = str(path).removeprefix('\\\\?\\')
+            if plain in paths:
+                deleted.append(plain)
                 raise Interrupted()
             return result
 
