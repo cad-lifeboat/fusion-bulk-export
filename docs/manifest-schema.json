@@ -128,7 +128,7 @@
         "visible_solid_bodies_distinct": {"type": "integer", "description": "Count of visible solid bodies distinct."},
         "surface_bodies": {"type": "integer", "description": "Count of surface bodies."},
         "mesh_bodies": {"type": "integer", "description": "Count of mesh bodies."},
-        "step_solids": {"type": "integer", "description": "Count of step solids."},
+        "step_solids": {"type": ["integer", "null"], "description": "Count of STEP solids, or null when unknown."},
         "documents_left_open": {"type": "integer", "description": "Documents left open after this item."},
         "extension": {"type": "string", "description": "Other file extension; for electronics, the file type (fbrd, fsch, flbr, fprj)."},
         "step_error": {"type": "string", "description": "Why STEP could not be written."},
@@ -295,6 +295,7 @@
         "kept": {"type": "integer", "description": "Kept library/tool count."},
         "removed": {"type": "integer", "description": "Removed library/tool count."},
         "listed": {"type": "boolean", "description": "Library discovery completed."},
+        "cancelled": {"type": "boolean", "description": "Tool library export canceled on request."},
         "warning": {"type": ["string", "null"], "description": "CAM API warning."},
         "skipped_locations": {"type": "array", "description": "Sample locations excluded.", "items": {"type": "string"}},
         "unreadable": {"type": "array", "description": "Locations that could not be read.", "items": {"$ref": "#/$defs/libraryError"}}
@@ -304,7 +305,7 @@
       "type": "object",
       "required": ["path", "error"],
       "properties": {
-        "path": {"type": "string", "description": "Cloud folder description (not a disk path)."},
+        "path": {"type": ["string", "array"], "items": {"type": "string"}, "description": "Cloud folder description or its hub, project, and folder segments."},
         "error": {"type": "string", "description": "Discovery failure text."}
       }
     },

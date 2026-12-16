@@ -1,0 +1,106 @@
+{
+  "type": "object",
+  "properties": {
+    "agent": {
+      "type": "string",
+      "const": "fusion-bulk-export"
+    },
+    "busy": {
+      "type": [
+        "null",
+        "string"
+      ],
+      "enum": [
+        null,
+        "button",
+        "job"
+      ]
+    },
+    "exporter": {
+      "type": "string"
+    },
+    "features": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "fusion_call": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "open",
+            "export",
+            "close",
+            "listing",
+            "references"
+          ]
+        },
+        "seconds": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "fusion_running": {
+      "type": "boolean"
+    },
+    "fusion_version": {
+      "type": "string"
+    },
+    "job": {
+      "type": [
+        "null",
+        "string"
+      ]
+    },
+    "jobs_dir": {
+      "type": "string"
+    },
+    "pid": {
+      "type": "integer"
+    },
+    "protocol": {
+      "type": "integer",
+      "const": 1
+    },
+    "protocols": {
+      "type": "array",
+      "items": {
+        "type": "integer"
+      }
+    },
+    "started": {
+      "type": "string"
+    },
+    "updated": {
+      "type": "string"
+    },
+    "version": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "agent",
+    "busy",
+    "exporter",
+    "features",
+    "fusion_call",
+    "fusion_running",
+    "fusion_version",
+    "job",
+    "jobs_dir",
+    "pid",
+    "protocol",
+    "protocols",
+    "started",
+    "updated",
+    "version"
+  ],
+  "additionalProperties": false,
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "agent writer contract"
+}
