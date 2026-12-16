@@ -742,12 +742,10 @@ def summary(output, facts=None):
             note_info.update({key: value for key, value in report.items()
                               if key != 'discovery_errors'})
             if 'discovery_errors' not in note_info and isinstance(report.get('discovery_errors'), int):
-                note_info['discovery_errors'] = [{}] * report['discovery_errors']
+                note_info['discovery_errors'] = report['discovery_errors']
         libraries_tally = dict(note_info.get('tool_libraries') or {})
         if libraries_tally.get('warning'):
             libraries_tally['warning'] = 'Could not read tool libraries.'
-        if isinstance(libraries_tally.get('unreadable'), int):  # the result file has only their number
-            libraries_tally['unreadable'] = [{}] * libraries_tally['unreadable']
         note_info['tool_libraries'] = libraries_tally
         reporter = package_module('report')
         data = reporter.summary(note_info.get('counts') or {}, note_info, whole, '')

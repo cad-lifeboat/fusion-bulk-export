@@ -151,7 +151,9 @@ def items(manifest, run_info=None, assemblies=None):
                            kept=older_kept_text(entry), inserted=assemblies.get(id(entry)) or [],
                            f3z=bundle_text(entry) if status == 'done' else '',
                            up_axis=up_axis_of(entry) if status == 'done' else None))
-    for problem in (run_info or {}).get('discovery_errors') or []:
+    problems = (run_info or {}).get('discovery_errors') or []
+    # The result file of a run has only their number: no rows then.
+    for problem in problems if isinstance(problems, list) else []:
         where = list(problem.get('path') or [])
         result.append(dict(status='unreadable', kind='folder', hub=where[0] if where else '',
                            project=where[1] if len(where) > 1 else '', folder='/'.join(where[2:]),
@@ -528,7 +530,7 @@ def render_html(manifest, run_info, counts):
             opening.append('%s failed to export.' % plural(
                 sum(row['status'] == 'failed' for row in rows), 'item'))
             opening.extend(action for action in actions if action)
-    unreadable = len((run_info or {}).get('discovery_errors') or [])
+    unreadable = toollibs.count_of((run_info or {}).get('discovery_errors'))
     folder_note = '%s could not be read.' % plural(unreadable, 'folder')
     if unreadable:
         opening.append(folder_note)
@@ -696,7 +698,8 @@ def tool_libraries_html(manifest, run_info=None):
         out.append('<p class="warn">%s</p>' % esc(toollibs.CANCELLED))
     if tally.get('warning'):
         out.append('<p class="warn">%s</p>' % esc('Not exported in the last run. ' + tally['warning']))
-    for problem in tally.get('unreadable') or []:
+    problems = tally.get('unreadable') or []
+    for problem in problems if isinstance(problems, list) else []:
         out.append('<p class="warn">%s</p>' % esc('Could not be read in %s: %s' % (
             problem.get('location') or 'Fusion', problem.get('error') or 'unknown reason')))
     if not found:
@@ -1051,7 +1054,7 @@ def summary(counts, run_info, manifest, output, page=None, *, item_rows=None, as
         notes.append(DRAWINGS_STUCK_NOTE)
     if run_info.get('electronics_stuck'):
         notes.append(ELECTRONICS_STUCK_NOTE)
-    unreadable = len(run_info.get('discovery_errors') or [])
+    unreadable = toollibs.count_of(run_info.get('discovery_errors'))
     if unreadable:
         notes.append('%s could not be read.' % plural(unreadable, 'folder'))
     return dict(headline=headline, rows=rows, failures=failed[:FAILURES_SHOWN],

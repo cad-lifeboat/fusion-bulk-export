@@ -62,6 +62,66 @@ class AutorunTests(unittest.TestCase):
         # The designs it opened are closed again: nothing open that would stop --restart-fusion.
         self.assertEqual((result['open_documents'], result['open_documents_with_work']), (0, 0))
 
+    def test_real_results_are_readable_for_every_run_outcome(self):
+        import contextlib
+        import io
+        from tests.test_launcher import launcher
+        from fusion_bulk_export import errors, report, results
+
+        original = core.Exporter.run
+        outcomes = ['finished', 'up_to_date', 'canceled', 'limited', 'failed',
+                    'unreadable', 'error', 'inventory', 'diagnostics', 'invalid', 'busy', *errors.NEXT_STEP]
+        for outcome in outcomes:
+            with self.subTest(outcome=outcome):
+                self.output = self.root / outcome
+
+                def run(exporter, *args, **kwargs):
+                    counts = original(exporter, *args, **kwargs)
+                    info = exporter.run_info
+                    # Exercise the real serializers with every terminal run state.
+                    info['discovery_errors'] = [dict(path='', error='unreadable')]
+                    info['tool_libraries'] = dict(unreadable=[dict(location='', error='unreadable')])
+                    if outcome == 'canceled':
+                        info.update(canceled=True, cancelled=True)
+                    elif outcome in errors.NEXT_STEP:
+                        info.update(stopped_code=outcome, stopped_reason='Stopped for testing.')
+                    elif outcome == 'failed':
+                        counts['failed'] = 1
+                    exporter.save()
+                    summary = report.summary(counts, info, exporter.manifest, self.output)
+                    self.assertTrue(results.render(summary))
+                    if outcome == 'error':
+                        raise RuntimeError('test failure')
+                    return counts
+
+                if outcome == 'up_to_date':
+                    self.run_with()
+                with patch.object(core.Exporter, 'run', run):
+                    options = {'limit': 1} if outcome == 'limited' else {}
+                    if outcome in ('inventory', 'diagnostics'):
+                        options['mode'] = outcome
+                    elif outcome == 'invalid':
+                        options['mode'] = 'invalid'
+                    if outcome == 'busy':
+                        from fusion_bulk_export.autorun import reject_busy
+                        result = reject_busy(self.app, self.config)
+                        self.output = self.root / 'autorun-output'
+                    else:
+                        result = self.run_with(**options)
+                if outcome not in ('error', 'inventory', 'diagnostics', 'invalid', 'busy'):
+                    self.assertIsInstance(result['discovery_errors'], int)
+                    self.assertIsInstance(result['tool_libraries']['unreadable'], int)
+                    manifest = json.loads((self.output / 'manifest.json').read_text())
+                    self.assertTrue(results.render(report.summary(result['counts'], result, manifest, self.output)))
+                for command in (['status'], ['status', '--json'], ['check']):
+                    stream = io.StringIO()
+                    with contextlib.redirect_stdout(stream):
+                        code = launcher.main(command + [str(self.output)])
+                    self.assertEqual(code, int(command == ['check'] and outcome in
+                                               ('inventory', 'diagnostics', 'invalid', 'busy')))
+                    if '--json' in command:
+                        self.assertIsInstance(json.loads(stream.getvalue()), dict)
+
     def test_result_pause_measurements(self):
         original = core.Exporter.run
         for measurements in ({'stall_max_seconds': 8.26, 'stalls_over_5s': 2},
