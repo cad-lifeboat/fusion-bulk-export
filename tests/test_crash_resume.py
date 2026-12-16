@@ -269,6 +269,27 @@ class LockFallbackTests(unittest.TestCase):
             self.assertEqual(lock.facts(), dict(pid=123))
             self.assertEqual(list(Path(folder).iterdir()), [Path(lock.path)])
 
+    @unittest.skipUnless(os.name == 'posix', 'requires flock')
+    def test_unavailable_guard_fails_closed_and_can_be_retried(self):
+        import errno
+        from fusion_bulk_export.lock import FolderLock
+
+        with tempfile.TemporaryDirectory() as folder:
+            lock = FolderLock(folder)
+            with patch('fcntl.flock', side_effect=OSError(errno.ENOTSUP, 'unsupported')):
+                with self.assertRaises(OSError):
+                    lock.acquire()
+            self.assertFalse(lock.held)
+            self.assertFalse(Path(lock.path).exists())
+            lock.acquire()
+            before = Path(lock.path).read_bytes()
+            with patch('fcntl.flock', side_effect=OSError(errno.ENOTSUP, 'unsupported')):
+                with self.assertRaises(OSError):
+                    FolderLock(folder).acquire()
+            self.assertEqual(Path(lock.path).read_bytes(), before)
+            lock.release()
+            self.assertFalse(Path(lock.path).exists())
+
     def test_unknown_process_identity_does_not_steal_live_lock(self):
         import json
         import socket
@@ -344,6 +365,117 @@ class ProcessCrashTests(Base):
             if child.poll() is None:
                 child.kill()
             child.communicate(timeout=10)
+
+    @unittest.skipUnless(os.name == 'posix', 'requires process suspension')
+    def test_running_and_suspended_old_owner_blocks_export_without_hard_links(self):
+        import signal
+        import subprocess
+        import sys
+        from fusion_bulk_export.lock import FolderBusy
+
+        # The guard lives on the local temporary filesystem, even when the output
+        # filesystem offers neither advisory locks nor hard links.
+        child = subprocess.Popen([sys.executable, '-u', '-c',
+            "import sys; import tests; from unittest.mock import patch; "
+            "from fusion_bulk_export.lock import FolderLock; "
+            "p = patch('fusion_bulk_export.lock.os.link', side_effect=OSError('unsupported')); "
+            "p.start(); lock = FolderLock(sys.argv[1], clock=lambda: 0); lock.acquire(); "
+            "print('ready', flush=True); sys.stdin.read(); lock.release()", str(self.root)],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        try:
+            self.assertEqual(child.stdout.readline().strip(), 'ready')
+            before = (self.root / 'export.lock').read_bytes()
+            data = fake.data([fake.File('Part', 'part')])
+            for suspended in (False, True):
+                if suspended:
+                    os.kill(child.pid, signal.SIGSTOP)
+                    _, state = os.waitpid(child.pid, os.WUNTRACED)
+                    self.assertTrue(os.WIFSTOPPED(state))
+                with patch('fusion_bulk_export.lock.os.link', side_effect=OSError('unsupported')):
+                    with self.assertRaises(FolderBusy):
+                        self.run_export(data)
+                self.assertEqual((self.root / 'export.lock').read_bytes(), before)
+                self.assertFalse((self.root / 'manifest.json').exists())
+            child.kill()
+            child.wait(timeout=10)
+            with patch('fusion_bulk_export.lock.os.link', side_effect=OSError('unsupported')):
+                _, counts = self.run_export(data)
+            self.assertEqual(counts['exported'], 1)
+            self.assertFalse((self.root / 'export.lock').exists())
+        finally:
+            if child.poll() is None:
+                child.kill()
+            child.communicate(timeout=10)
+
+    def test_real_processes_racing_for_dead_lock_have_one_writer(self):
+        import json
+        import socket
+        import subprocess
+        import sys
+
+        (self.root / 'export.lock').write_text(json.dumps(dict(
+            pid=-1, host=socket.gethostname(), started=0)))
+        script = """
+import sys
+import tests
+from unittest.mock import patch
+from fusion_bulk_export.lock import FolderLock, FolderBusy
+lock = FolderLock(sys.argv[1])
+sys.stdin.readline()
+with patch('fusion_bulk_export.lock.os.link', side_effect=OSError('unsupported')):
+    try:
+        lock.acquire()
+    except FolderBusy:
+        print('busy', flush=True)
+    else:
+        print('writer', flush=True)
+        sys.stdin.readline()
+        lock.release()
+"""
+        children = [subprocess.Popen([sys.executable, '-u', '-c', script, str(self.root)],
+                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                    text=True) for _ in range(2)]
+        try:
+            for child in children:
+                child.stdin.write('start\n')
+                child.stdin.flush()
+            states = [child.stdout.readline().strip() for child in children]
+            self.assertEqual(sorted(states), ['busy', 'writer'])
+            self.assertTrue((self.root / 'export.lock').exists())
+            for child in children:
+                child.communicate(input='release\n', timeout=10)
+                self.assertEqual(child.returncode, 0)
+            self.assertFalse((self.root / 'export.lock').exists())
+        finally:
+            for child in children:
+                if child.poll() is None:
+                    child.kill()
+                child.communicate(timeout=10)
+
+    def test_reused_pid_of_real_unrelated_process_allows_export(self):
+        import json
+        import socket
+        import subprocess
+        import sys
+        import time
+        from fusion_bulk_export.lock import process_identity
+
+        child = subprocess.Popen([sys.executable, '-u', '-c',
+            "import sys; print('ready', flush=True); sys.stdin.read()"],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        try:
+            self.assertEqual(child.stdout.readline().strip(), 'ready')
+            if not process_identity(child.pid):
+                self.skipTest('process creation time unavailable')
+            (self.root / 'export.lock').write_text(json.dumps(dict(
+                pid=child.pid, host=socket.gethostname(), started=time.time(),
+                identity='previous process creation time')))
+            _, counts = self.run_export(fake.data([fake.File('Part', 'part')]))
+            self.assertEqual(counts['exported'], 1)
+            self.assertIsNone(child.poll())
+            self.assertFalse((self.root / 'export.lock').exists())
+        finally:
+            child.communicate(input='', timeout=10)
 
     def test_remote_owner_respected_until_age_limit(self):
         import json

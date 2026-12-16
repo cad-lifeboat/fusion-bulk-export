@@ -3,9 +3,11 @@
 The busy flag in the add-in covers one Fusion; two Fusion processes (or a second job into the
 same folder) would otherwise clean each other's staged files mid-export and overwrite each
 other's manifest. The lock file holds the process id, the computer's name, and the start time.
-It counts as stale (and is taken over) when its process is gone on this computer, when it is
-older than STALE_SECONDS, or when it cannot be read (another computer's lock: only by age, so a
-crash there does not lock the folder forever). Takeover is serialized across processes.
+It counts as stale (and is taken over) when its process is gone on this computer, or when it
+cannot be read. An export on this computer keeps it however long it runs, as long as the process
+is known to be the same one by its creation time. Otherwise (another computer's lock, or a
+process that cannot be identified) it is stale once older than STALE_SECONDS, so a crash never
+locks the folder forever. Takeover is serialized across processes.
 """
 import json
 import os
@@ -149,16 +151,17 @@ class FolderLock:
                 return True
             return not (-WRITING_SECONDS < age < WRITING_SECONDS)
         started = facts.get('started')
-        if not isinstance(started, (int, float)) or self.clock() - started > STALE_SECONDS:
-            return True
+        expired = not isinstance(started, (int, float)) or self.clock() - started > STALE_SECONDS
         if facts.get('host') != socket.gethostname():
-            return False  # another computer's export (a shared folder): only the age tells
+            return expired  # another computer's export (a shared folder): only the age tells
         if facts.get('pid') == os.getpid():
             return self.path not in _HELD  # this process holds no such lock: left from before
         identity = process_identity(facts.get('pid'))
-        if facts.get('identity') and identity and facts['identity'] != identity:
+        if not process_alive(facts.get('pid')):
             return True
-        return not process_alive(facts.get('pid'))
+        if facts.get('identity') and identity:
+            return facts['identity'] != identity  # the same process, even after days or while paused
+        return expired  # some process has that id, perhaps not the export
 
     def acquire(self):
         with takeover_guard(self.path):
