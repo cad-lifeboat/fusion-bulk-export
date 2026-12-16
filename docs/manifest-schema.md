@@ -493,7 +493,7 @@ are required on bundles as on file records. The narrative above explains stable 
 | `visible_solid_bodies_distinct` | integer | optional | Count of visible solid bodies distinct. |
 | `surface_bodies` | integer | optional | Count of surface bodies. |
 | `mesh_bodies` | integer | optional | Count of mesh bodies. |
-| `step_solids` | integer | optional | Count of step solids. |
+| `step_solids` | union | optional | Count of STEP solids, or null when unknown. |
 | `documents_left_open` | integer | optional | Documents left open after this item. |
 | `extension` | string | optional | Other file extension. |
 | `step_error` | string | optional | Why STEP could not be written. |
@@ -670,6 +670,7 @@ are required on bundles as on file records. The narrative above explains stable 
 | `kept` | integer | optional | Kept library/tool count. |
 | `removed` | integer | optional | Removed library/tool count. |
 | `listed` | boolean | optional | Library discovery completed. |
+| `cancelled` | boolean | optional | Compatibility spelling from 0.4.2; tool library export canceled on request. |
 | `warning` | string or null | optional | CAM API warning. |
 | `skipped_locations` | array | optional | Sample locations excluded. |
 | `unreadable` | array | optional | Locations that could not be read. |
@@ -680,7 +681,7 @@ are required on bundles as on file records. The narrative above explains stable 
 <!-- contract: discoveryError -->
 | Field | Type | Presence | Meaning |
 |---|---|---|---|
-| `path` | string | required | Cloud folder description (not a disk path). |
+| `path` | union | required | Cloud folder description or its hub, project, and folder segments. |
 | `error` | string | required | Discovery failure text. |
 <!-- /contract -->
 

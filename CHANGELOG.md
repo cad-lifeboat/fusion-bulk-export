@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Docs: schemas for the agent file, job status, and autorun result, checked by tests against what the add-in writes. The manifest schema now allows a null STEP solid count, a folder path given as segments, and the `cancelled` spelling from 0.4.2, as the add-in already writes them.
+
 ## 0.7.3
 
 - The installers in the download no longer lose the add-in that was there when copying fails, and refuse to install while an export runs. On Windows, an add-ins folder that cannot be written made the installer hang for days; it now says so within seconds.

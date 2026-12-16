@@ -608,3 +608,13 @@ necessary), reopen it, and rerun the same export. Unsaved work may be lost on
 Force Quit. This warning never quits or restarts Fusion automatically.
 The watcher needs Python execution time; a native call holding Python's lock
 can delay the warning until it releases that lock.
+
+## Writer schemas
+
+The [agent schema](agent.schema.json), [job status schema](job-status.schema.json), and
+[autorun result schema](autorun-result.schema.json) specify field types, required fields,
+and allowed values for files written by this version. The result schema includes the
+mode-specific count fields and nested measurement objects. A field not required by a
+schema is optional; nullable fields explicitly allow `null`. These writer contracts
+reject undocumented fields in tests. Readers must still tolerate additive fields as
+described above.
