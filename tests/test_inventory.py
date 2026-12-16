@@ -100,8 +100,12 @@ class InventoryTests(unittest.TestCase):
     def assert_saved_counts(self, data, **kwargs):
         with tempfile.TemporaryDirectory() as directory:
             result = inventory(data, self.log, output=Path(directory), **kwargs)
-            saved = json.loads((Path(directory) / 'inventory.json').read_text())
+            saved = json.loads((Path(directory) / 'inventory.json').read_text(encoding='utf-8'))
         self.assertEqual(saved, result)
+        from tests.test_manifest_schema import validate
+        schema = json.loads((Path(__file__).resolve().parents[1] /
+                             'docs/inventory-schema.json').read_text(encoding='utf-8'))
+        validate(saved, schema, schema)
         counts = saved['counts']
         projects = [p for h in saved['hubs'].values() for p in h['projects'].values()]
         files = [f for p in projects for f in p['files']]
@@ -110,11 +114,70 @@ class InventoryTests(unittest.TestCase):
         self.assertEqual(counts['files'], len(files))
         self.assertEqual(counts['designs'], sum(f['extension'] == 'f3d' for f in files))
         self.assertEqual(counts['unreadable'], len(saved['unreadable']))
+        for key in ('links_out_of_date', 'links_unreadable'):
+            field = {'links_out_of_date': 'references_out_of_date',
+                     'links_unreadable': 'references_unreadable'}[key]
+            self.assertEqual(counts[key], sum(bool(f.get(field)) for f in files))
         from fusion_bulk_export.autorun import plural
         self.assertEqual(self.lines[-1], 'inventory: %s, %s, %s, %s, %d unreadable' % (
             plural(counts['hubs'], 'hub'), plural(counts['projects'], 'project'),
             plural(counts['files'], 'file'), plural(counts['designs'], 'design'), counts['unreadable']))
         return saved
+
+    def test_no_hubs(self):
+        result = self.assert_saved_counts(NS(dataHubs=fake.Collection()))
+        self.assertEqual(result['counts']['hubs'], 0)
+        self.assertEqual(result['counts']['projects'], 0)
+
+    def test_hub_without_projects(self):
+        data = fake.data()
+        data.dataHubs.item(0).dataProjects = fake.Collection()
+        result = self.assert_saved_counts(data)
+        self.assertEqual(result['counts']['hubs'], 1)
+        self.assertEqual(result['counts']['projects'], 0)
+
+    def test_5000_projects_with_duplicate_names(self):
+        data = fake.data()
+        projects = [NS(id=str(n), name='Duplicate', rootFolder=fake.folder(
+            files=[fake.File(identity='file-%d' % n)])) for n in range(5000)]
+        data.dataHubs.item(0).dataProjects = fake.Collection(*projects)
+        result = self.assert_saved_counts(data)
+        self.assertEqual(result['counts']['projects'], 5000)
+        self.assertEqual(result['counts']['designs'], 5000)
+        self.assertEqual(set(result['hubs']['hub-1']['projects']), {str(n) for n in range(5000)})
+        self.assertNotIn('Duplicate', '\n'.join(self.lines))
+
+    def test_special_names_thirty_folders_deep(self):
+        # Filesystem punctuation, JSON escapes, controls, and Unicode stay verbatim.
+        name = ''.join(chr(n) for n in range(128)) + 'é雪😀'
+        folder = fake.folder(files=[fake.File(name, 'special')])
+        for n in range(29):
+            folder = fake.folder(name, folders=[folder], identity=str(n))
+        data = fake.data(folders=[folder])
+        hub = data.dataHubs.item(0)
+        hub.name = hub.dataProjects.item(0).name = name
+        result = self.assert_saved_counts(data)
+        entry = result['hubs']['hub-1']['projects']['project-1']['files'][0]
+        self.assertEqual(entry['name'], name)
+        self.assertEqual(entry['path'], [name] * 29 + ['Root'])
+        self.assertEqual(len(entry['folder_ids']), 30)
+        self.assertNotIn(name, '\n'.join(self.lines))
+
+    def test_project_disappears_after_listing(self):
+        class DisappearingProject:
+            id, name = 'gone', 'Synthetic disappearing project'
+
+            @property
+            def rootFolder(self):
+                raise RuntimeError('Synthetic private error')
+
+        data = fake.data([fake.File()])
+        data.dataHubs.item(0).dataProjects.items.insert(0, DisappearingProject())
+        result = self.assert_saved_counts(data)
+        self.assertEqual(result['counts']['projects'], 2)
+        self.assertEqual(result['counts']['files'], 1)
+        self.assertEqual(result['counts']['unreadable'], 1)
+        self.assertNotIn('Synthetic', '\n'.join(self.lines))
 
     def test_empty_hub_and_unreadable_project_are_saved(self):
         class UnreadableProject:
