@@ -71,7 +71,7 @@ def step_facts(path):
             if final:
                 break
     size = os.stat(long_path(path)).st_size
-    if not head.lstrip().removeprefix(b'\xef\xbb\xbf').lstrip().startswith(b'ISO-10303-21;'):
+    if not re.match(rb'ISO-10303-21\s*;', head.lstrip().removeprefix(b'\xef\xbb\xbf').lstrip()):
         problems.append('STEP header missing')
     if not ending.endswith(b'END-ISO-10303-21;'):
         problems.append('STEP truncated (no END-ISO-10303-21)')
