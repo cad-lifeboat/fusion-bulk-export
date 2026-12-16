@@ -196,6 +196,23 @@ class StatusLineTests(unittest.TestCase):
             finally:
                 lock.release()
 
+    def test_progress_clock_boundaries(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            lock = launcher.package_module('lock').FolderLock(root)
+            with patch.object(lock, 'clock', return_value=100):
+                lock.acquire()
+            try:
+                for started, expected in ((100, 100), (200, 0), (201, None),
+                                          (3600, None), (99, None), ('unreadable', None)):
+                    with self.subTest(started=started):
+                        (root / 'progress.json').write_text(json.dumps(dict(step='open', started=started)))
+                        with patch.object(launcher.time, 'time', return_value=200):
+                            result = launcher.live_progress(root)
+                        self.assertEqual(result, None if expected is None else dict(code=3, seconds=expected))
+            finally:
+                lock.release()
+
     def test_average_per_design_by_step(self):
         run = dict(step_designs=4, step_seconds=dict(references=2.0, open=40.0, step=20.0, f3d=4.0, close=2.0))
         self.assertEqual(launcher.step_line(run),

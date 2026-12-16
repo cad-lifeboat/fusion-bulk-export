@@ -4,6 +4,7 @@
 
 - `status` and `check` no longer print names from a tool library error, an .f3z error, an unusual status in the manifest, or the last inventory line.
 
+- After the computer's clock moves back, `status` no longer shows an old "Fusion has been busy" line as current.
 - Docs checked against the code again: the export lock rules (process identity, clock skew), up to two tries per failed design, what `--restart-fusion` does for a stuck file, and others. `fusion-busy.json` and `manifest.json.recovery` can no longer be taken as a hub folder name.
 - `autorun.py` notices Fusion closing even when it left a half-written result (before, it kept waiting), and a timeout says what to do next: check `status`, then run the same command again.
 - `autorun.py` says "Repairing the installed add-in" (not "none was installed") when the installed add-in has lost its manifest, and keeps an installed add-in whose version is newer even when only its label differs from this checkout. Its line is printed after the copy succeeds.

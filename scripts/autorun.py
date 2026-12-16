@@ -715,7 +715,9 @@ def summary(output, facts=None):
     lines = [INTERRUPTED_EXPORT_LINE] if export_interrupted(output) else []
     try:
         busy = json.loads((output / 'fusion-busy.json').read_text(encoding='utf-8'))
-        if busy.get('kind') in ('open', 'export', 'close', 'listing', 'references') and time.time() - (output / 'fusion-busy.json').stat().st_mtime < 30:
+        age = time.time() - (output / 'fusion-busy.json').stat().st_mtime
+        if (busy.get('kind') in ('open', 'export', 'close', 'listing', 'references')
+                and -package_module('lock').WRITING_SECONDS < age < 30):
             seconds = int(busy['seconds'])
             facts['fusion_call_seconds'] = seconds
             doing = dict(open='opening a design', export='exporting a design', close='closing a design',
