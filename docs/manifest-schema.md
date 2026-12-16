@@ -50,6 +50,9 @@ Rules:
 - During a run `manifest.json` is rewritten every 50 finished items or 30 seconds and at the end.
   Items finished since the last rewrite are only in `manifest.journal` (see
   [Reading during a run](#reading-during-a-run)).
+- `checkpoint` (optional integer, internal): increases with each full save. If
+  `manifest.json.recovery` has a larger checkpoint number, read that copy before replaying
+  the journal. This recovers a manifest replaced by an older backup. Missing numbers mean zero.
 - Times: `runs[].started`, `runs[].finished`, `moved`, `removed`, `f3z.built`,
   `tool_libraries[].exported` are ISO 8601 with a UTC offset (`2026-11-23T10:15:02.123456+00:00`).
   An entry's `date` is different: see [entries](#entries).
@@ -375,6 +378,7 @@ are required on bundles as on file records. The narrative above explains stable 
 | Field | Type | Presence | Meaning |
 |---|---|---|---|
 | `schema` | integer | required | Exporter layout version: 2. |
+| `checkpoint` | integer | optional | Internal full-save number; prefer the recovery copy when its number is higher. |
 | `schema_id` | any JSON value | optional | Contract identifier: cad-export-manifest/1. |
 | `exporter` | exporter | optional | See exporter in the narrative above or its referenced object table. |
 | `older_layout` | boolean | optional | See older_layout in the narrative above or its referenced object table. |
