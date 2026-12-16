@@ -367,7 +367,8 @@ class FolderLockTests(Base):
         original = os.link
 
         def link(source, target, *args, **kwargs):
-            seen.append(json.loads(open(source, encoding='utf-8').read()))
+            with open(source, encoding='utf-8') as stream:
+                seen.append(json.load(stream))
             return original(source, target, *args, **kwargs)
         lock = FolderLock(self.root)
         with patch('os.link', link):

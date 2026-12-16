@@ -1292,6 +1292,8 @@ class ExportTests(unittest.TestCase):
 
                     def opening(path, mode='r', *args, **kwargs):
                         stream = real_open(path, mode, *args, **kwargs)
+                        if isinstance(path, int):  # subprocess pipe, not an export file
+                            return stream
                         path = Path(path)
                         writing = any(flag in mode for flag in ('w', 'a', '+'))
                         matches = {
