@@ -1,4 +1,5 @@
 """index.html / index.csv, the end-of-run summary text and the opener."""
+import os
 import csv
 import io
 import json
@@ -229,7 +230,9 @@ class ReportTests(unittest.TestCase):
                     self.urls.extend(value for key, value in attrs if key == 'href')
 
         # Synthetic names only; include a literal percent escape to catch double decoding.
-        paths = ['Hub/Proj/space # % ? 雪.f3d', 'Hub/Proj/literal%23.f3d']
+        # Windows file names cannot hold '?', so the export never writes one there.
+        question = '' if os.name == 'nt' else ' ?'
+        paths = ['Hub/Proj/space # %%%s 雪.f3d' % question, 'Hub/Proj/literal%23.f3d']
         for number, path in enumerate(paths):
             target = self.root / path
             target.parent.mkdir(parents=True, exist_ok=True)
