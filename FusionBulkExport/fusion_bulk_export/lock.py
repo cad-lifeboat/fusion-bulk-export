@@ -26,6 +26,7 @@ from .names import long_path
 NAME = 'export.lock'
 STALE_SECONDS = 12 * 3600
 WRITING_SECONDS = 10  # an unreadable lock this young is being written (see FolderLock.create)
+GUARD_SECONDS = 10  # longest wait for another process checking or taking over the same lock
 _HELD = set()  # lock files this process holds now
 
 
@@ -90,7 +91,7 @@ def process_identity(pid):
             # process look like a new one.
             env = dict(os.environ, TZ='UTC', LC_ALL='C')
             return subprocess.check_output(['ps', '-o', 'lstart=', '-p', str(pid)],
-                                           stderr=subprocess.DEVNULL, env=env).decode().strip() or None
+                                           stderr=subprocess.DEVNULL, env=env, timeout=1).decode().strip() or None
     except Exception:
         pass
     return None
@@ -105,23 +106,44 @@ def takeover_guard(path):
     # Keep the inode: unlinking a guard lets waiters lock different files.
     key = hashlib.sha256(os.path.abspath(path).encode()).hexdigest()
     guard = os.path.join(_GUARD_ROOT, 'fusion-export-' + key + '.guard')
-    with _MUTEX, open(guard, 'a+b') as stream:
-        # Lock byte 0 without writing it: on Windows another handle's lock makes that write fail.
-        stream.seek(0)
-        if sys.platform == 'win32':
-            import msvcrt
-            msvcrt.locking(stream.fileno(), msvcrt.LK_LOCK, 1)
-        else:
-            import fcntl
-            fcntl.flock(stream.fileno(), fcntl.LOCK_EX)
+    if not _MUTEX.acquire(timeout=GUARD_SECONDS):
+        raise FolderBusy('Export lock is busy. Wait for the other export to finish, then run again.')
+    try:
+        with open(guard, 'a+b') as stream:
+            with _file_guard(stream):
+                yield
+    finally:
+        _MUTEX.release()
+
+
+@contextmanager
+def _file_guard(stream):
+    # The guard is held only while a lock is checked or taken over: wait for it, but not forever.
+    deadline = time.monotonic() + GUARD_SECONDS
+    while True:
         try:
-            yield
-        finally:
+            # Lock byte 0 without writing it: on Windows another handle's lock makes that write fail.
             stream.seek(0)
             if sys.platform == 'win32':
-                msvcrt.locking(stream.fileno(), msvcrt.LK_UNLCK, 1)
+                import msvcrt
+                msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
             else:
-                fcntl.flock(stream.fileno(), fcntl.LOCK_UN)
+                import fcntl
+                fcntl.flock(stream.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            break
+        except (BlockingIOError, PermissionError):  # another process holds it
+            if time.monotonic() >= deadline:
+                raise FolderBusy('Export lock is busy. Wait for the other export to finish, then run again.') from None
+            time.sleep(0.05)
+    try:
+        yield
+    finally:
+        stream.seek(0)
+        if sys.platform == 'win32':
+            msvcrt.locking(stream.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            fcntl.flock(stream.fileno(), fcntl.LOCK_UN)
+
 
 
 class FolderLock:

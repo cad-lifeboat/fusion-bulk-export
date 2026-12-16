@@ -89,7 +89,10 @@ def measure(root, parser, args):
             command = [sys.executable, '-B', str(Path(__file__).resolve()), '--sample', str(root)]
             if workers is not None:
                 command += ['--workers', str(workers)]
-            result = json.loads(subprocess.check_output(command, text=True))
+            try:
+                result = json.loads(subprocess.check_output(command, text=True, timeout=3600))
+            except subprocess.TimeoutExpired:
+                raise SystemExit('One benchmark sample took over an hour. Try fewer designs or a smaller size.') from None
             if expected is not None and result['totals'] != expected:
                 raise RuntimeError('Serial and default totals differ')
             expected = result['totals']
