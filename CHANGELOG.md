@@ -3,6 +3,7 @@
 ## Unreleased
 
 - A system command that hangs (process list, Fusion start, ending Fusion) gives up after 30 seconds and says what to do, instead of waiting forever. So does a wait for another export's folder lock, after 10 seconds.
+- Designs open in Fusion with unsaved changes, or with another version open, no longer count toward the five failures in a row that pause an export.
 - A check that fails (a process list, a heartbeat being written, a locked file) no longer counts as "gone". Before, it could let a second export start in the same folder, let an installer replace an add-in that was exporting, end a drawing helper whose Fusion still ran, or drop the record of earlier exports. Now the check is repeated briefly, and if it keeps failing the command says so and stops.
 - The installers in the download no longer lose the add-in that was there when copying fails, and refuse to install while an export runs. On Windows, an add-ins folder that cannot be written made the installer hang for days; it now says so within seconds.
 - `autorun.py` and `install.py` say in one line what to do when the add-ins folder cannot be written, instead of showing an error trace. An installed add-in without a readable version is kept; `install.py` replaces it.
