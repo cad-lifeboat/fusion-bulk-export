@@ -778,7 +778,7 @@ def slow_count(manifest):
 
 def csv_cell(value):
     """Keep untrusted cells as text when a spreadsheet opens the CSV."""
-    if isinstance(value, str) and value.startswith(('=', '+', '-', '@', '\t', '\r')):
+    if isinstance(value, str) and value.startswith(('=', '+', '-', '@', '\t', '\r', '\n')):
         return "'" + value
     return value
 
