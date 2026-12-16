@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The report puts recovery steps before timings and notes, explains failed items, unreadable folders, and warnings, and shows each stop reason and its next step once.
+
 - Saving new versions of other files (PDFs, uploads) over an earlier export is much faster in large exports: in a synthetic export with 20,000 of them, the add-in's own work for this went from 110 s to under 1 s.
 - `autorun.py status` shows the step Fusion is in only while an export is running, and `status --json` has it as a fixed number with its seconds.
 - The progress dialog and `autorun.py status` show about how long the rest of the designs will take, once 10 have been exported and when the number of designs is known from an inventory. Designs saved by an earlier run are not counted.

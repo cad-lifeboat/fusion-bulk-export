@@ -510,6 +510,32 @@ def render_html(manifest, run_info, counts):
                'manifest.json.</div>' % esc(finished))
     data = summary(counts or {}, run_info, manifest, '', None)
     out.append('<h2>%s</h2>' % esc(data['headline']))
+    # Put recovery before timings and optional-export notes. A stop's prerequisite
+    # takes priority over item retry advice (especially an account change).
+    from .errors import NEXT_STEP
+    stop_action = NEXT_STEP.get((run_info or {}).get('stopped_code'))
+    opening = []
+    if stop_action:
+        opening.append(stop_action)
+    elif not (run_info or {}).get('stopped_reason') and not was_canceled(run_info or {}):
+        actions = dict.fromkeys(row['next_step'] for row in rows if row['status'] == 'failed')
+        if actions:
+            opening.append('%s failed to export.' % plural(
+                sum(row['status'] == 'failed' for row in rows), 'item'))
+            opening.extend(action for action in actions if action)
+    unreadable = len((run_info or {}).get('discovery_errors') or [])
+    folder_note = '%s could not be read.' % plural(unreadable, 'folder')
+    if unreadable:
+        opening.append(folder_note)
+        if not stop_action:
+            opening.append('Check you can open these folders in Fusion, then export again.'
+                           if unreadable != 1 else next_step('unreadable', ''))
+    step_warnings = sum(bool(row['warnings']) for row in rows)
+    if step_warnings:
+        opening.append('%s exported with warnings. %s' % (
+            plural(step_warnings, 'item'), WARNING_STEP))
+    for note in opening:
+        out.append('<p class="stop">%s</p>' % esc(note))
     if counts:
         out.append(counts_html(counts))
     timing = step_line((manifest.get('runs') or [run_info or {}])[-1])
@@ -521,14 +547,8 @@ def render_html(manifest, run_info, counts):
     if warned(manifest):
         out.append('<div class="counts"><span>Warnings: <b>%d</b></span></div>' % warned(manifest))
     for note in data['notes']:
-        out.append('<p class="muted">%s</p>' % esc(note))
-    if (run_info or {}).get('stopped_reason'):
-        from .errors import NEXT_STEP
-        reason = run_info['stopped_reason'].rstrip()
-        reason += '' if reason.endswith(('.', '?', '!')) else '.'
-        then = (NEXT_STEP.get(run_info.get('stopped_code'))
-                if run_info.get('stopped_code') in ('memory', 'account_changed') else None)
-        out.append('<p class="stop">The run stopped itself: %s</p>' % esc(reason + (' ' + then if then else '')))
+        if note not in opening and not (unreadable and note == folder_note):
+            out.append('<p class="muted">%s</p>' % esc(note))
     designs = [row for row in rows if row['kind'] not in ('file', 'drawing', 'electronics')]
     drawings = [row for row in rows if row['kind'] == 'drawing']
     electronics = [row for row in rows if row['kind'] == 'electronics']
