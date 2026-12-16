@@ -63,7 +63,7 @@ class StallMeter:
         self.done.set()
         try:
             if self.thread is not None and self.thread.ident is not None:
-                self.thread.join()
+                self.thread.join(timeout=0)  # event delivery may be stuck inside Fusion; never wait on it
         finally:
             if self.event is not None:
                 self.app.unregisterCustomEvent(self.name)

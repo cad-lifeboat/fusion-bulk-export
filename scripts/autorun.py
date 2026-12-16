@@ -208,6 +208,15 @@ def windows_launcher(environ=None):
     return None
 
 
+def system_command(command, **kwargs):
+    """Bound short operating-system helpers, never Fusion's export work."""
+    try:
+        return subprocess.run(command, timeout=30, **kwargs)
+    except subprocess.TimeoutExpired:
+        raise SystemExit('A system command did not finish within 30 seconds. Save your work, '
+                         'close Fusion, and run the same command again.') from None
+
+
 def fusion_running(name=None):
     name = name or system()
     for attempt in range(3):
@@ -239,7 +248,7 @@ def launch_fusion(name=None):
             raise SystemExit('Fusion not found; set FUSION_APP to FusionLauncher.exe.')
         subprocess.Popen([str(exe)], close_fds=True)
     else:
-        subprocess.run(['open', '-a', app or 'Autodesk Fusion'], check=True)
+        system_command(['open', '-a', app or 'Autodesk Fusion'], check=True)
 
 
 def alive(installed, now=None):
@@ -1173,7 +1182,7 @@ class FusionProcess:
             command = ['taskkill', '/F', '/IM', 'Fusion360.exe']
         else:
             command = ['pkill', '-KILL', '-x', 'Autodesk Fusion']
-        subprocess.run(command, capture_output=True)
+        system_command(command, capture_output=True)
 
     def end_helpers(self):
         """End the drawing helpers (AcCoreConsole) a Fusion that was ended or crashed left behind: they
@@ -1485,7 +1494,7 @@ def check_progress(operation='check'):
     finally:
         stop.set()
         if thread is not None:
-            thread.join()
+            thread.join(timeout=0)  # terminal output may be blocked; the reporter is a daemon
 
 
 def check(output, names=False, strict=False):
