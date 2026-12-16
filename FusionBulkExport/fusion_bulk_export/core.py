@@ -1926,6 +1926,61 @@ class Exporter:
         return (status == 'skipped' and entry is not None and entry.get('kind') == 'design'
                 and entry.get('attempts', 0) > 0)
 
+    def rename_design(self, entry, file):
+        """Journal each move before touching disk; interrupted moves resume before validation."""
+        plan = entry.get('rename_pending')
+        if plan is None:
+            base = self.names.claim_group(
+                entry['location'], clean(file.name, self.name_limit),
+                design_suffixes(file.versionNumber), 'file:' + str(file.id),
+                free=lambda name: self.free(entry['location'], name, file.id, ()))
+            records = list(entry.get('files') or [])
+            records += [entry[key] for key in ('thumbnail', 'f3z')
+                        if isinstance(entry.get(key), dict) and entry[key].get('path')]
+            prefix = entry['base'] + ' v' + str(entry['version'])
+            moves = {}
+            for info in records:
+                old = info['path']
+                leaf = old.rsplit('/', 1)[-1]
+                if leaf.startswith(prefix):
+                    moves[old] = entry['location'] + '/' + base + leaf[len(entry['base']):]
+            plan = dict(name=file.name, base=base, moves=moves)
+            entry['rename_pending'] = plan
+            self.record(entry)
+        try:
+            for old, new in plan['moves'].items():
+                if old == new:
+                    continue
+                source, target = self.root / old, self.root / new
+                if os.path.lexists(long_path(source)):
+                    if (os.path.lexists(long_path(target))
+                            and not os.path.samefile(long_path(source), long_path(target))):
+                        raise OSError('Rename destination is occupied')
+                    if not os.stat(long_path(source)).st_mode & 0o222:
+                        raise PermissionError('Rename source is read-only')
+                    os.rename(long_path(source), long_path(target))
+                else:
+                    # Only accept our own completed move, never an unrelated destination.
+                    info = next((info for info in entry['files'] +
+                                 [entry.get('thumbnail') or {}, entry.get('f3z') or {}]
+                                 if info.get('path') == old), {})
+                    if not info.get('sha256') or checks.file_sha256(target) != info['sha256']:
+                        raise OSError('Rename destination does not match')
+            for info in entry['files'] + [entry.get('thumbnail') or {}, entry.get('f3z') or {}]:
+                if info.get('path') in plan['moves']:
+                    info['path'] = plan['moves'][info['path']]
+            entry.update(name=plan['name'], base=plan['base'])
+            entry.pop('rename_pending', None)
+            entry.pop('rename_error', None)
+            self.disk_names.pop(entry['location'], None)
+            link_paths(self.manifest)
+            self.record(entry)
+            return True
+        except OSError as error:
+            entry['rename_error'] = type(error).__name__
+            self.record(entry)
+            return False
+
     def export_one(self, hub, project, folders, file, entries, counts):
         """Export one design or save one other file; returns its status. Raises Trouble when
         the run must stop."""
@@ -1939,7 +1994,19 @@ class Exporter:
                 self.retry_electronics if kind == 'electronics' else self.retry_drawings):
             counts['skipped'] += 1
             return 'crashed'
+        renamed = False
+        if entry and kind == 'design' and entry.get('rename_pending'):
+            renamed = self.rename_design(entry, file)
+            if not renamed and entry.get('version') == file.versionNumber:
+                counts['up_to_date'] += 1
+                return 'verified'
+            # A newer version is exported under the new name; a stuck rename must not block it.
+            entry.pop('rename_pending', None)
         if entry and self.valid(entry):
+            if kind == 'design' and entry.get('name') != file.name:
+                renamed = self.rename_design(entry, file)
+            if renamed:
+                counts['renamed'] = counts.get('renamed', 0) + 1
             count = count_key(entry, 'verified')
             counts[count] = counts.get(count, 0) + 1
             self.log('verified ' + key)

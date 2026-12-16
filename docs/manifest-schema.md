@@ -513,6 +513,8 @@ are required on bundles as on file records. The narrative above explains stable 
 | `step_includes_hidden` | boolean or null | optional | Both STEP hidden-body options set; false if unavailable, null if setting failed. |
 | `linked_occurrences` | integer or null | optional | Inserted linked occurrences, or null if unreadable. |
 | `linked_copy` | linkedCopy | optional | See linked_copy in the narrative above or its referenced object table. |
+| `rename_pending` | object | no | A rename of this design's files that was planned but not finished (`name`, `base`, `moves` from old path to new path). The next run finishes it. |
+| `rename_error` | string | no | Error type of the last failed rename of this design's files. Removed when a rename succeeds. |
 <!-- /contract -->
 
 ### toolLibrary fields

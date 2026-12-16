@@ -9,6 +9,8 @@ If status cannot read a damaged manifest, it still prints one JSON object with
 the facts read so far, writes the warning to stderr, and exits with code 1.
 
 counts holds result run counts, falling back to the last manifest run.
+renamed counts up-to-date designs whose exported files followed a changed name;
+these designs also count in up_to_date, with no export.
 groups counts manifest entries by kind and status, including journal entries.
 bytes totals completed files. drawing_run and electronics_run hold exported,
 up_to_date, crashed, and skipped counts. moved, removed, tool_libraries, and memory
