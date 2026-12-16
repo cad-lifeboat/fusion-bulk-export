@@ -3,6 +3,7 @@
 ## Unreleased
 
 - On Windows, trying a partly exported design again keeps its finished files even when their paths are longer than 260 characters.
+- Trying a partly exported design again also keeps its finished files when the output folder is on a mapped network drive or reached through a link. They were exported again before.
 - On Windows, the add-in no longer shares its system-call settings with other add-ins in Fusion.
 - The report puts recovery steps before timings and notes, explains failed items, unreadable folders, and warnings, and shows each stop reason and its next step once.
 - On Windows, the check whether a crashed export still holds the output folder no longer cuts off process handles, which could have given a wrong answer.

@@ -14,6 +14,7 @@ from types import SimpleNamespace as NS
 
 from tests import fake_adsk as fake
 fake.install()
+from fusion_bulk_export import names
 from fusion_bulk_export import checks, f3z, report
 from fusion_bulk_export.core import Exporter
 from fusion_bulk_export.fusion import FusionAdapter
@@ -95,5 +96,25 @@ class LongPathRunTests(unittest.TestCase):
                 links.feed(page.read_text(encoding='utf-8'))
                 self.assertTrue(any(len(str(root / path)) > 260 for path in links.paths))
                 for path in links.paths:
-                    self.assertTrue(os.path.exists(Extended(str(root / path))))
+                    self.assertTrue(os.path.exists(Extended(names.long_path(root / path))))
                 self.assertTrue(guarded)
+
+
+class LinkedOutputTests(unittest.TestCase):
+    def setUp(self):
+        from tests.fusion_time import use_virtual_time
+        use_virtual_time(self)
+
+    @unittest.skipIf(sys.platform == 'win32', 'links need special rights; CI reaches its folder by a short name')
+    def test_output_folder_reached_through_a_link_keeps_finished_files(self):
+        # As with a mapped network drive: the real location differs from the path given.
+        with tempfile.TemporaryDirectory() as temporary:
+            real = Path(temporary) / 'real'
+            real.mkdir()
+            link = Path(temporary) / 'link'
+            link.symlink_to(real, target_is_directory=True)
+            data = fake.data([fake.File('Part', 'part')])
+            adapter = FusionAdapter(NS(documents=fake.Documents()))
+            Exporter(link, adapter).run(data, step=False)
+            Exporter(link, adapter).run(data, step=True)
+            self.assertIn('archive', adapter.keep_roles)
