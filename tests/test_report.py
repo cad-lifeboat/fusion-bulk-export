@@ -193,7 +193,7 @@ class ReportTests(unittest.TestCase):
         from html import escape
         from html.parser import HTMLParser
         from urllib.parse import unquote, urlsplit
-        name = '<script>&"` javascript:alert(1) 雪\u202e\u200b' + "'" + 'x' * 10000
+        name = '<script>alert(1)</script>&"` javascript:alert(1) 雪\u202e\u200b' + "'" + 'x' * 10000
         path = 'javascript:part/#?% space/雪`"' + "'" + '.f3d'
         item = entry(name, 'done', files=[path], path=[name])
         item.update(hub=name, project=name, thumbnail=dict(path=path))
@@ -214,6 +214,56 @@ class ReportTests(unittest.TestCase):
             self.assertEqual(urlsplit(url).query, '')
             self.assertEqual(unquote(url), path)
         self.assertNotIn('<script>', page)
+
+    def test_file_links_open_the_saved_file(self):
+        from html.parser import HTMLParser
+        from urllib.parse import unquote, urljoin, urlsplit
+
+        class Links(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.urls = []
+
+            def handle_starttag(self, tag, attrs):
+                if tag == 'a':
+                    self.urls.extend(value for key, value in attrs if key == 'href')
+
+        # Synthetic names only; include a literal percent escape to catch double decoding.
+        paths = ['Hub/Proj/space # % ? 雪.f3d', 'Hub/Proj/literal%23.f3d']
+        for number, path in enumerate(paths):
+            target = self.root / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(bytes([number]))
+        page = report.render_html(dict(entries=[entry('Synthetic', 'done', files=paths)]), {}, {})
+        parsed = Links()
+        parsed.feed(page)
+        self.assertEqual(len(parsed.urls), 4)  # List and picture views.
+        for url, path in zip(parsed.urls, paths * 2):
+            self.assertEqual(urlsplit(url).scheme, '')
+            self.assertFalse(urlsplit(url).query or urlsplit(url).fragment)
+            self.assertNotIn(' ', url)
+            resolved = urlsplit(urljoin((self.root / 'index.html').as_uri(), url))
+            self.assertEqual(Path(unquote(resolved.path)), self.root / path)
+            self.assertEqual(Path(unquote(resolved.path)).read_bytes(), (self.root / path).read_bytes())
+
+    def test_optional_problem_and_link_sections(self):
+        plain = entry('Synthetic', 'done')
+        failed = entry('Synthetic failure', 'failed', 'Synthetic reason')
+        assembly = entry('Synthetic assembly', 'done')
+        assembly.update(id='assembly', references=[dict(id='missing', name='Synthetic part')])
+        for entries, has_failure, has_links in [
+                ([], False, False), ([plain], False, False),
+                ([failed], True, False), ([assembly], False, True),
+                ([failed, assembly], True, True)]:
+            with self.subTest(count=len(entries), failure=has_failure, links=has_links):
+                page = report.render_html(dict(entries=entries), {}, {})
+                self.assertEqual('class="stop"' in page, has_failure)
+                self.assertEqual('Synthetic reason' in page, has_failure)
+                self.assertEqual('<h2>Assemblies with inserted designs</h2>' in page, has_links)
+                self.assertEqual('No items to list.' in page, not entries)
+                if not entries:
+                    self.assertNotIn('<script', page)
+                    self.assertTrue(page.endswith('</body></html>\n'))
 
     def test_results_escape_names_in_text_and_attributes(self):
         from html import escape
@@ -236,8 +286,9 @@ class ReportTests(unittest.TestCase):
         # All names and paths here are synthetic. Read with newline='' so embedded
         # CR, LF, and CRLF are checked without universal-newline translation.
         names = ['comma,name', 'quote"name', 'line\nname', 'line\rname',
-                 'line\r\nname', '=1+1', '+1+1', '-1+1', '@SUM(1)',
-                 '\n=1+1', '雪 العربية Ελληνικά 😀']
+                 'line\r\nname', 'tab\tname', '\tname', '=1+1', '+1+1', '-1+1', '@SUM(1)',
+                 '\n=1+1', '\r=1+1', '\r\n=1+1', '\t=1+1',
+                 '雪 العربية Ελληνικά 😀']
         self.manifest = dict(entries=[
             entry(names[n % len(names)] + str(n), 'failed', 'Synthetic failure',
                   path=[names[n % len(names)]])
@@ -248,7 +299,9 @@ class ReportTests(unittest.TestCase):
         saved = json.loads(manifest_path.read_text(encoding='utf-8'))
         page, table = self.write()
         html_data = page.read_bytes()
-        self.assertLess(len(html_data), 32 * 1024 * 1024)
+        # Measured at 8,823,809 bytes for these 20,000 synthetic rows.
+        # Allow layout changes while catching accidental repeated page content.
+        self.assertLess(len(html_data), 12 * 1024 * 1024)
         text = html_data.decode('utf-8')
         self.assertIn('Failed: <b>20000</b>', text)
         self.assertIn('In this folder: 0 designs exported, 20000 failed, 0 skipped', text)
@@ -259,9 +312,12 @@ class ReportTests(unittest.TestCase):
         data = table.read_bytes()
         self.assertTrue(data.startswith(b'\xef\xbb\xbf'))
         with table.open(encoding='utf-8-sig', newline='') as stream:
-            reader = csv.DictReader(stream)
-            columns = reader.fieldnames
-            rows = list(reader)
+            reader = csv.reader(stream)
+            columns = next(reader)
+            raw_rows = list(reader)
+        for row in raw_rows:
+            self.assertEqual(len(row), len(columns))
+        rows = [dict(zip(columns, row)) for row in raw_rows]
         self.assertEqual(len(rows), len(saved['entries']))
         self.assertEqual(sum(r['status'] == 'failed' for r in rows),
                          sum(e['status'] == 'failed' for e in saved['entries']))
