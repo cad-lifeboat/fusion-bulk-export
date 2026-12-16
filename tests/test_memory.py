@@ -388,6 +388,16 @@ class GuardRuleTests(unittest.TestCase):
         stopped, _ = guard_run(samples, start, step=10.0)
         self.assertEqual(stopped, 30 + core.MEMORY_SUSTAIN_CHECKS)
 
+    def test_short_spikes_reset_before_a_lasting_high_sample(self):
+        start = dict(rss=GB, total=MAC_8GB)
+        high = dict(start, rss=7 * GB)
+        # Past the warm-up, each six-check spike spans only 25 seconds.
+        # A calm check must reset it, even after many such spikes.
+        samples = [start] * 25 + ([high] * 6 + [start]) * 10
+        self.assertIsNone(guard_run(samples, start, step=5.0)[0])
+        stopped, _ = guard_run(samples + [high] * 7, start, step=5.0)
+        self.assertEqual(stopped, len(samples) + 7)  # exactly 30 seconds
+
     def test_never_in_the_first_25_items(self):
         big = dict(rss=7 * GB, total=MAC_8GB)  # Fusion alone holds 7 of 8 GB from the first item
         stopped, _ = guard_run([big] * 100, dict(rss=GB, total=MAC_8GB), step=60.0)
