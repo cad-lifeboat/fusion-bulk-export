@@ -100,7 +100,7 @@ class InventoryTests(unittest.TestCase):
     def assert_saved_counts(self, data, **kwargs):
         with tempfile.TemporaryDirectory() as directory:
             result = inventory(data, self.log, output=Path(directory), **kwargs)
-            saved = json.loads((Path(directory) / 'inventory.json').read_text())
+            saved = json.loads((Path(directory) / 'inventory.json').read_text(encoding='utf-8'))
         self.assertEqual(saved, result)
         from tests.test_manifest_schema import validate
         schema = json.loads((Path(__file__).resolve().parents[1] /
