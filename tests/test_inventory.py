@@ -1,5 +1,7 @@
 """Inventory traversal regressions, using synthetic account data only."""
 import json
+import os
+import time
 import sys
 import tempfile
 import unittest
@@ -17,6 +19,53 @@ class InventoryTests(unittest.TestCase):
     def setUp(self):
         self.log = NS(write=lambda line: self.lines.append(line))
         self.lines = []
+
+    def test_progress_within_one_project(self):
+        ticks = iter(range(10000))
+        with patch('fusion_bulk_export.autorun.time.monotonic', side_effect=lambda: next(ticks)):
+            result = inventory(fake.data([fake.File(identity=str(n)) for n in range(20)]), self.log)
+        self.assertGreater(len(self.lines), 4)
+        self.assertEqual(result['counts']['files'], 20)
+        self.assertTrue(all(line.startswith('inventory') for line in self.lines))
+        from fusion_bulk_export.autorun import Log
+        with tempfile.TemporaryDirectory() as directory:
+            disk_log = Log(Path(directory))
+            for line in self.lines:
+                disk_log.write(line)
+            lines = (Path(directory) / 'autorun.log').read_text().splitlines()
+            self.assertEqual(len(lines), len(self.lines))
+
+    @unittest.skipUnless(os.environ.get('INVENTORY_BENCHMARK'), 'explicit million-file benchmark')
+    def test_million_file_inventory(self):
+        # Reuse synthetic folder contents; the inventory must still produce one million entries.
+        folders = [fake.folder(identity=str(n), files=[
+            fake.File(identity=str(i), extension='pdf' if i % 2 else 'f3d')
+            for i in range(100)]) for n in range(50)]
+        projects = [NS(id=str(n), name='Synthetic', rootFolder=fake.folder(folders=folders))
+                    for n in range(200)]
+        class Broken:
+            id, name = 'broken', 'Synthetic'
+            @property
+            def rootFolder(self):
+                raise RuntimeError('unavailable')
+        projects.insert(0, Broken())
+        data = NS(dataHubs=fake.Collection(NS(id='hub', name='Synthetic',
+                                            dataProjects=fake.Collection(*projects))))
+        started = time.monotonic()
+        with tempfile.TemporaryDirectory() as directory:
+            result = inventory(data, self.log, output=Path(directory))
+            saved = json.loads((Path(directory) / 'inventory.json').read_text(encoding='utf-8'))
+        elapsed = time.monotonic() - started
+        self.assertEqual(saved, result)
+        self.assertEqual(result['counts']['files'], 1000000)
+        self.assertEqual(result['counts']['designs'], 500000)
+        self.assertEqual(result['counts']['unreadable'], 1)
+        self.assertIn('1000000 files', self.lines[-1])
+        import resource
+        peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
+        print('Inventory benchmark: %.2f seconds, %.1f MiB peak RSS' % (elapsed, peak))
+        self.assertLess(elapsed, 1200)
+        self.assertLess(peak, 2048)
 
     def test_documented_fields_match_representative_inventory(self):
         assembly = fake.File(identity='assembly', references=True)
@@ -271,7 +320,7 @@ class InventoryTests(unittest.TestCase):
             manifest = output / 'manifest.json'
             manifest.write_bytes(b'preserved export')
             result = inventory(fake.data([fake.File()]), self.log, output=output)
-            self.assertEqual(json.loads((output / 'inventory.json').read_text())['counts'], result['counts'])
+            self.assertEqual(json.loads((output / 'inventory.json').read_text(encoding='utf-8'))['counts'], result['counts'])
             self.assertEqual(manifest.read_bytes(), b'preserved export')
 
     def test_interrupted_checkpoint_keeps_previous_json_readable(self):
@@ -283,15 +332,46 @@ class InventoryTests(unittest.TestCase):
             core.atomic_write(target, previous)
 
             def interrupt(temporary, destination):
-                self.assertEqual(json.loads(target.read_text()), previous)
+                self.assertEqual(json.loads(target.read_text(encoding='utf-8')), previous)
                 # The replacement is already complete JSON before publication.
-                self.assertEqual(json.loads(Path(temporary).read_text())['counts']['files'], 1)
+                self.assertEqual(json.loads(Path(temporary).read_text(encoding='utf-8'))['counts']['files'], 1)
                 raise KeyboardInterrupt()
 
             with patch.object(core, 'replace_manifest', side_effect=interrupt):
                 with self.assertRaises(KeyboardInterrupt):
                     inventory(fake.data([fake.File()]), self.log, output=output)
-            self.assertEqual(json.loads(target.read_text()), previous)
+            self.assertEqual(json.loads(target.read_text(encoding='utf-8')), previous)
+
+    def test_killed_writer_keeps_old_inventory(self):
+        import subprocess
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / 'inventory.json'
+            target.write_text('{"old": true}')
+            script = """
+import os, sys
+from tests import fake_adsk
+fake_adsk.install()
+from fusion_bulk_export import core
+real_open = open
+class Interrupted:
+    def __enter__(self):
+        self.stream = real_open(sys.argv[1] + '.tmp', 'w')
+        return self
+    def __exit__(self, *args):
+        self.stream.close()
+    def write(self, value):
+        self.stream.write(value[:len(value)//2])
+        self.stream.flush()
+        os._exit(19)
+core.open = lambda *args, **kwargs: Interrupted()
+core.atomic_write(sys.argv[1], {'files': list(range(10000))})
+"""
+            process = subprocess.run([sys.executable, '-c', script, str(target)],
+                                     capture_output=True, timeout=30)
+            self.assertEqual(process.returncode, 19)
+            self.assertEqual(json.loads(target.read_text(encoding='utf-8')), {'old': True})
+            with self.assertRaises(json.JSONDecodeError):
+                json.loads(Path(str(target) + '.tmp').read_text(encoding='utf-8'))
 
     def test_inventory_and_export_reuse_the_same_output(self):
         from tests import test_autorun

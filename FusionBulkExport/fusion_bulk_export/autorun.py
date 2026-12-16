@@ -482,9 +482,17 @@ def inventory(data, log, stop=lambda: False, output=None):
     between files and folders as well as projects, including folders with no files.
     """
     hubs, errors, stopped = {}, [], False
+    progress_at = time.monotonic()
+    progress_context = None
+    file_count = 0
 
     def cancelled():
-        nonlocal stopped
+        nonlocal stopped, progress_at
+        current = time.monotonic()
+        if progress_context is not None and current - progress_at >= 3:
+            log.write('inventory hub %d/%d project %d/%d: %s'
+                      % (*progress_context, plural(file_count, 'file')))
+            progress_at = current
         adsk.doEvents()
         stopped = stopped or bool(stop())
         return stopped
@@ -514,6 +522,8 @@ def inventory(data, log, stop=lambda: False, output=None):
             if cancelled():
                 break
             p = h['projects'][str(project.id)] = dict(name=project.name, files=[])
+            progress_context = (hub_number, len(hub_list), project_number, len(projects))
+            file_count = 0
             view = _one_project(hub, project)
             for _, _, path, file in walk(view, unreadable, cancelled=cancelled):
                 item = dict(id=str(file.id), name=file.name, path=path, folder_ids=path.ids,
@@ -524,6 +534,7 @@ def inventory(data, log, stop=lambda: False, output=None):
                     if problems:
                         item.update(references_unreadable=True, references_error=problems[0])
                 p['files'].append(item)
+                file_count += 1
             log.write('inventory hub %d/%d project %d/%d: %s'
                       % (hub_number, len(hub_list), project_number, len(projects), plural(len(p['files']), 'file')))
             if output is not None:
@@ -715,6 +726,7 @@ def run_settings(app, settings, beside, hooks=None):
         if mode == 'inventory':
             listing = inventory(data, log, stop=cancelled, output=output)
             log.result['counts'] = listing['counts']
+            log.result['discovery_errors'] = len(listing['unreadable'])
             log.result['cancelled'] = log.result['canceled'] = bool(listing.get('stopped'))
         else:
             exporter = Exporter(output, FusionAdapter(app), error_callback=log.error)
