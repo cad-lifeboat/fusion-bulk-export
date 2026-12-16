@@ -941,8 +941,8 @@ class ProtocolPromisesTests(JobTestCase):
         self.assertEqual((status['state'], status['reason'], status['exit_code']),
                          ('failed', 'account_changed', 1))
         self.assertEqual(status['message'],
-                         'A design changed while it was exported; do not resubmit; '
-                         'check its version history in Fusion.')
+                         'A design changed while it was exported. Check its version history '
+                         'in Fusion before submitting the job again.')
 
     def test_failed_items_still_finish_done(self):
         status = self.service.new_status('j', 'running')
