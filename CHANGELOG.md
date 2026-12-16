@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The `stop` message and the `account_changed` job message now say what the docs say: the export pauses between export steps, and a changed design's version history should be checked before the job is sent again.
 - Designs open in Fusion with unsaved changes, or with another version open, no longer count toward the five failures in a row that pause an export.
 - A check that fails (a process list, a heartbeat being written, a locked file) no longer counts as "gone". Before, it could let a second export start in the same folder, let an installer replace an add-in that was exporting, end a drawing helper whose Fusion still ran, or drop the record of earlier exports. Now the check is repeated briefly, and if it keeps failing the command says so and stops.
 - The installers in the download no longer lose the add-in that was there when copying fails, and refuse to install while an export runs. On Windows, an add-ins folder that cannot be written made the installer hang for days; it now says so within seconds.

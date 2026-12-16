@@ -710,6 +710,16 @@ class TerminalResultTests(unittest.TestCase):
                 with contextlib.redirect_stdout(io.StringIO()):
                     self.assertEqual(self.launcher.wait(self.root, self.root, 60, sleep=complete, clock=lambda: 0), 0)
 
+    def test_stop_message_says_between_export_steps(self):
+        import contextlib
+        import io
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(self.launcher.main(['stop', str(self.root)]), 0)
+        self.assertTrue((self.root / 'STOP').is_file())
+        self.assertEqual(out.getvalue(),
+                         'STOP set; the export pauses between export steps. Run export again to resume.\n')
+
     def test_non_memory_stops_return_failure(self):
         import contextlib
         import io
