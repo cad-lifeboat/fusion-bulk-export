@@ -229,6 +229,16 @@ class AutorunTests(unittest.TestCase):
         self.assertEqual(report['text_commands'], ['Fusion.ExportArchive  Archive things'])
         self.assertTrue(all(file.calls == 0 for file in self.files))
 
+    def test_diagnostics_keep_a_failing_command_message_out(self):
+        # Fusion's error text can name the open design or the output folder.
+        def command(_):
+            raise RuntimeError('PRIVATE_DESIGN in PRIVATE_FOLDER')
+        self.app.executeTextCommand = command
+        self.run_with(mode='diagnostics')
+        text = (self.output / 'diagnostics.json').read_text(encoding='utf-8')
+        self.assertNotIn('PRIVATE', text)
+        self.assertEqual(json.loads(text)['text_commands'], ['unavailable: RuntimeError'])
+
     def test_unknown_selections_fail_before_export_even_with_limit(self):
         cases = [
             dict(projects=['missing']),
