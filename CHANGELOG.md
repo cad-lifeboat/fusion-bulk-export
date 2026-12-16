@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.2
 
 - `autorun.py export` with a `--folder` that does not exist now says so before it exports anything. With `--limit`, or when its whole project was chosen too, it was left out without a word.
 - An export that runs longer than 12 hours keeps its output folder to itself. Until now a second export could start in the same folder after that time.
