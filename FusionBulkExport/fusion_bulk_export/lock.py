@@ -38,8 +38,11 @@ def process_alive(pid):
     if sys.platform == 'win32':
         try:
             import ctypes
-            kernel32 = ctypes.windll.kernel32
+            # Not ctypes.windll: other add-ins in Fusion share that one and its argument types.
+            kernel32 = ctypes.WinDLL('kernel32')
             kernel32.OpenProcess.restype = ctypes.c_void_p
+            kernel32.GetExitCodeProcess.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_ulong)]
+            kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
             handle = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
             if not handle:
                 return kernel32.GetLastError() == 5  # access denied: it exists
@@ -69,7 +72,7 @@ def process_identity(pid):
         if sys.platform == 'win32':
             import ctypes
             from ctypes import wintypes
-            kernel = ctypes.windll.kernel32
+            kernel = ctypes.WinDLL('kernel32')  # our own, as in process_alive
             kernel.OpenProcess.restype = ctypes.c_void_p
             kernel.CloseHandle.argtypes = [ctypes.c_void_p]
             kernel.GetProcessTimes.argtypes = [ctypes.c_void_p] + [ctypes.POINTER(wintypes.FILETIME)] * 4

@@ -298,3 +298,121 @@ class RecoverySaveOrderingTests(Base):
         _, counts = self.run_export(data)
         self.assertEqual(counts['up_to_date'], 1)
         self.assertEqual(counts['exported'], 0)
+
+
+class ProcessCrashTests(Base):
+    @unittest.skipUnless(os.name == 'posix', 'requires SIGKILL')
+    def test_killed_owner_is_hidden_then_recovered_by_export(self):
+        import subprocess
+        import sys
+        from fusion_bulk_export.lock import FolderLock, FolderBusy
+        from fusion_bulk_export.checks import check_folder
+        from tests.test_timing import launcher
+
+        data = fake.data([fake.File('Part', 'part')])
+        self.run_export(data)
+        child = subprocess.Popen([sys.executable, '-u', '-c',
+            "import sys, time; import tests; "
+            "from fusion_bulk_export.lock import FolderLock; "
+            "from pathlib import Path; import json; "
+            "lock = FolderLock(sys.argv[1]); lock.acquire(); "
+            "Path(sys.argv[1], 'progress.json').write_text("
+            "json.dumps(dict(step='open', started=time.time()))); "
+            "print('ready', flush=True); sys.stdin.read()", str(self.root)],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        try:
+            self.assertEqual(child.stdout.readline().strip(), 'ready')
+            before = (self.root / 'export.lock').read_bytes()
+            with self.assertRaises(FolderBusy):
+                FolderLock(self.root).acquire()
+            self.assertEqual((self.root / 'export.lock').read_bytes(), before)
+            self.assertIsNotNone(launcher.live_progress(self.root))
+            self.assertEqual(check_folder(self.root)['failed_checks'], 0)
+            child.kill()
+            child.wait(timeout=10)
+            facts = {}
+            self.assertFalse(any(line.startswith('Current step:')
+                                 for line in launcher.summary(self.root, facts)))
+            self.assertNotIn('current_step', facts)
+            self.assertEqual((self.root / 'export.lock').read_bytes(), before)
+            self.assertEqual(check_folder(self.root)['failed_checks'], 0)
+            _, counts = self.run_export(data)
+            self.assertEqual(counts['up_to_date'], 1)
+            self.assertFalse((self.root / 'export.lock').exists())
+            self.assertIsNone(launcher.live_progress(self.root))
+        finally:
+            if child.poll() is None:
+                child.kill()
+            child.communicate(timeout=10)
+
+    def test_remote_owner_respected_until_age_limit(self):
+        import json
+        import socket
+        import time
+        from fusion_bulk_export.lock import FolderBusy, STALE_SECONDS
+        from fusion_bulk_export.checks import check_folder
+        from tests.test_timing import launcher
+
+        data = fake.data([fake.File('Part', 'part')])
+        self.run_export(data)
+        now = time.time()
+        path = self.root / 'export.lock'
+        owner = dict(pid=123, host=socket.gethostname() + '-other', started=now)
+        path.write_text(json.dumps(owner))
+        (self.root / 'progress.json').write_text(json.dumps(dict(step='open', started=now)))
+        with patch('fusion_bulk_export.lock.process_alive', side_effect=AssertionError('remote PID')):
+            with self.assertRaises(FolderBusy):
+                self.run_export(data)
+            self.assertEqual(json.loads(path.read_text()), owner)
+            self.assertIsNotNone(launcher.live_progress(self.root))
+            self.assertEqual(check_folder(self.root)['failed_checks'], 0)
+            owner['started'] = now - STALE_SECONDS - 1
+            path.write_text(json.dumps(owner))
+            self.assertIsNone(launcher.live_progress(self.root))
+            _, counts = self.run_export(data)
+        self.assertEqual(counts['up_to_date'], 1)
+        self.assertFalse(path.exists())
+
+
+class WindowsProcessTests(unittest.TestCase):
+    def test_exit_checks_keep_full_width_handles_and_close_them(self):
+        import ctypes
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from fusion_bulk_export.lock import process_alive
+
+        handle = 2 ** 40 + 123
+        kernel = SimpleNamespace(OpenProcess=Mock(return_value=handle),
+                                 GetExitCodeProcess=Mock(), CloseHandle=Mock(),
+                                 GetLastError=Mock(return_value=87))
+        with patch('fusion_bulk_export.lock.sys.platform', 'win32'), patch.object(
+                ctypes, 'WinDLL', Mock(return_value=kernel), create=True):
+            for code, success, expected in ((259, True, True), (0, True, False), (0, False, True)):
+                with self.subTest(code=code, success=success):
+                    def exit_code(value, pointer):
+                        self.assertEqual(value, handle)
+                        pointer._obj.value = code
+                        return success
+                    kernel.GetExitCodeProcess.side_effect = exit_code
+                    self.assertEqual(process_alive(123), expected)
+                    self.assertEqual(kernel.GetExitCodeProcess.argtypes,
+                                     [ctypes.c_void_p, ctypes.POINTER(ctypes.c_ulong)])
+                    self.assertEqual(kernel.CloseHandle.argtypes, [ctypes.c_void_p])
+                    kernel.CloseHandle.assert_called_with(handle)
+            kernel.OpenProcess.return_value = 0
+            for error, expected in ((5, True), (87, False)):
+                kernel.GetLastError.return_value = error
+                self.assertEqual(process_alive(123), expected)
+            kernel.OpenProcess.side_effect = OSError('unavailable')
+            self.assertTrue(process_alive(123))
+
+    def test_real_processes(self):
+        # On every system, with no fake: this one runs, a finished child does not.
+        import subprocess
+        import sys
+        from fusion_bulk_export.lock import process_alive, process_identity
+        self.assertTrue(process_alive(os.getpid()))
+        self.assertTrue(process_identity(os.getpid()))
+        child = subprocess.Popen([sys.executable, '-c', ''])
+        child.wait(timeout=60)
+        self.assertFalse(process_alive(child.pid))
