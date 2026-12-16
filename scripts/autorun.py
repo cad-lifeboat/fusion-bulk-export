@@ -76,6 +76,7 @@ within 50 designs of a start ends the command with status 75 and one line saying
 --restart-fusion=force also ends a Fusion that does not quit within 60 s.
 """
 import argparse
+import contextlib
 import glob
 import importlib.util
 import json
@@ -87,6 +88,7 @@ import re
 import subprocess
 import sys
 import time
+import threading
 
 REPO = Path(__file__).resolve().parent.parent
 
@@ -1427,6 +1429,31 @@ def reset(installed):
     return 0
 
 
+@contextlib.contextmanager
+def check_progress():
+    """Keep a terminal responsive even while one large file is being read."""
+    completed = [0]
+    stop = threading.Event()
+
+    def report():
+        while not stop.wait(10):
+            print('Still checking: %s items checked.' % format(completed[0], ','), flush=True)
+
+    terminal = sys.stdout.isatty()
+    thread = None
+    if terminal:
+        print('Checking exported files. Reading every file in full; Ctrl-C stops the check.',
+              flush=True)
+        thread = threading.Thread(target=report, daemon=True)
+        thread.start()
+    try:
+        yield completed
+    finally:
+        stop.set()
+        if thread is not None:
+            thread.join()
+
+
 def check(output, names=False, strict=False):
     """Check this folder: every exported file again, without Fusion. Counts only unless names."""
     checks = package_checks()
@@ -1453,6 +1480,7 @@ def check(output, names=False, strict=False):
         return 'other'
 
     def show(number, entry, line, problems, notes):
+        completed[0] += 1
         kind = entry.get('kind')
         label = entry.get('name') if names else ('file %d' if kind == 'file' else 'tool library %d'
                                                  if kind == 'tool_library' else 'design %d') % number
@@ -1465,7 +1493,11 @@ def check(output, names=False, strict=False):
                     examples.append('%s: %s %s' % (
                         label, level, message if names else checks.public_diagnostic(message)))
     try:
-        totals = checks.check_folder(output, strict=strict, show=show)
+        with check_progress() as completed:
+            totals = checks.check_folder(output, strict=strict, show=show)
+    except KeyboardInterrupt:
+        print('Check stopped. No files were changed.', flush=True)
+        return INTERRUPTED
     except ValueError as error:  # a manifest this version cannot read (checks.UnknownSchema), or not JSON
         print('Could not check this folder: %s' % (error if isinstance(error, checks.UnknownSchema)
                                                    else type(error).__name__))
