@@ -190,6 +190,37 @@ class LauncherTests(unittest.TestCase):
         self.assertEqual(tree(addins / 'FusionBulkExport'), self.expected())
         self.assertEqual(sorted(os.listdir(str(addins))), ['FusionBulkExport'])
 
+    @unittest.skipIf(platform.system() == 'Windows' or not shutil.which('bash'), 'needs bash')
+    def test_mac_launcher_refuses_busy_and_rolls_back_failed_activation(self):
+        import time
+        addins = install.addins_dir('Darwin', {'HOME': str(self.home)})
+        installed = install.install(addins, self.folder / 'FusionBulkExport')
+        before = install.content_hash(installed)
+        beat = installed / 'autorun.alive'
+        beat.write_text('{"busy": "job"}')
+        env = dict(os.environ, HOME=str(self.home))
+        def run():
+            return subprocess.run(['bash', str(self.folder / 'Install (macOS).command')],
+                                  stdin=subprocess.DEVNULL, capture_output=True, text=True, env=env, timeout=60)
+        self.assertEqual(run().returncode, 1)
+        self.assertEqual(install.content_hash(installed), before)
+        os.utime(beat, (time.time() - 60, time.time() - 60))
+        commands = self.base / 'commands'
+        commands.mkdir()
+        move = commands / 'mv'
+        move.write_text('#!/bin/bash\ncase "$1" in *-installing.*) exit 1;; esac\nexec "' +
+                        shutil.which('mv') + '" "$@"\n')
+        move.chmod(0o755)
+        env['PATH'] = str(commands) + os.pathsep + os.environ['PATH']
+        result = run()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('Close Fusion', result.stdout)
+        self.assertEqual(install.content_hash(installed), before)
+        self.assertEqual(list(addins.iterdir()), [installed])
+        env['PATH'] = os.environ['PATH']
+        self.assertEqual(run().returncode, 0)
+        self.assertEqual(list(addins.iterdir()), [installed])
+
     def test_the_zip_carries_the_stamp_install_py_writes(self):
         shipped = install.read_stamp(self.folder / 'FusionBulkExport')
         self.assertEqual(shipped, install.stamp(ROOT / 'FusionBulkExport'))
@@ -236,7 +267,7 @@ class InterruptedInstallTests(unittest.TestCase):
                     raise PermissionError('files open')
                 return rename(path, destination)
             with patch.object(Path, 'rename', fail):
-                with self.assertRaises(PermissionError):
+                with self.assertRaisesRegex(SystemExit, 'Close Fusion'):
                     install.install(target, source)
             self.assertEqual(install.content_hash(installed), before)
 
@@ -269,3 +300,45 @@ class BusyInstallTests(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 install.install(root / 'target', source)
             self.assertEqual(install.content_hash(installed), before)
+
+class SetupEdgeTests(InstallTests):
+    def test_platform_folders_with_spaces_and_non_latin_home(self):
+        for system, key in (('Darwin', 'HOME'), ('Windows', 'APPDATA')):
+            target = install.addins_dir(system, {key: str(self.base / system / '家 space')})
+            installed = install.install(target, self.source, self.license)
+            self.assertEqual(install.content_hash(installed), install.content_hash(self.source))
+
+    def test_file_in_place_of_addins_has_a_plain_retry_message(self):
+        self.target.write_text('keep')
+        with self.assertRaisesRegex(SystemExit, 'check that the add-ins folder is writable'):
+            install.install(self.target, self.source)
+        self.assertEqual(self.target.read_text(), 'keep')
+        # A corrected target works on the next attempt.
+        self.target.rename(self.base / 'kept-file')
+        install.install(self.target, self.source)
+
+    def test_copy_failure_keeps_old_copy_and_cleans_staging_then_retry_works(self):
+        from unittest.mock import patch
+        installed = install.install(self.target, self.source)
+        before = install.content_hash(installed)
+        with patch.object(install.shutil, 'copy2', side_effect=PermissionError):
+            with self.assertRaisesRegex(SystemExit, 'run scripts/install.py again'):
+                install.install(self.target, self.source)
+        self.assertEqual(install.content_hash(installed), before)
+        self.assertEqual(list(self.target.iterdir()), [installed])
+        install.install(self.target, self.source)
+
+    def test_stale_busy_heartbeat_does_not_block_retry(self):
+        installed = install.install(self.target, self.source)
+        beat = installed / 'autorun.alive'
+        beat.write_text('{"busy": "job"}')
+        os.utime(beat, (1, 1))
+        install.install(self.target, self.source)
+
+    def test_interrupted_staging_is_replaced_on_retry(self):
+        installed = install.install(self.target, self.source)
+        staging = self.target / '.FusionBulkExport-installing'
+        staging.mkdir()
+        (staging / 'partial').write_text('partial')
+        install.install(self.target, self.source)
+        self.assertEqual(list(self.target.iterdir()), [installed])

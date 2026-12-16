@@ -126,7 +126,7 @@ def version_key(version):
     if not version:
         return None
     import re
-    return tuple(int(number) for number in re.findall(r'\d+', str(version)))
+    return tuple(int(number) for number in re.findall(r'\d+', str(version))) or None
 
 
 def addins_dir(system=None, environ=None):
@@ -186,8 +186,12 @@ def recover(target):
 
 
 def install(target, source=SOURCE, license_file=ROOT / 'LICENSE', preserve_runtime=False):
-    with exclusive(target, 'install'):
-        return _install(target, source, license_file, preserve_runtime)
+    try:
+        with exclusive(target, 'install'):
+            return _install(target, source, license_file, preserve_runtime)
+    except OSError:
+        raise SystemExit('Cannot install the add-in. Close Fusion, check that the add-ins folder is writable, '
+                         'and run scripts/install.py again.') from None
 
 
 def _install(target, source=SOURCE, license_file=ROOT / 'LICENSE', preserve_runtime=False):

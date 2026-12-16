@@ -318,7 +318,10 @@ def choose_addin(installed, source=None):
             and mine_key and theirs_key and mine_key >= theirs_key):
         return True, 'Repairing an incomplete installed add-in from this checkout (%s).' % mine
 
-    if mine_key is not None and theirs_key is not None and mine_key > theirs_key:
+    if mine_key is None or theirs_key is None:
+        return False, ('The installed add-in has an unknown version; kept it. '
+                       'Run scripts/install.py to replace it with this checkout.')
+    if mine_key > theirs_key:
         return True, 'Updating the installed add-in %s to %s from this checkout.' % (theirs, mine)
     if mine_key != theirs_key:
         return False, ('Using the installed add-in %s: it is newer than this checkout (%s) and is never '
@@ -328,6 +331,14 @@ def choose_addin(installed, source=None):
 
 
 def update_addin(installed, source=None):
+    try:
+        return _update_addin(installed, source)
+    except OSError:
+        raise SystemExit('Cannot read or update the add-in. Close Fusion, check that the add-ins folder is '
+                         'writable, and run scripts/autorun.py again.') from None
+
+
+def _update_addin(installed, source=None):
     """Install this checkout's add-in when choose_addin() says so, unless an export is running
     in Fusion (then nothing is replaced at all). Prints one line; returns whether it copied."""
     if exporting(installed):
