@@ -1399,7 +1399,13 @@ def bundle(output, older_versions='move'):
         print('Nothing to bundle: no manifest.json in ' + str(output))
         return 1
     try:
-        tally = f3z.bundle_folder(output, older_versions)
+        with check_progress('bundle') as completed:
+            def assembly_done():
+                completed[0] += 1
+            tally = f3z.bundle_folder(output, older_versions, completed=assembly_done)
+    except KeyboardInterrupt:
+        print('Stopped. The finished .f3z files are kept; run it again for the rest.', flush=True)
+        return INTERRUPTED
     except lock.FolderBusy:
         print('Another export is using this folder; run this again once it has finished.')
         return 1
@@ -1430,20 +1436,22 @@ def reset(installed):
 
 
 @contextlib.contextmanager
-def check_progress():
+def check_progress(operation='check'):
     """Keep a terminal responsive even while one large file is being read."""
     completed = [0]
     stop = threading.Event()
 
     def report():
         while not stop.wait(10):
-            print('Still checking: %s items checked.' % format(completed[0], ','), flush=True)
+            message = ('Still building: %s assemblies done.' if operation == 'bundle'
+                       else 'Still checking: %s items checked.')
+            print(message % format(completed[0], ','), flush=True)
 
     terminal = sys.stdout.isatty()
     thread = None
     if terminal:
-        print('Checking exported files. Reading every file in full; Ctrl-C stops the check.',
-              flush=True)
+        print('Building the .f3z files. Ctrl-C stops; the finished ones are kept.' if operation == 'bundle' else
+              'Checking exported files. Reading every file in full; Ctrl-C stops the check.', flush=True)
         thread = threading.Thread(target=report, daemon=True)
         thread.start()
     try:

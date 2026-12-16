@@ -938,12 +938,19 @@ def forget_frames(error):
 
 def atomic_write(path, value):
     temporary = Path(str(path) + '.tmp')
-    with open(long_path(temporary), 'w', encoding='utf-8') as stream:
-        # One write: json.dump would call write() for every small piece of a large manifest.
-        stream.write(json.dumps(value, ensure_ascii=False, indent=2) + '\n')
-        stream.flush()
-        os.fsync(stream.fileno())
-    replace_manifest(temporary, path)
+    try:
+        with open(long_path(temporary), 'w', encoding='utf-8') as stream:
+            # One write: json.dump would call write() for every small piece of a large manifest.
+            stream.write(json.dumps(value, ensure_ascii=False, indent=2) + '\n')
+            stream.flush()
+            os.fsync(stream.fileno())
+        replace_manifest(temporary, path)
+    except BaseException:
+        try:
+            os.unlink(long_path(temporary))
+        except OSError:
+            pass
+        raise
 
 
 def replace_manifest(temporary, path):
