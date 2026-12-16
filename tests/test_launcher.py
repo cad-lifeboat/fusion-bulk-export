@@ -900,6 +900,36 @@ class AddInVersionTests(unittest.TestCase):
         self.assertIn('Installing the add-in 0.3.0', line)
         self.assertEqual(self.installer.read_stamp(self.installed), self.installer.stamp(source))
 
+    def test_unknown_version_is_kept_with_an_explicit_next_step(self):
+        self.installed_copy('development', '# local build\n')
+        copied, line = self.update(self.addin(self.root / 'checkout', '0.3.0'))
+        self.assertFalse(copied)
+        self.assertIn('unknown version', line)
+        self.assertIn('scripts/install.py', line)
+
+    def test_missing_and_damaged_manifests_are_repaired(self):
+        source = self.addin(self.root / 'checkout', '0.3.0')
+        for value in (None, '{broken', '[]'):
+            self.installed_copy('0.2.0', '# old\n')
+            manifest = self.installed / self.installer.MANIFEST
+            if value is None:
+                manifest.unlink()
+            else:
+                manifest.write_text(value)
+            self.assertTrue(self.update(source)[0])
+            self.assertFalse(self.update(source)[0])
+
+    @unittest.skipIf(os.name == 'nt', 'symlinks need extra rights on Windows')
+    def test_developer_link_update_leaves_checkout_unchanged(self):
+        source = self.addin(self.root / 'checkout', '0.3.0')
+        developer = self.addin(self.root / 'developer', '0.2.0', '# local\n')
+        self.installed.parent.mkdir(parents=True, exist_ok=True)
+        self.installed.symlink_to(developer, target_is_directory=True)
+        before = self.installer.content_hash(developer)
+        self.assertTrue(self.update(source)[0])
+        self.assertFalse(self.installed.is_symlink())
+        self.assertEqual(self.installer.content_hash(developer), before)
+
     def test_an_older_installed_add_in_is_updated(self):
         self.installed_copy('0.2.3', '# old\n')
         copied, line = self.update(self.addin(self.root / 'checkout', '0.3.0'))

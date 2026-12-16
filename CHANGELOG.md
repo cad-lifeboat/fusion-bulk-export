@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The installers in the download no longer lose the add-in that was there when copying fails, and refuse to install while an export runs. On Windows, an add-ins folder that cannot be written made the installer hang for days; it now says so within seconds.
+- `autorun.py` and `install.py` say in one line what to do when the add-ins folder cannot be written, instead of showing an error trace. An installed add-in without a readable version is kept; `install.py` replaces it.
 - `autorun.py bundle` shows in a terminal how many assemblies are done. Ctrl-C ends it with one line, keeps the finished `.f3z` files, and leaves no unfinished file behind.
 - `autorun.py check` shows in a terminal that it is still working, with the number of items checked so far. Ctrl-C ends it with one line instead of an error.
 - In `index.csv`, a name that starts with a line break can no longer run as a formula in a spreadsheet. Names that start with `=`, `+`, `-`, or `@` already could not.
