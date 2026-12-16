@@ -687,11 +687,20 @@ def stop_line(code):
     return 'Stopped by itself (%s): %s' % (code, action)
 
 
+INTERRUPTED_EXPORT_LINE = 'Export was interrupted. Run the same export command again to carry on.'
+
+
+def export_interrupted(output):
+    """A leftover lock proves interruption only when its owner is no longer live."""
+    lock = package_module('lock').FolderLock(output)
+    return Path(lock.path).exists() and lock.stale()
+
+
 def summary(output, facts=None):
     """Counts only: manifests and logs hold design names, which stay private."""
     facts = {} if facts is None else facts
     facts.update(stop_requested=int((output / 'STOP').exists()), report_available=int((output / 'index.html').is_file()))
-    lines = []
+    lines = [INTERRUPTED_EXPORT_LINE] if export_interrupted(output) else []
     try:
         busy = json.loads((output / 'fusion-busy.json').read_text(encoding='utf-8'))
         if busy.get('kind') in ('open', 'export', 'close', 'listing', 'references') and time.time() - (output / 'fusion-busy.json').stat().st_mtime < 30:
@@ -1522,6 +1531,8 @@ def check_progress(operation='check'):
 def check(output, names=False, strict=False):
     """Check this folder: every exported file again, without Fusion. Counts only unless names."""
     checks = package_checks()
+    if export_interrupted(output):
+        print(INTERRUPTED_EXPORT_LINE)
     if not (output / 'manifest.json').is_file():
         print('Nothing to check: no export record found' + (' in ' + str(output) if names else ''))
         return 1
