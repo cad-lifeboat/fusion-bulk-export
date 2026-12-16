@@ -552,6 +552,8 @@ def tool_library_lines(tally):
     if tally.get('exported'):
         parts.append('exported %s (%s)' % (plural(tally['exported'], 'tool library'),
                                            plural(tally.get('tools_exported') or 0, 'tool')))
+    if tally.get('moved'):
+        parts.append('%d moved' % tally['moved'])
     if tally.get('up_to_date'):
         parts.append('%d already up to date' % tally['up_to_date'])
     for key, words in (('moved', 'previous %s moved to ' + OLDER_FOLDER), ('kept', 'previous %s kept beside'),
@@ -586,7 +588,7 @@ def count_line(counts, drawing_formats=None):
                    counts.get('skipped', 0), counts.get('failed', 0),
                    ("; %s can't be exported by an add-in (electronics)" % plural(unsupported, 'file')
                     if unsupported else ''))) + ('; Exported %s (%s).' % (plural(counts['drawings'], 'drawing'), package_module('report').drawing_formats_text(drawing_formats))
-                                if counts.get('drawings') else '') + (
+                                if counts.get('drawings') else '') + ('; %d designs moved' % counts['moved'] if counts.get('moved') else '') + (
                 '; Exported %s.' % plural(counts['electronics'], 'electronics file') if counts.get('electronics') else '')
     if not counts:
         return 'No totals recorded for the last export.'
@@ -635,7 +637,7 @@ def status_run_facts(run, facts):
                 for key in keys if isinstance(source.get(key), (int, float))
                 and math.isfinite(source[key]) and source[key] >= 0}
     facts['counts'] = numbers(run.get('counts') or {},
-        ('exported', 'up_to_date', 'renamed', 'files', 'files_up_to_date', 'skipped', 'failed',
+        ('moved', 'exported', 'up_to_date', 'renamed', 'files', 'files_up_to_date', 'skipped', 'failed',
          'unsupported', 'drawings', 'drawings_up_to_date', 'electronics', 'electronics_up_to_date',
          'done'))
     facts.update(numbers(run, ('found', 'bytes', 'free_bytes', 'low_memory', 'low_space', 'step', 'archive')))

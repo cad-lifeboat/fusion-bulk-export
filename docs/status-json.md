@@ -43,3 +43,7 @@ that has lasted at least 15 minutes, from a watcher update less than 30 seconds 
 Updates dated 10 seconds or more in the future are omitted, as are unreadable
 update times. A smaller clock difference is tolerated.
 The text status includes its kind; no private names are read from this record.
+
+`counts.moved` counts unchanged designs relocated without exporting again; they also count in up_to_date.
+`move_plan` journals destination facts and source/target paths before moving;
+`move_error` records the error type and pending moves are retried next run.
