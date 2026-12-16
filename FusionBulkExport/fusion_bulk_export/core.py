@@ -2026,7 +2026,7 @@ class Exporter:
                 for info in previous.get('files', []):
                     path = self.root / info['path']
                     try:
-                        if path.is_file() and path.stat().st_size == info.get('bytes') and checks.file_sha256(path) == info.get('sha256'):
+                        if os.path.isfile(long_path(path)) and os.stat(long_path(path)).st_size == info.get('bytes') and checks.file_sha256(path) == info.get('sha256'):
                             kept.append(info)
                     except OSError:
                         pass
@@ -2082,7 +2082,7 @@ class Exporter:
                 for info in previous.get('files', []):
                     path = self.root / info['path']
                     try:
-                        if path.is_file() and path.stat().st_size == info.get('bytes') and checks.file_sha256(path) == info.get('sha256'):
+                        if os.path.isfile(long_path(path)) and os.stat(long_path(path)).st_size == info.get('bytes') and checks.file_sha256(path) == info.get('sha256'):
                             kept.append(info)
                     except OSError:
                         pass
@@ -2565,7 +2565,7 @@ class Exporter:
             for info in entry.get('files', []):
                 try:
                     path = self.root / info['path']
-                    if path.resolve().is_relative_to(self.root) and file_info(path, self.root)['sha256'] == info.get('sha256') and path.stat().st_size == info.get('bytes'):
+                    if path.resolve().is_relative_to(self.root) and file_info(path, self.root)['sha256'] == info.get('sha256') and os.stat(long_path(path)).st_size == info.get('bytes'):
                         kept.append(str(path))
                 except OSError:
                     pass

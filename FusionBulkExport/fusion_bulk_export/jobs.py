@@ -27,7 +27,7 @@ from datetime import datetime, timezone
 from . import autorun
 from .core import OLDER_VERSIONS, now, was_canceled
 from .lock import NAME as LOCK_NAME, FolderLock, process_alive
-from .names import absolute_path, output_root_problem
+from .names import absolute_path, long_path, output_root_problem
 from .words import plural, join_list
 
 PROTOCOL = 1
@@ -721,7 +721,7 @@ class Service:
         """The final status from the run's result."""
         inventory = job.action == 'inventory'
         result_path = output / 'autorun-result.json'
-        status['result'] = str(result_path) if result_path.is_file() else None
+        status['result'] = str(result_path) if os.path.isfile(long_path(result_path)) else None
         counts = result.get('counts') or {}
         found = result.get('found')
         progress = status['progress']
@@ -754,11 +754,11 @@ class Service:
                 progress['total'] = hooks.total if hooks.total is not None else found
         if inventory:
             listing = output / 'inventory.json'
-            status['inventory'] = str(listing) if state == 'done' and listing.is_file() else None
+            status['inventory'] = str(listing) if state == 'done' and os.path.isfile(long_path(listing)) else None
             status['manifest'] = None
         else:
             manifest = output / 'manifest.json'
-            status['manifest'] = str(manifest) if manifest.is_file() else None
+            status['manifest'] = str(manifest) if os.path.isfile(long_path(manifest)) else None
         self.finish(status, state, reason, message, code)
 
     @staticmethod

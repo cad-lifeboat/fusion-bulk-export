@@ -8,7 +8,7 @@ import adsk.core
 
 from . import settings
 from .core import OLDER_DELETE, OLDER_KEEP, OLDER_MOVE, Selection, collection, older_versions_choice
-from .names import output_root_problem
+from .names import long_path, output_root_problem
 from .words import plural
 
 EVERYTHING = 'Everything'
@@ -88,7 +88,7 @@ MANIFEST = Path(__file__).resolve().parent.parent / 'FusionBulkExport.manifest'
 def version(manifest=MANIFEST):
     """The add-in's version from its manifest (what Fusion's add-in list shows), or None."""
     try:
-        with open(str(manifest), encoding='utf-8') as stream:
+        with open(long_path(manifest), encoding='utf-8') as stream:
             value = json.loads(stream.read()).get('version')
         return str(value) if value else None
     except (OSError, ValueError, AttributeError):

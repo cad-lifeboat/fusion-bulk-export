@@ -537,7 +537,7 @@ def check_schema(manifest):
 def exporter_version(manifest_path=ADDIN_MANIFEST):
     """The add-in's version from its FusionBulkExport.manifest, or None."""
     try:
-        with open(str(manifest_path), encoding='utf-8') as stream:
+        with open(long_path(manifest_path), encoding='utf-8') as stream:
             value = json.loads(stream.read()).get('version')
         return str(value) if value else None
     except (OSError, ValueError, AttributeError):
