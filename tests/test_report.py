@@ -77,6 +77,44 @@ class ReportTests(unittest.TestCase):
         self.assertIn('prefers-color-scheme: dark', text)
         self.assertIn('Failed: <b>2</b>', text)
 
+    def test_problem_opening_for_every_stop_code(self):
+        from fusion_bulk_export.errors import NEXT_STEP
+        for code, action in NEXT_STEP.items():
+            with self.subTest(code=code):
+                run = dict(stopped_code=code, stopped_reason='Synthetic stop.',
+                           step_designs=1, step_seconds=dict(open=2))
+                manifest = dict(entries=[entry('Example', 'failed', 'Synthetic failure')])
+                page = report.render_html(manifest, run, dict(failed=1))
+                from html import escape
+                self.assertEqual(page.count('Synthetic stop.'), 1)
+                self.assertEqual(page.count(escape(action)), 1)
+                self.assertLess(page.index(escape(action)), page.index('Time per design'))
+                opening = page.split('In this folder:')[0]
+                self.assertNotIn('Export again to retry', opening)
+
+    def test_problem_opening_explains_failures_links_folders_and_warnings(self):
+        from html import escape
+        cases = [
+            (entry('Example', 'failed', 'Synthetic failure'), {},
+             '1 item failed to export.', report.next_step('failed', 'Synthetic failure')),
+            (entry('Example', 'failed', 'A linked design is missing'), {},
+             '1 item failed to export.', report.next_step('failed', 'A linked design is missing')),
+            (entry('Example', 'done'), dict(discovery_errors=[dict(path=[], error='No access')]),
+             '1 folder could not be read.', report.next_step('unreadable', '')),
+            (dict(entry('Example', 'done'), warnings=['STEP has no bodies']), {},
+             '1 item exported with warnings.', report.WARNING_STEP),
+        ]
+        for item, run, reason, action in cases:
+            with self.subTest(reason=reason, action=action):
+                page = report.render_html(dict(entries=[item]), run, {})
+                opening = page.split('In this folder:')[0]
+                self.assertEqual(opening.count(escape(reason)), 1)
+                self.assertEqual(opening.count(escape(action)), 1)
+                self.assertLess(opening.index(escape(reason)), opening.index(escape(action)))
+        manifest = dict(entries=[entry('Example', 'failed'), entry('Second', 'failed')])
+        opening = report.render_html(manifest, {}, {}).split('In this folder:')[0]
+        self.assertEqual(opening.count(escape(report.next_step('failed', ''))), 1)
+
     def test_csv_has_one_row_per_item(self):
         _, table = self.write()
         rows = list(csv.DictReader(io.StringIO(table.read_text(encoding='utf-8-sig'))))

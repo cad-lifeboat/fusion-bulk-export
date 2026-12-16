@@ -498,7 +498,8 @@ class GuardRunTests(Base):
                       'It carries on where it stopped.', data['notes'])
         self.assertNotIn(core.LOW_MEMORY_NOTE, data['notes'])
         page = report.render_html(exporter.manifest, info, counts)
-        self.assertIn('The run stopped itself: Fusion is using a lot of memory. Close Fusion, open it again', page)
+        self.assertIn('Stopped: Fusion is using a lot of memory', page)
+        self.assertEqual(page.count('Close Fusion, open it again'), 1)
         # After restarting Fusion: memory is back, the run carries on and finishes.
         exporter = self.exporter(Sampler())
         later = exporter.run(fake.data(files))
