@@ -470,7 +470,7 @@ def diagnostics(app):
         listing = app.executeTextCommand('TextCommands.List /hidden')
         commands = [line.strip() for line in listing.splitlines() if TEXT_COMMAND.search(line)]
     except Exception as error:
-        commands = ['unavailable: ' + str(error)]
+        commands = ['unavailable: ' + type(error).__name__]  # the message can name a design
     return dict(fusion_version=app.version, classes=classes, text_commands=commands)
 
 
