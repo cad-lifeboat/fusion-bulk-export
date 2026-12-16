@@ -792,7 +792,7 @@ class StatusJsonTests(unittest.TestCase):
             self.assertNotIn('Secret', out.getvalue())
             self.assertNotIn(str(root), out.getvalue())
             self.assertEqual(facts['counts'], run['counts'])
-            self.assertIn('2 exported now', text)
+            self.assertIn('2 designs exported now', text)
             self.assertEqual(facts['stop_reason']['memory'], 1)
             self.assertIn('Stopped by itself (memory)', text)
             self.assertEqual(facts['slow'], 1)
