@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.1
 
 - On Windows, trying a partly exported design again keeps its finished files even when their paths are longer than 260 characters.
 - Trying a partly exported design again also keeps its finished files when the output folder is on a mapped network drive or reached through a link. They were exported again before.
