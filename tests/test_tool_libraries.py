@@ -114,6 +114,60 @@ class ToolLibraryTests(unittest.TestCase):
         self.run_export()
         self.assertEqual(self.tally['up_to_date'], 3)
 
+    def test_edge_libraries_survive_a_changed_rerun_in_both_modes(self):
+        for designs in (True, False):
+            with self.subTest(designs=designs):
+                self.root = Path(self.temp.name) / str(designs)
+                changed = fake.ToolLibrary(1)
+                self.libraries.locations = {'LocalLibraryLocation': {
+                    'First': {'Same': changed}, 'Second': {'Same': fake.ToolLibrary(2)},
+                    'CON': fake.ToolLibrary(1), 'bad<>:"|?*': fake.ToolLibrary(1),
+                    'trailing. ': fake.ToolLibrary(1), 'Empty': fake.ToolLibrary(0),
+                    'Broken': fake.ToolLibrary(error=RuntimeError('2 : toJson failed'))}}
+                self.run_export(designs=designs)
+                entries = self.manifest['tool_libraries']
+                saved = {e['key']: (e['path'], (self.root / e['path']).read_bytes())
+                         for e in entries if e['status'] == 'done'}
+                self.assertEqual(len(saved), 6)
+                self.assertEqual(len({path.casefold() for path, _ in saved.values()}), 6)
+                for path, _ in saved.values():
+                    leaf = Path(path).name
+                    self.assertFalse(any(c in leaf for c in '<>:"|?*'))
+                    self.assertNotEqual(leaf.upper(), 'CON.JSON')
+                    self.assertFalse(leaf.endswith((' ', '.')))
+                self.assertEqual(json.loads((self.root / self.entry('Empty')['path']).read_text())['data'], [])
+                page = report.render_html(self.manifest, self.exporter.run_info, self.counts)
+                self.assertIn('2 : toJson failed', page)
+                changed.tools += 1
+                self.run_export(designs=designs)
+                self.assertEqual((self.tally['exported'], self.tally['up_to_date'], self.tally['failed']),
+                                 (1, 5, 1))
+                for entry in self.manifest['tool_libraries']:
+                    if entry['key'] in saved and entry.get('folder') != ['First']:
+                        path, data = saved[entry['key']]
+                        self.assertEqual((self.root / path).read_bytes(), data)
+                self.assertIn('previous copy moved to Older versions', ' '.join(self.notes()))
+
+    def test_cancel_keeps_saved_libraries_and_reports_how_to_finish(self):
+        for designs in (True, False):
+            with self.subTest(designs=designs):
+                self.root = Path(self.temp.name) / str(designs)
+                self.libraries.locations = {'LocalLibraryLocation': {
+                    'One': fake.ToolLibrary(1), 'Two': fake.ToolLibrary(2),
+                    'Three': fake.ToolLibrary(3)}}
+                first = self.libraries.locations['LocalLibraryLocation']['One']
+                self.run_export(designs=designs, cancelled=lambda: first.json_calls > 0)
+                self.assertEqual(self.tally['exported'], 1)
+                saved = self.root / self.entry('One')['path']
+                data = saved.read_bytes()
+                page = report.render_html(self.manifest, self.exporter.run_info, self.counts)
+                self.assertIn('Tool library export was canceled; saved libraries are kept.', page)
+                self.assertIn('Run the export again to finish.', page)
+                self.assertNotIn('Not found in Fusion in the last run', page)
+                self.run_export(designs=designs)
+                self.assertEqual((self.tally['exported'], self.tally['up_to_date']), (2, 1))
+                self.assertEqual(saved.read_bytes(), data)
+
     def test_large_library_is_saved_exactly(self):
         text = json.dumps({'data': [{'description': 'x' * 1024}] * 2048})
         self.libraries.locations = {'LocalLibraryLocation': {

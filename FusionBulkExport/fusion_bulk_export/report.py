@@ -682,12 +682,14 @@ def tool_libraries_html(manifest, run_info=None):
     this run's warning when they could not be read at all. Nothing when there are none."""
     found = toollibs.entries(manifest)
     tally = (run_info or {}).get('tool_libraries') or {}
-    if not found and not tally.get('warning') and not tally.get('unreadable'):
+    if not found and not tally.get('warning') and not tally.get('unreadable') and not tally.get('cancelled'):
         return []
     esc = html.escape
     out = ['<h2>Tool libraries</h2>']
     if found:
         out.append('<p class="muted">%s. %s</p>' % (esc(toollibs.count_line(found)), esc(toollibs.IMPORT_HINT)))
+    if tally.get('cancelled'):
+        out.append('<p class="warn">%s</p>' % esc(toollibs.CANCELLED))
     if tally.get('warning'):
         out.append('<p class="warn">%s</p>' % esc('Not exported in the last run. ' + tally['warning']))
     for problem in tally.get('unreadable') or []:
