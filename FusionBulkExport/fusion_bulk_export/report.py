@@ -108,12 +108,14 @@ def next_step(status, error):
     return 'Export again to retry; if it keeps failing, open the design in Fusion to check it.'
 
 
-def items(manifest, run_info=None):
+def items(manifest, run_info=None, assemblies=None):
     """One dict per manifest entry plus one per unreadable folder, failures first. Older versions
     moved or deleted on purpose (status "moved" or "removed") are not items: older_versions()
     lists them."""
     result = []
-    assemblies = {id(item['entry']): item['inserted'] for item in inserted_designs(manifest)}
+    if assemblies is None:
+        assemblies = inserted_designs(manifest)
+    assemblies = {id(item['entry']): item['inserted'] for item in assemblies}
     for position, entry in enumerate(manifest.get('entries', [])):
         status = shown_status(entry)
         if status in (REMOVED, MOVED):
@@ -499,7 +501,10 @@ def designs_html(rows, drawings=()):
 
 
 def render_html(manifest, run_info, counts):
-    rows = items(manifest, run_info)
+    # Reuse these sorted lists in the summary too; rebuilding them repeats both
+    # the comparison sorts and every item's display data. Keep them local to this page.
+    assemblies = inserted_designs(manifest)
+    rows = items(manifest, run_info, assemblies)
     esc = html.escape
     out = ['<!doctype html>', '<html lang="en"><head><meta charset="utf-8">',
            '<meta name="viewport" content="width=device-width, initial-scale=1">',
@@ -508,7 +513,7 @@ def render_html(manifest, run_info, counts):
     finished = (run_info or {}).get('finished') or ''
     out.append('<div class="muted">Last run finished %s. This page lists everything in this folder\'s '
                'manifest.json.</div>' % esc(finished))
-    data = summary(counts or {}, run_info, manifest, '', None)
+    data = summary(counts or {}, run_info, manifest, '', None, item_rows=rows, assemblies=assemblies)
     out.append('<h2>%s</h2>' % esc(data['headline']))
     # Put recovery before timings and optional-export notes. A stop's prerequisite
     # takes priority over item retry advice (especially an account change).
@@ -571,7 +576,6 @@ def render_html(manifest, run_info, counts):
     unread = links_unreadable(manifest)
     if unread:
         line += '; %d whose links could not be read (exported all the same)' % unread
-    assemblies = inserted_designs(manifest)
     if assemblies:
         line += '; %s with inserted designs' % plural(len(assemblies), 'assembly')
     out.append('<div class="muted">%s.</div>' % esc(line))
@@ -896,10 +900,10 @@ def long_path_count(manifest):
 FAILURES_SHOWN = 3  # failures named in the results dialog; the rest are in the report
 
 
-def failures(manifest, run_info=None):
+def failures(manifest, run_info=None, rows=None):
     """[{"name", "reason"}] for every failed design and unreadable folder, in report order."""
     found = []
-    for row in items(manifest, run_info):
+    for row in items(manifest, run_info) if rows is None else rows:
         if row['status'] not in ('failed', 'unreadable'):
             break
         name = row['name'] if row['status'] == 'failed' else ' / '.join(
@@ -968,7 +972,7 @@ def drawings_off_count(manifest):
                and entry.get('kind') == 'drawing' and entry.get('status') == 'skipped' and entry.get('error') == DRAWINGS_OFF)
 
 
-def summary(counts, run_info, manifest, output, page=None):
+def summary(counts, run_info, manifest, output, page=None, *, item_rows=None, assemblies=None):
     """What the results dialog shows at the end of a run, as data: a one-line headline, the
     counts (zero rows left out, except "Exported now"), up to three failures by name with how
     many more the report lists, the retry hint when something failed, short notes, the output
@@ -993,7 +997,7 @@ def summary(counts, run_info, manifest, output, page=None):
                          ('Warnings', warned(manifest))):
         if value:
             rows.append([label, value])
-    failed = failures(manifest, run_info)
+    failed = failures(manifest, run_info, item_rows)
     notes = []
     if counts.get('drawings'):
         notes.append('Exported %s (%s).' % (plural(counts['drawings'], 'drawing'), drawing_formats_text(run_info.get('drawing_formats'))))
@@ -1032,7 +1036,8 @@ def summary(counts, run_info, manifest, output, page=None):
     if stale:
         notes.append('%s %s older versions of linked designs (a note, not a failure).'
                      % (plural(stale, 'design'), form(stale, 'uses')))
-    assemblies = inserted_designs(manifest)
+    if assemblies is None:
+        assemblies = inserted_designs(manifest)
     if assemblies:
         notes.append(assemblies_note(assemblies, manifest, run_info))
     notes += bundle_notes(run_info.get('f3z'))
