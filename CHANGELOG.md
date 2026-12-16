@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `check` accepts a STEP file whose first line breaks before its semicolon (`ISO-10303-21` then `;`).
 - A long name shortened to fit (for example "Console..." beside a long extension) no longer becomes a reserved Windows name such as `CON`.
 - Diagnostics no longer copy the error text when Fusion refuses to list its text commands (it can name a design); they give the error type.
 - Job protocol: an unknown field name with a line break or other control character is escaped in the refusal, so it stays one line.
