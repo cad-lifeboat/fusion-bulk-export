@@ -13,11 +13,12 @@ Run `python3 scripts/check_code.py` for lexical code checks (standard library on
 
 For each user-visible change, add `changes/unreleased/<topic>.md` with a unique topic name.
 The file must contain exactly one bullet line starting with `- ` and plain, short English.
-Use serial commas in lists of three or more. Do not edit or move the existing Unreleased notes
-in `CHANGELOG.md`. Separate fragment files let parallel changes merge without sharing a line.
+Use serial commas in lists of three or more. Include no private names, account identifiers,
+or local paths; the privacy rule above applies to fragments too. Keep `CHANGELOG.md` Unreleased
+empty; add a fragment instead. Separate fragment files let parallel changes merge without sharing a line.
 
 At release time, `python3 scripts/release.py prepare X.Y.Z` gathers the fragments in filename
-order after the existing Unreleased notes, creates the version section, and leaves an empty
+order, creates the version section, and leaves an empty
 Unreleased section for the next release. It removes the gathered fragments after the tests
 and build succeed; on failure it restores the manifest, changelog, and fragments. Review and
 commit the fragment deletions with the manifest and changelog before publishing.

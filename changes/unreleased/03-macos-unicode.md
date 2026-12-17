@@ -1,0 +1,1 @@
+- On macOS, resuming an export keeps the same file names when the file system returns decomposed Unicode names.
