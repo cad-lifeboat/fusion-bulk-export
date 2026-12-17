@@ -1949,6 +1949,18 @@ class Exporter:
         return (status == 'skipped' and entry is not None and entry.get('kind') == 'design'
                 and entry.get('attempts', 0) > 0)
 
+    @staticmethod
+    def retry_move(operation, *args, sleep=None, **kwargs):
+        """Briefly wait for a Windows file lock; leave exhausted moves journaled."""
+        sleep = time.sleep if sleep is None else sleep
+        for attempt in range(3):
+            try:
+                return operation(*args, **kwargs)
+            except PermissionError:
+                if attempt == 2:
+                    raise
+                sleep(0.2)
+
     def rename_design(self, entry, file):
         """Journal each move before touching disk; interrupted moves resume before validation."""
         plan = entry.get('rename_pending')
@@ -1981,7 +1993,7 @@ class Exporter:
                         raise OSError('Rename destination is occupied')
                     if not os.stat(long_path(source)).st_mode & 0o222:
                         raise PermissionError('Rename source is read-only')
-                    os.rename(long_path(source), long_path(target))
+                    self.retry_move(os.rename, long_path(source), long_path(target))
                 else:
                     # Only accept our own completed move, never an unrelated destination.
                     info = next((info for info in entry['files'] +
@@ -2031,18 +2043,18 @@ class Exporter:
                     if os.path.lexists(long_path(target)):
                         if not os.path.samefile(long_path(source), long_path(target)):
                             raise FileExistsError()
-                        os.unlink(long_path(source))
+                        self.retry_move(os.unlink, long_path(source))
                     else:
-                        os.makedirs(long_path(target.parent), exist_ok=True)
+                        self.retry_move(os.makedirs, long_path(target.parent), exist_ok=True)
                         try:
-                            os.link(long_path(source), long_path(target))
+                            self.retry_move(os.link, long_path(source), long_path(target))
                         except FileExistsError:
                             raise
                         except OSError:
                             # No hard links on this drive (FAT, exFAT, some network shares).
-                            os.rename(long_path(source), long_path(target))
+                            self.retry_move(os.rename, long_path(source), long_path(target))
                         else:
-                            os.unlink(long_path(source))
+                            self.retry_move(os.unlink, long_path(source))
                 elif not os.path.lexists(long_path(target)):
                     raise FileNotFoundError()
                 else:
