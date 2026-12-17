@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Finish an interrupted design rename before moving or deleting its older version, so no renamed files are left behind.
 - `check` says how many files are missing.
 - Show moved and renamed design counts, retry advice, and error types in status and the report.
 

@@ -34,9 +34,67 @@ class OlderVersionsTests(unittest.TestCase):
 
     def run_export(self, **kwargs):
         self.exporter = Exporter(self.root, self.adapter)
-        self.counts = self.exporter.run(fake.data(self.files), **kwargs)
+        self.counts = self.exporter.run(fake.data(self.files, getattr(self, 'folders', [])), **kwargs)
         self.manifest = json.loads((self.root / 'manifest.json').read_text(encoding='utf-8'))
         return self.counts
+
+    def test_relocated_design_then_new_version(self):
+        for relocation in ('rename', 'folder'):
+            for policy in ('move', 'keep', 'delete'):
+                with self.subTest(relocation=relocation, policy=policy):
+                    # Separate cloud identities keep each case independent.
+                    self.part = fake.File('Original', relocation + policy)
+                    self.files = [self.part]
+                    self.run_export(older_versions=policy)
+                    if relocation == 'rename':
+                        self.part.name = 'Renamed'
+                        self.run_export(older_versions=policy)
+                    else:
+                        self.files = []
+                        self.folders = [fake.folder('Destination', files=[self.part])]
+                        self.run_export(older_versions=policy)
+                    old_paths = [info['path'] for info in core.recorded_files(
+                        self.entry(self.part.id, 3))]
+                    self.versions(4, older_versions=policy)
+                    old = self.entry(self.part.id, 3)
+                    self.assertEqual(old['status'], {'move': 'moved', 'keep': 'done',
+                                                     'delete': 'removed'}[policy])
+                    for relative in old_paths:
+                        self.assertEqual((self.root / relative).is_file(), policy == 'keep')
+                        if policy == 'move':
+                            self.assertTrue((self.root / 'Older versions' / relative).is_file())
+                    self.folders = []
+
+    def test_interrupted_rename_then_new_version(self):
+        self.interrupted_rename_then_new_version('move')
+
+    def test_interrupted_rename_then_new_version_deleted(self):
+        self.interrupted_rename_then_new_version('delete')
+
+    def interrupted_rename_then_new_version(self, policy):
+        self.files = [self.part]
+        self.run_export()
+        self.part.name = 'Renamed'
+        real_rename = os.rename
+        calls = []
+
+        def interrupted(source, target):
+            calls.append(source)
+            if len(calls) > 1:
+                raise PermissionError('interrupted')
+            return real_rename(source, target)
+
+        with patch.object(core.os, 'rename', side_effect=interrupted):
+            self.run_export()
+        self.assertIn('rename_pending', self.entry('part', 3))
+        self.versions(4, older_versions=policy)
+        old = self.entry('part', 3)
+        self.assertEqual(old['status'], 'moved' if policy == 'move' else 'removed')
+        records = old['moved_files' if policy == 'move' else 'removed_files']
+        self.assertEqual(len(records), 3)
+        if policy == 'move':
+            self.assertTrue(all(info['moved_to'] for info in records))
+        self.assertFalse(any('v3' in name for name in self.names()))
 
     def test_verified_items_scan_versions_only_once(self):
         self.run_export()
