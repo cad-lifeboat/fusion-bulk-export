@@ -1996,7 +1996,7 @@ class Exporter:
             for info in recorded_files(entry):
                 source = info['path']
                 ending = source[len(old_stem):] if source.startswith(old_stem) else Path(source).suffix
-                target = str(stem.relative_to(self.root)) + ending
+                target = stem.relative_to(self.root).as_posix() + ending
                 plan['files'].append(dict(source=source, target=target))
             entry['move_plan'] = plan
             self.record(entry)
