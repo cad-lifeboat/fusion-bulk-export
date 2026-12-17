@@ -1,0 +1,1 @@
+- `autorun.py` notices Fusion closing even when it left a half-written result (before, it kept waiting), and a timeout says what to do next: check `status`, then run the same command again.

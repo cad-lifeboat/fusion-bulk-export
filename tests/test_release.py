@@ -80,7 +80,12 @@ class ReleaseTests(unittest.TestCase):
         z = self.fragment('z.md', b'- Last note.\n')
         a = self.fragment('a.md', b'- First note.\n')
         keep = self.fragment('keep.txt', b'Leave this alone.')
-        self.prepare('0.3.0')
+        target = self.prepare('0.3.0')
+        with zipfile.ZipFile(target) as archive:
+            manifest = json.loads(archive.read('FusionBulkExport-0.3.0/FusionBulkExport/FusionBulkExport.manifest'))
+            self.assertEqual(manifest['version'], '0.3.0')
+        info = json.loads((target.parent / 'FusionBulkExport-release.json').read_text())
+        self.assertEqual(info['sha256'], release.sha256_of(target))
         notes = (self.root / 'dist' / 'release-notes-0.3.0.md').read_text()
         self.assertEqual(notes, '- New thing.\n- Fixed thing.\n- First note.\n- Last note.\n')
         self.assertIn(notes, self.changelog.read_text())

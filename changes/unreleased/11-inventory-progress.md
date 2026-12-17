@@ -1,0 +1,1 @@
+- `inventory` writes a progress line every three seconds while listing a large project, and its result counts the folders it could not read (`discovery_errors`).

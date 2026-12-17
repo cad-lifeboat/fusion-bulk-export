@@ -1,0 +1,1 @@
+- Moving an older version into `Older versions` no longer takes over a file already there with the same contents (one you copied there, say); it gets a numbered name instead.
