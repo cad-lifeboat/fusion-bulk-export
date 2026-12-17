@@ -30,6 +30,21 @@ class JsonContractTests(unittest.TestCase):
             validate_status(value)
         self.check_contract('status', 'status-json.schema.json')
 
+    def test_status_nested_keys_are_documented_and_written(self):
+        from tests.status_schema import SCHEMA
+        for key in ('counts', 'moved', 'removed', 'tool_libraries', 'memory', 'groups'):
+            props = SCHEMA['properties'][key]
+            if 'properties' not in props:
+                continue
+            with self.subTest(key=key):
+                written = set()
+                for value in self.samples['status']:
+                    written |= set(value.get(key) or {})
+                self.assertLessEqual(written, set(props['properties']), 'Written but not documented')
+                if key == 'counts':
+                    self.assertTrue({'moved', 'renamed'} <= written, 'Needs a moves fixture')
+                    self.assertTrue(any(v.get('move_errors') for v in self.samples['status']))
+
     def test_job_status_json(self):
         self.check_contract('job-status', 'job-status.schema.json')
 

@@ -1810,7 +1810,17 @@ class ExportTests(unittest.TestCase):
         exporter = Exporter(self.root, self.adapter)
         # Speed only: 5,000 syncs are slow on some disks, and 100 full collections of this test
         # process's heap (test_memory covers the collector).
-        with patch('fusion_bulk_export.journal.os.fsync'), patch.object(core, 'COLLECT_AFTER_ITEM', False):
+        # Keep all design files, checkpoints, and recovery copies on disk. Progress
+        # display writes are incidental here; test_progress covers their contents.
+        # copyfile's kernel fast path is costly on some test filesystems. A buffered
+        # copy preserves the real recovery bytes without that incidental cost.
+        def copy(source, target):
+            with open(source, 'rb') as incoming, open(target, 'wb') as outgoing:
+                core.shutil.copyfileobj(incoming, outgoing)
+            return target
+
+        with patch('fusion_bulk_export.journal.os.fsync'), patch.object(core, 'COLLECT_AFTER_ITEM', False), \
+                patch.object(exporter, 'show_step'), patch.object(core.shutil, 'copyfile', copy):
             exporter.run(fake.data(files))
         self.assertEqual(exporter.run_info['counts']['exported'], 5000)
         self.assertLess(exporter.saves, 150)
