@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Clean up older versions after folder or project moves, and finish design renames after interrupted moves.
 - On macOS, resuming an export keeps the same file names when the file system returns decomposed Unicode names.
 
 - A chosen folder that disappears before export now gets one line in the report. The remaining selections still export.
