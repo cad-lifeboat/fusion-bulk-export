@@ -1,0 +1,1 @@
+- Agent guidance covers moved and renamed designs, retrying blocked moves, older versions, stale bundles, and missing-file counts.
