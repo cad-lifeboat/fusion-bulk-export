@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Finish an interrupted design rename before moving or deleting its older version, so no renamed files are left behind.
 - Follow unchanged designs moved between folders or projects without exporting them again.
 - `AUTORUN_TIMEOUT_SECONDS` that is zero, negative, or not a number is refused in one line. A result that arrives at the deadline is used, a job Fusion has not taken is withdrawn on timeout, and a clock that jumps backwards no longer stretches the wait.
 - Follow design name changes without exporting again, and update assembly links to the renamed files. Failed renames are retried on the next run.
