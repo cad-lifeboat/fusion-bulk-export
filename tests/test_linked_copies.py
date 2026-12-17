@@ -25,6 +25,8 @@ LINKED = ' (with linked parts, experimental).f3d'
 
 class Base(unittest.TestCase):
     def setUp(self):
+        from tests.fusion_time import use_virtual_time
+        use_virtual_time(self)
         self.temp = tempfile.TemporaryDirectory(prefix='fusion-')
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name).resolve()
