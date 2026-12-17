@@ -635,7 +635,7 @@ def status_run_facts(run, facts):
                 for key in keys if isinstance(source.get(key), (int, float))
                 and math.isfinite(source[key]) and source[key] >= 0}
     facts['counts'] = numbers(run.get('counts') or {},
-        ('exported', 'up_to_date', 'files', 'files_up_to_date', 'skipped', 'failed',
+        ('exported', 'up_to_date', 'renamed', 'files', 'files_up_to_date', 'skipped', 'failed',
          'unsupported', 'drawings', 'drawings_up_to_date', 'electronics', 'electronics_up_to_date',
          'done'))
     facts.update(numbers(run, ('found', 'bytes', 'free_bytes', 'low_memory', 'low_space', 'step', 'archive')))
@@ -878,6 +878,8 @@ def summary(output, facts=None):
         lines.append('Total saved: %d bytes' % size)
         drawings = [e for e in entries if e.get('kind') == 'drawing']
         run_counts = latest.get('counts') or {}
+        if run_counts.get('renamed'):
+            lines.append('Renamed this run: %d' % run_counts['renamed'])
         if drawings or run_counts.get('drawings') or run_counts.get('drawings_up_to_date'):
             lines.append('Drawings this run: %d exported, %d up to date' % (
                 run_counts.get('drawings', 0), run_counts.get('drawings_up_to_date', 0)))

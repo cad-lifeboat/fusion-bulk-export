@@ -3,8 +3,8 @@
 ## Unreleased
 
 - Docs: `--older-versions delete` records deleted files and the deletion time in the manifest; an interrupted deletion checks the remaining files again before resuming.
+- Follow design name changes without exporting again, and update assembly links to the renamed files. Failed renames are retried on the next run.
 - `status --json` keeps warnings on stderr and prints one JSON object even when a manifest cannot be read; its schema rejects negative numbers.
-
 - `status` and `check` no longer print names from a tool library error, an .f3z error, an unusual status in the manifest, or the last inventory line.
 
 - `inventory` writes a progress line every three seconds while listing a large project, and its result counts the folders it could not read (`discovery_errors`).
