@@ -624,3 +624,9 @@ mode-specific count fields and nested measurement objects. A field not required 
 schema is optional; nullable fields explicitly allow `null`. These writer contracts
 reject undocumented fields in tests. Readers must still tolerate additive fields as
 described above.
+
+Pending design relocation (`move_plan` and `relocate_error` in the manifest) does
+not add a job status item. A completed relocation counts once in `up_to_date`;
+the job status count projection omits `moved`, which overlaps that count.
+The status never copies the plan's private destination names or paths. A failed
+relocation contributes to `failed` and is retried by the next export.

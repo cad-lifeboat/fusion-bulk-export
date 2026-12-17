@@ -429,6 +429,41 @@ class ExportTests(Base):
         exporter.run(data, f3z_bundles=True)
         self.assertEqual(exporter.run_info['f3z']['up_to_date'], 1)
 
+    def test_renamed_link_updates_report_and_rebuilds_bundle(self):
+        for rebuild in (False, True):
+            with self.subTest(rebuild=rebuild), tempfile.TemporaryDirectory() as folder:
+                root = Path(folder)
+                adapter = FusionAdapter(NS(documents=fake.Documents()))
+                assembly = fake.File('Box', 'asm', references=1)
+                part = assembly.childReferences.items[0]
+                data = fake.data([assembly, part])
+                exporter = Exporter(root, adapter)
+                exporter.run(data, f3z_bundles=True)
+                box = next(e for e in exporter.manifest['entries'] if e['id'] == 'asm')
+                old_path = box['references'][0]['path']
+                part.name = 'Renamed part'
+                exporter = Exporter(root, adapter)
+                counts = exporter.run(data, f3z_bundles=rebuild)
+                self.assertEqual(counts['exported'], 0)
+                box = next(e for e in exporter.manifest['entries'] if e['id'] == 'asm')
+                new_path = box['references'][0]['path']
+                self.assertNotEqual(old_path, new_path)
+                self.assertTrue((root / new_path).is_file())
+                page, _ = report.write(exporter)
+                from urllib.parse import quote
+                html_text = page.read_text(encoding='utf-8')
+                self.assertIn('href="' + quote(new_path) + '"', html_text)
+                self.assertNotIn('href="' + quote(old_path) + '"', html_text)
+                self.assertEqual(f3z.folder_counts(exporter.manifest)['stale'], int(not rebuild))
+                if rebuild:
+                    self.assertEqual(exporter.run_info['f3z']['built'], 1)
+                with contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(launcher.main(['bundle', str(root)]), 0)
+                manifest = checks.read_manifest(root)
+                self.assertEqual(f3z.folder_counts(manifest)['built'], 1)
+                box = next(e for e in manifest['entries'] if e['id'] == 'asm')
+                self.assertIn(new_path, [m['path'] for m in box['f3z']['members']])
+
     def test_a_folder_from_an_earlier_version_gets_link_versions_on_the_next_run(self):
         # Links recorded before they carried a version: the next run reads them again for designs
         # that are up to date (nothing re-exported), so an .f3z can then match exact versions.
@@ -598,6 +633,24 @@ class RegressionTests(Base):
                 else:
                     path.write_bytes(b'changed')
                 self.assertEqual(self.build()['not_built'], 1)
+
+    def test_moved_source_makes_bundle_stale_and_offline_command_rebuilds(self):
+        self.bracket()
+        self.build()
+        info = self.pin['files'][0]
+        old = self.root / info['path']
+        new = old.parent / 'Moved' / old.name
+        new.parent.mkdir()
+        old.rename(new)
+        info['path'] = new.relative_to(self.root).as_posix()
+        self.assertEqual(f3z.folder_counts(self.folder.manifest)['stale'], 1)
+        self.folder.save()
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(launcher.main(['bundle', str(self.root)]), 0)
+        manifest = checks.read_manifest(self.root)
+        self.assertEqual(f3z.folder_counts(manifest)['built'], 1)
+        assembly = next(e for e in manifest['entries'] if e['id'] == self.asm['id'])
+        self.assertIn(info['path'], [m['path'] for m in assembly['f3z']['members']])
 
     def test_current_checks_changed_link_graph(self):
         self.bracket()
