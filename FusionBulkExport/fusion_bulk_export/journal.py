@@ -73,7 +73,17 @@ class Journal:
 def replay(manifest, entries):
     """Apply journal entries to manifest['entries'] (the same key is replaced). Returns how many."""
     positions = {entry['key']: index for index, entry in enumerate(manifest['entries'])}
+    # A design's cloud id and version survive a move to another project, while its
+    # manifest key changes. Replace that earlier record too during crash recovery.
+    designs = {(entry.get('id'), entry.get('version')): entry['key']
+               for entry in manifest['entries'] if entry.get('kind') == 'design'}
     for entry in entries:
+        if entry.get('kind') == 'design':
+            identity = (entry.get('id'), entry.get('version'))
+            previous = designs.get(identity)
+            if previous is not None and previous != entry['key'] and previous in positions:
+                manifest['entries'][positions.pop(previous)] = None
+            designs[identity] = entry['key']
         if entry['key'] in positions:
             manifest['entries'][positions.pop(entry['key'])] = None
         manifest['entries'].append(entry)
