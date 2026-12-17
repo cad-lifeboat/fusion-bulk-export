@@ -485,6 +485,13 @@ def inventory(data, log, stop=lambda: False, output=None):
     progress_at = time.monotonic()
     progress_context = None
     file_count = 0
+    counts = dict(projects=0, files=0, designs=0, links_out_of_date=0, links_unreadable=0)
+
+    def count_file(item, delta=1):
+        counts['files'] += delta
+        counts['designs'] += delta * (item['extension'].lower() == 'f3d')
+        counts['links_out_of_date'] += delta * bool(item.get('references_out_of_date'))
+        counts['links_unreadable'] += delta * bool(item.get('references_unreadable'))
 
     def cancelled():
         nonlocal stopped, progress_at
@@ -501,14 +508,10 @@ def inventory(data, log, stop=lambda: False, output=None):
         errors.append(dict(path=where, error=str(error)))
 
     def summary():
-        projects = [p for h in hubs.values() for p in h['projects'].values()]
-        files = [f for p in projects for f in p['files']]
+        # Keep counts as files arrive instead of rescanning every earlier project at
+        # each checkpoint. The checkpoint still includes every completed project.
         return dict(schema_id=INVENTORY_SCHEMA_ID, hubs=hubs, unreadable=errors, stopped=stopped,
-                    counts=dict(hubs=len(hubs), projects=len(projects), files=len(files),
-                                designs=sum(1 for f in files if f['extension'].lower() == 'f3d'),
-                                links_out_of_date=sum(1 for f in files if f.get('references_out_of_date')),
-                                links_unreadable=sum(1 for f in files if f.get('references_unreadable')),
-                                unreadable=len(errors)))
+                    counts=dict(counts, hubs=len(hubs), unreadable=len(errors)))
 
     hub_list = list(collection(data.dataHubs))
     for hub_number, hub in enumerate(hub_list, 1):
@@ -521,7 +524,14 @@ def inventory(data, log, stop=lambda: False, output=None):
         for project_number, project in enumerate(projects, 1):
             if cancelled():
                 break
-            p = h['projects'][str(project.id)] = dict(name=project.name, files=[])
+            project_id = str(project.id)
+            previous = h['projects'].get(project_id)
+            if previous is None:
+                counts['projects'] += 1
+            else:
+                for item in previous['files']:
+                    count_file(item, -1)
+            p = h['projects'][project_id] = dict(name=project.name, files=[])
             progress_context = (hub_number, len(hub_list), project_number, len(projects))
             file_count = 0
             view = _one_project(hub, project)
@@ -534,6 +544,7 @@ def inventory(data, log, stop=lambda: False, output=None):
                     if problems:
                         item.update(references_unreadable=True, references_error=problems[0])
                 p['files'].append(item)
+                count_file(item)
                 file_count += 1
             log.write('inventory hub %d/%d project %d/%d: %s'
                       % (hub_number, len(hub_list), project_number, len(projects), plural(len(p['files']), 'file')))
