@@ -35,6 +35,17 @@ class AgentsDocTests(unittest.TestCase):
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(launcher.check(output), 1)
 
+    def test_moves_and_missing_files_are_documented(self):
+        for text in ('Moved this run: N; renamed: N',
+                     'without exporting again',
+                     'could not be moved or renamed (a file in the way or in use)',
+                     'the next run tries again',
+                     'Stale .f3z after a linked design moved or was renamed',
+                     '`python3 scripts/autorun.py bundle OUT` again (no Fusion)',
+                     'Check reports a missing-files count',
+                     'Run the export again to restore missing files.'):
+            self.assertIn(text, DOC)
+
     def test_account_change_requires_investigation(self):
         self.assertIn('`account_changed`: do not rerun', DOC)
         self.assertIn('`output_unwritable`, `account_changed`); 75', DOC)

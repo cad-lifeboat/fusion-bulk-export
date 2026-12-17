@@ -380,6 +380,15 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(rows, [['Exported now', 1], ['Already up to date', 2], ['Other files saved', 3],
                                 ['Other files up to date', 4], ['Skipped', 5], ['Failed', 6], ['Warnings', 1]])
 
+    def test_failure_details_match_full_report_order(self):
+        manifest = dict(entries=[entry('Saved', 'done'), entry('Z', 'failed', 'reason'),
+                                 entry('Skipped', 'skipped'), entry('a', 'failed'),
+                                 entry('Old', 'moved')])
+        run = dict(discovery_errors=[dict(path=['Hub', 'Proj', 'Folder'], error='unreadable')])
+        expected = report.failures(manifest, run, rows=report.items(manifest, run))
+        self.assertEqual(report.failures(manifest, run), expected)
+        self.assertEqual(len(expected), 3)
+
     def test_summary_names_three_failures_then_counts_the_rest(self):
         manifest = dict(entries=[entry('D%d' % n, 'failed', 'reason %d' % n) for n in range(7)])
         counts = dict(exported=0, failed=7)

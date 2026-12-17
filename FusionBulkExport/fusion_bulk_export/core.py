@@ -1949,6 +1949,18 @@ class Exporter:
         return (status == 'skipped' and entry is not None and entry.get('kind') == 'design'
                 and entry.get('attempts', 0) > 0)
 
+    @staticmethod
+    def retry_move(operation, *args, sleep=None, **kwargs):
+        """Briefly wait for a Windows file lock; leave exhausted moves journaled."""
+        sleep = time.sleep if sleep is None else sleep
+        for attempt in range(3):
+            try:
+                return operation(*args, **kwargs)
+            except PermissionError:
+                if attempt == 2:
+                    raise
+                sleep(0.2)
+
     def rename_design(self, entry, file):
         """Journal each move before touching disk; interrupted moves resume before validation."""
         plan = entry.get('rename_pending')
@@ -1981,7 +1993,7 @@ class Exporter:
                         raise OSError('Rename destination is occupied')
                     if not os.stat(long_path(source)).st_mode & 0o222:
                         raise PermissionError('Rename source is read-only')
-                    os.rename(long_path(source), long_path(target))
+                    self.retry_move(os.rename, long_path(source), long_path(target))
                 else:
                     # Only accept our own completed move, never an unrelated destination.
                     info = next((info for info in entry['files'] +
@@ -2010,7 +2022,7 @@ class Exporter:
         if plan is None:
             stem, facts = self.destination(hub, project, folders, file)
             plan = dict(facts=facts, key=self.item_key(hub, project, file),
-                        hub=hub.name, project=project.name, path=list(folders), files=[])
+                        hub=hub.name, project=project.name, path=list(folders), name=file.name, files=[])
             primary = next((info for info in entry['files']
                             if checks.file_role(info) in (ROLE_ARCHIVE, ROLE_STEP)), entry['files'][0])
             old_stem = str(Path(primary['path']).with_suffix(''))
@@ -2031,18 +2043,18 @@ class Exporter:
                     if os.path.lexists(long_path(target)):
                         if not os.path.samefile(long_path(source), long_path(target)):
                             raise FileExistsError()
-                        os.unlink(long_path(source))
+                        self.retry_move(os.unlink, long_path(source))
                     else:
-                        os.makedirs(long_path(target.parent), exist_ok=True)
+                        self.retry_move(os.makedirs, long_path(target.parent), exist_ok=True)
                         try:
-                            os.link(long_path(source), long_path(target))
+                            self.retry_move(os.link, long_path(source), long_path(target))
                         except FileExistsError:
                             raise
                         except OSError:
                             # No hard links on this drive (FAT, exFAT, some network shares).
-                            os.rename(long_path(source), long_path(target))
+                            self.retry_move(os.rename, long_path(source), long_path(target))
                         else:
-                            os.unlink(long_path(source))
+                            self.retry_move(os.unlink, long_path(source))
                 elif not os.path.lexists(long_path(target)):
                     raise FileNotFoundError()
                 else:
@@ -2073,6 +2085,8 @@ class Exporter:
         for assembly in changed.values():
             self.record(assembly)
         entry.update(plan['facts'])
+        if 'name' in plan:
+            entry['name'] = plan['name']
         for field in ('key', 'hub', 'project', 'path'):
             entry[field] = plan[field]
         entry.pop('move_plan', None)
@@ -2099,14 +2113,17 @@ class Exporter:
                                or entry.get('path') != list(folders) or entry.get('key') != key)
             if moved and (entry.get('move_plan') or self.valid(entry)):
                 old_key = entry['key']
+                old_name = entry.get('name')
                 if not self.follow_move(entry, hub, project, folders, file):
                     counts['failed'] += 1
                     return 'failed'
                 entries.pop(old_key, None)
                 entries[key] = entry
                 counts['moved'] = counts.get('moved', 0) + 1
-                counts['up_to_date'] += 1  # moved designs are up to date too
-                return 'verified'
+                if entry.get('name') != old_name:
+                    counts['renamed'] = counts.get('renamed', 0) + 1
+                # Continue through validation: a resumed move may still need a rename,
+                # and older versions need the same cleanup as any up-to-date design.
         if entry and entry.get('status') == 'crashed' and not (
                 self.retry_electronics if kind == 'electronics' else self.retry_drawings):
             counts['skipped'] += 1
@@ -2363,6 +2380,10 @@ class Exporter:
             for entry in self.manifest['entries']:
                 self.index_older_entry(entry)
         for entry in older:
+            # A rename can have moved only some files before interruption. Finish its
+            # journaled plan before using the recorded paths to retire this version.
+            if entry.get('rename_pending') and not self.rename_design(entry, None):
+                continue
             own = Counter(self.resolve_older_path(path) for path in self._older_index[0][entry.get('key', id(entry))])
             totals = self._older_index[2]
             protected = {path for path, count in own.items() if totals[path] - count > 0}

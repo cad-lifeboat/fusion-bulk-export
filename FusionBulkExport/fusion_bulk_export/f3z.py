@@ -478,7 +478,7 @@ class Builder:
         stat = os.stat(long_path(target))
         entry['f3z'] = dict(role=ROLE, path=target_relative, sha256=checks.file_sha256(target), bytes=stat.st_size,
                             mtime_ns=stat.st_mtime_ns, built=now(), format=FORMAT, roles=roles is not None,
-                            members=[dict(name=member['name'], id=member['id'], version=member['version'],
+                            members=[dict(name=member['name'], path=member['path'], id=member['id'], version=member['version'],
                                           sha256=member['sha256'], pinned=member['pinned'],
                                           links=[child['name'] for child in member['links']]) for member in members])
 
@@ -574,7 +574,8 @@ def compact(value):
 
 def members_current(archives, entry, record):
     """Whether every member of a recorded .f3z is still the same exported .f3d: the assembly's own
-    newest, the version a link names, or the newest for a link without one."""
+    newest, the version a link names, or the newest for a link without one. Source paths are
+    recorded too, so a rename or move makes the bundle stale even when the bytes match."""
     members = record.get('members') or []
     if not members:
         return False
@@ -582,9 +583,13 @@ def members_current(archives, entry, record):
         expected = plan(archives, entry)
     except NotBuilt:
         return False
-    return [(item.get('name'), item.get('sha256'), item.get('pinned'), item.get('links')) for item in members] == [
-        (item['name'], item['sha256'], item['pinned'], [child['name'] for child in item['links']])
-        for item in expected]
+    if len(members) != len(expected):
+        return False
+    # Bundles built before paths were recorded have none; their contents still count.
+    return all((have.get('name'), have.get('path', want['path']), have.get('sha256'), have.get('pinned'),
+                have.get('links')) ==
+               (want['name'], want['path'], want['sha256'], want['pinned'], [child['name'] for child in want['links']])
+               for have, want in zip(members, expected))
 
 
 def zip_time(value):

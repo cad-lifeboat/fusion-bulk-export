@@ -24,6 +24,10 @@ from tests.test_launcher import launcher
 
 
 class OldExportsTests(unittest.TestCase):
+    def setUp(self):
+        from tests.fusion_time import use_virtual_time
+        use_virtual_time(self)
+
     def test_resume_historical_exports(self):
         for version in ('v0.4.0', 'v0.5.0', 'v0.6.0', 'v0.7.0', 'v0.7.1'):
             with self.subTest(version=version), tempfile.TemporaryDirectory() as directory:
