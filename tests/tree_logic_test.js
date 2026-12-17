@@ -193,14 +193,16 @@ console.log('exported marks ok');
   const tree = new El('ul'), filterBox = new El('input');
   const doc = { createElement: function (t) { return new El(t); },
                 getElementById: function (id) { return id === 'tree' ? tree : filterBox; } };
+  const folderName = '<img src=x onerror="boom"> & \'quoted\' עברית \u202e';
   let failNext = true;
+  let hubsReply = [{ id: 'h', name: 'Hub', projects: [{ id: 'p', name: 'P', exported: 2 }] }];
   const requests = [];
   const bridge = { fusionSendData: function (action, data) {
     requests.push([action, JSON.parse(data)]);
-    if (action === 'hubs') return JSON.stringify({ hubs: [{ id: 'h', name: 'Hub', projects: [{ id: 'p', name: 'P', exported: 2 }] }] });
+    if (action === 'hubs') return JSON.stringify({ hubs: hubsReply });
     if (action === 'folders') {
       if (failNext) { failNext = false; return JSON.stringify({ error: 'Offline' }); }
-      return Promise.resolve(JSON.stringify({ folders: [{ id: 'f', name: 'Parts' }], files: 4 }));
+      return Promise.resolve(JSON.stringify({ folders: [{ id: 'f', name: folderName }], files: 4 }));
     }
     return JSON.stringify({ ok: true });
   } };
@@ -231,17 +233,65 @@ console.log('exported marks ok');
     const retry = tree.all().filter(function (e) { return e.className === 'retry'; })[0];
     retry.onclick({ stopPropagation: function () {} });
     await settle(); await settle();
-    assert.ok(text().indexOf('Parts') >= 0, text());
+    assert.ok(text().indexOf(folderName) >= 0, text());
     assert.ok(text().indexOf('4 files') >= 0, text());
+    assert.strictEqual(tree.all().filter(e => e.className === 'label').pop().textContent, folderName);
+    assert.strictEqual(tree.all().filter(e => e.tagName === 'img').length, 0);
     const last = requests.filter(function (r) { return r[0] === 'folders'; }).pop();
     assert.deepStrictEqual(last[1], { project: 'p', path: [], ids: [] });
     key('ArrowRight');      // to Parts
     key(' ');               // check it
     const sent = requests.filter(function (r) { return r[0] === 'selection'; }).pop();
-    assert.deepStrictEqual(sent[1], { p: [[{ id: 'f', name: 'Parts' }]] });
+    assert.deepStrictEqual(sent[1], { p: [[{ id: 'f', name: folderName }]] });
     filterBox.listeners.input({ target: { value: 'zzz' } });
     assert.ok(text().indexOf('No project name contains') >= 0);
     context.window.fusionJavaScriptHandler.handle('exported', '{}');
+    filterBox.listeners.input({ target: { value: '' } });
+    hubsReply = [];
+    win.onload();
+    await settle();
+    assert.ok(text().includes('Fusion shows no hubs'));
+    assert.strictEqual(items().length, 0);
+    hubsReply = [{ id: 'empty', name: 'Empty', projects: [] }];
+    win.onload();
+    await settle();
+    assert.strictEqual(text(), 'No projects.');
+    hubsReply[0].projects = Array.from({length: 2000}, (_, i) => ({id: 'large' + i, name: 'Synthetic ' + i}));
+    win.onload();
+    await settle();
+    assert.strictEqual(items().length, 2001);
+    key('End');
+    key(' ');
+    assert.deepStrictEqual(requests.filter(r => r[0] === 'selection').pop()[1], {large1999: null});
     console.log('page wiring ok');
   })().catch(function (error) { console.error(error); process.exit(1); });
+}
+
+// Empty accounts and hubs have no selection; large hubs keep every project selectable.
+assert.deepStrictEqual(t.selection(t.build([])), {});
+assert.deepStrictEqual(t.visibleRows(t.build([]), ''), []);
+assert.deepStrictEqual(t.selection(t.build([{id: 'empty', name: 'Empty', projects: []}])), {});
+{
+  const projects = Array.from({length: 2000}, (_, i) => ({id: 'p' + i, name: 'Project ' + i}));
+  const r = t.build([{id: 'h', name: 'Hub', projects: projects}]);
+  r[0].open = true;
+  assert.strictEqual(t.visibleRows(r, '').length, 2001);
+  t.toggle(r[0]);
+  assert.strictEqual(Object.keys(t.selection(r)).length, 2000);
+  t.toggle(r[0]);
+  assert.deepStrictEqual(t.selection(r), {});
+}
+{
+  const r = t.build([{id: 'h', name: 'Hub', projects: [{id: 'p', name: 'Project'}]}]);
+  const p = r[0].children[0];
+  const name = '<img src=x onerror="boom"> & \'quoted\' עברית \u202e';
+  t.addFolders(p, [{id: 'f', name: name}]);
+  t.addFolders(p.children[0], [{id: 'sub', name: 'Sub'}]);
+  t.toggle(p.children[0].children[0]);
+  t.toggle(p.children[0]);
+  assert.deepStrictEqual(t.selection(r), {p: [[{id: 'f', name: name}]]});
+  t.toggle(p);
+  assert.deepStrictEqual(t.selection(r), {p: null});
+  t.toggle(p);
+  assert.deepStrictEqual(t.selection(r), {});
 }

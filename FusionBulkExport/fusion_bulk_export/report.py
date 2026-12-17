@@ -1013,7 +1013,8 @@ def summary(counts, run_info, manifest, output, page=None, *, item_rows=None, as
         rows.append(['Drawings exported (%s)' % drawing_formats_text(run_info.get('drawing_formats')), counts['drawings']])
     if counts.get('electronics'):
         rows.append(['Electronics files exported', counts['electronics']])
-    for label, value in (('Already up to date', counts.get('up_to_date', 0)),
+    for label, value in (('Moved', counts.get('moved', 0)),
+                         ('Already up to date', counts.get('up_to_date', 0)),
                          ('Other files saved', counts.get('files', 0)),
                          ('Other files up to date', counts.get('files_up_to_date', 0)),
                          ('Skipped', counts.get('skipped', 0)),
