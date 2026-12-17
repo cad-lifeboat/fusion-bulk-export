@@ -190,7 +190,11 @@ class InventoryTests(unittest.TestCase):
         projects = [NS(id=str(n), name='Duplicate', rootFolder=fake.folder(
             files=[fake.File(identity='file-%d' % n)])) for n in range(5000)]
         data.dataHubs.item(0).dataProjects = fake.Collection(*projects)
-        result = self.assert_saved_counts(data)
+        # Keep every real checkpoint and check the final JSON without asking the test
+        # filesystem to flush its storage device 5,001 times. Atomic publication
+        # and interrupted writers have their own tests below.
+        with patch('fusion_bulk_export.core.os.fsync'):
+            result = self.assert_saved_counts(data)
         self.assertEqual(result['counts']['projects'], 5000)
         self.assertEqual(result['counts']['designs'], 5000)
         self.assertEqual(set(result['hubs']['hub-1']['projects']), {str(n) for n in range(5000)})

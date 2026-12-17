@@ -1,0 +1,1 @@
+- Briefly retry locked files when following design moves or name changes; files still locked are retried on the next run.

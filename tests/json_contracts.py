@@ -53,7 +53,13 @@ def collect():
 
     modules = ('tests.test_autorun', 'tests.test_jobs', 'tests.test_launcher',
                'tests.test_manifest_schema', 'tests.test_export.ExportTests.test_schema_1_folder_resumes_without_re_exporting', 'tests.test_timing',
-               'tests.test_stalls', 'tests.test_tool_libraries')
+               'tests.test_stalls',
+               # Cover library writer fields with small workflows. The 500-library
+               # stress case runs in discovery; replaying it adds no contract fields.
+               'tests.test_tool_libraries.ToolLibraryTests.test_every_library_of_the_users_own_locations_with_their_folders',
+               'tests.test_tool_libraries.ToolLibraryTests.test_a_changed_library_with_keep_keeps_its_previous_copy_beside_it',
+               'tests.test_tool_libraries.ToolLibraryTests.test_one_library_that_will_not_hand_out_its_contents_fails_alone',
+               'tests.test_tool_libraries.ToolLibraryTests.test_cancel_keeps_saved_libraries_and_reports_how_to_finish')
     suite = unittest.TestSuite(unittest.defaultTestLoader.loadTestsFromName(m) for m in modules)
     with contextlib.ExitStack() as stack:
         for module, name in ((core, 'atomic_write'), (autorun, 'atomic_write'),

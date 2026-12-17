@@ -927,7 +927,13 @@ FAILURES_SHOWN = 3  # failures named in the results dialog; the rest are in the 
 def failures(manifest, run_info=None, rows=None):
     """[{"name", "reason"}] for every failed design and unreadable folder, in report order."""
     found = []
-    for row in items(manifest, run_info) if rows is None else rows:
+    if rows is None:
+        # Successful entries cannot produce failure rows. Avoid formatting every
+        # saved design just to discard it, especially in a large backup's status.
+        failed = dict(manifest, entries=[entry for entry in manifest.get('entries', [])
+                                        if shown_status(entry) in ('failed', 'unreadable')])
+        rows = items(failed, run_info, assemblies=[])
+    for row in rows:
         if row['status'] not in ('failed', 'unreadable'):
             break
         name = row['name'] if row['status'] == 'failed' else ' / '.join(

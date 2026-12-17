@@ -75,6 +75,7 @@ Below, `python3` means `py` on Windows and `OUT` is the output folder.
    and trailing whitespace). Moved or deleted older versions are not checked. Check diagnostics omit
    private paths unless `--names` is given. NOTE lines (a STEP missing bodies) are not failures;
    failed exports make this command exit 1.
+   Check reports a missing-files count; report the count only. Run the export again to restore missing files.
 8. **The rest.**
    - **Hundreds of designs or more: one project at a time.** Tell the person, then run
      `export OUT --project ID` per project into the same OUT, and `check OUT` after each.
@@ -105,7 +106,9 @@ Below, `python3` means `py` on Windows and `OUT` is the output folder.
      full geometry and anything readable outside Fusion are missing.
      By default the files of designs' older versions (only those the export wrote, and only
      unchanged ones) are moved into `OUT/Older versions` once the newest version is saved; tell
-     the person so. `--older-versions keep` leaves them beside the newest. Do not pass
+     the person so. After a design moves or is renamed, older versions still follow this
+     policy, even if they remain under the old folder or project. Do not move or delete
+     them by hand. `--older-versions keep` leaves them beside the newest. Do not pass
      `--older-versions delete` unless the person asks for it: it deletes them, which cannot be
      undone.
      Deleted files stay listed in the manifest with the deletion time. An interrupted deletion
@@ -130,6 +133,10 @@ Below, `python3` means `py` on Windows and `OUT` is the output folder.
      later runs until `--retry-electronics`.
      `--formats iges,sat,smt,stl,3mf,obj,usd` also saves each design in those formats
      (all off by default; pass it only when the person asks).
+   - Renamed or moved designs: rerun the export into the same OUT. Unchanged designs
+     follow their new name, folder, or project on disk without exporting again.
+     Report the status line "Moved this run: N; renamed: N" as counts only.
+     Moved designs also count as already up to date.
    - Progress: `python3 scripts/autorun.py status OUT` (counts only, including items still
      only in `manifest.journal`). Pause:
      `python3 scripts/autorun.py stop OUT` pauses between export steps; resume by running the same export again.
@@ -234,6 +241,13 @@ Below, `python3` means `py` on Windows and `OUT` is the output folder.
 - **Windows paths 260 characters or more**: the result says how many items have one; they are
   saved, but Explorer may not open them. A shorter OUT (such as `C:\FusionExport`) avoids it.
   OUT itself may be at most 200 characters on Windows; a longer one is refused in one line.
+- **"N designs could not be moved or renamed (a file in the way or in use); the next run tries again"**:
+  report the count only. Have the person close programs using those files and check for
+  a file blocking the destination locally, then rerun the same export. Ask before deleting
+  anything; do not overwrite a blocking file.
+- **Stale .f3z after a linked design moved or was renamed**: the links in the manifest
+  follow the exported files, but an existing bundle can be stale. Run
+  `python3 scripts/autorun.py bundle OUT` again (no Fusion). Report counts only.
 - **Two hub folders in an old OUT**: resuming a folder from version 0.2 keeps the old
   `~hash` folders and puts new items in readable folders beside them. That is expected.
 - **An assembly's `.f3d` looks nearly empty** (one screw) in the person's other tool: that
