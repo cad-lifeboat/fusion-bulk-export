@@ -2,7 +2,6 @@
 
 ## Unreleased
 
-- Developers: `scripts/slow_tests.py` lists the 25 slowest tests and includes test discovery in the total.
 - Show moved and renamed design counts, retry advice, and error types in status and the report.
 
 - On macOS, resuming an export keeps the same file names when the file system returns decomposed Unicode names.
