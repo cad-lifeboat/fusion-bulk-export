@@ -44,6 +44,8 @@ def account():
 
 class ToolLibraryTests(unittest.TestCase):
     def setUp(self):
+        from tests.fusion_time import use_virtual_time
+        use_virtual_time(self)
         self.temp = tempfile.TemporaryDirectory(prefix='fusion-')
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name).resolve()
@@ -85,6 +87,9 @@ class ToolLibraryTests(unittest.TestCase):
         self.assertIn('No tool libraries of your own were found.', launcher.summary(self.root))
         self.assertEqual(checks.check_folder(self.root)['failed_checks'], 0)
 
+    # This stress case checks file contents and reuse, not power-loss durability.
+    # Keep the real sync calls in the crash-recovery tests instead.
+    @patch('fusion_bulk_export.journal.os.fsync', lambda _: None)
     def test_500_libraries_are_all_saved_and_then_up_to_date(self):
         self.libraries.locations = {'LocalLibraryLocation': {
             'Library %03d' % number: fake.ToolLibrary(1) for number in range(500)}}
@@ -504,6 +509,8 @@ class ToolLibraryTests(unittest.TestCase):
 class ToolLibraryJobTests(unittest.TestCase):
     """The job's "tool_libraries" (true, false or "only") and the command line's flags."""
     def setUp(self):
+        from tests.fusion_time import use_virtual_time
+        use_virtual_time(self)
         import adsk
         adsk.doEvents = lambda: None
         self.temp = tempfile.TemporaryDirectory(prefix='fusion-')
