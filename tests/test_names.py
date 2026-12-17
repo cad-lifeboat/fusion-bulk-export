@@ -5,6 +5,7 @@ import unicodedata
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from tests import fake_adsk as fake
 from fusion_bulk_export import names
@@ -79,6 +80,36 @@ class NamesTests(unittest.TestCase):
                 stem, _ = exporter.destination(hub, project, folders, file)
                 self.assertNotEqual(names.fold(stem.name + '.f3d'), names.fold(existing))
                 self.assertEqual(original.read_bytes(), b'earlier item')
+
+    def test_decomposed_disk_names_keep_recorded_ownership(self):
+        for value in ('Café', 'Ångström', '한글', 'q\u0307'):
+            allocator = names.Names()
+            first = allocator.claim('', value, 'first')
+            second = allocator.claim('', unicodedata.normalize('NFD', value), 'second')
+            self.assertNotEqual(names.fold(first), names.fold(second))
+            for ownership in ('held', 'owned'):
+                with self.subTest(value=value, ownership=ownership), tempfile.TemporaryDirectory() as root:
+                    exporter = Exporter(Path(root), None)
+                    name = value + ' v3.f3d'
+                    relative = 'Hub/Project/' + name
+                    owned = [relative] if ownership == 'owned' else ()
+                    if ownership == 'held':
+                        exporter.hold(dict(id='same'), [relative])
+                    with patch('fusion_bulk_export.core.os.listdir',
+                               return_value=[unicodedata.normalize('NFD', name)]):
+                        self.assertTrue(exporter.free('Hub/Project', name, 'same', owned))
+                        self.assertFalse(exporter.free('Hub/Project', name, 'different'))
+
+    def test_windows_case_only_names_collide(self):
+        with tempfile.TemporaryDirectory() as root:
+            exporter = Exporter(Path(root), None)
+            exporter.platform = 'win32'
+            with patch('fusion_bulk_export.core.os.listdir', return_value=['Part v3.f3d']):
+                self.assertFalse(exporter.free('Hub/Project', 'part v3.f3d', 'different'))
+            allocator = names.Names()
+            first = allocator.claim_group('', 'Part', names.design_suffixes(3), 'first')
+            second = allocator.claim_group('', 'part', names.design_suffixes(3), 'second')
+            self.assertNotEqual(names.fold(first), names.fold(second))
 
     def test_leading_dots_are_visible(self):
         self.assertEqual(names.clean('.part'), '_part')

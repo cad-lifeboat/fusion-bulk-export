@@ -19,6 +19,7 @@ import struct
 import tempfile
 from types import SimpleNamespace as NS
 import unittest
+import unicodedata
 from unittest import mock
 import zipfile
 
@@ -151,6 +152,23 @@ class Base(unittest.TestCase):
 
 
 class LayoutTests(Base):
+    def test_unicode_paths_with_decomposed_listings(self):
+        values = ('Café', 'Ångström', '한글', 'q\u0307')
+        for index, value in enumerate(values):
+            self.folder.design(str(index), value)
+        self.asm = self.folder.design('asm', 'Assembly',
+                                      references=[ref(str(i), value) for i, value in enumerate(values)])
+        listdir = os.listdir
+        with mock.patch('os.listdir', side_effect=lambda path: [
+                unicodedata.normalize('NFD', name) for name in listdir(path)]):
+            self.build()
+            self.assertTrue((self.root / self.asm['f3z']['path']).is_file())
+            self.folder.save()
+            self.assertEqual(checks.check_folder(self.root)['failed'], 0)
+            rendered = report.render_csv(self.folder.manifest, {})
+            for value in values:
+                self.assertIn(value, rendered)
+
     def test_layout_names_and_graph(self):
         self.bracket()
         sources = {path: (path.read_bytes(), os.stat(str(path)).st_mtime_ns) for path in self.root.rglob('*.f3d')}

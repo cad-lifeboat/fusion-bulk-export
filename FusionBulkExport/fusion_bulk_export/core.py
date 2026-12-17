@@ -13,6 +13,7 @@ from stat import S_ISREG
 import sys
 import time
 import traceback
+import unicodedata
 import uuid
 from datetime import datetime, timezone
 
@@ -405,7 +406,25 @@ def walk(data, on_error=None, selection=None, visiting=None, prepare=None, name_
                     if cancelled and cancelled():
                         return
                     yield path, file
-            children = guarded(where, lambda: collection(folder.dataFolders))
+            def list_children():
+                children = list(collection(folder.dataFolders))
+                if selection is not None and not selection.everything and on_error is not None:
+                    targets = selection.projects.get(str(project.id)) or []
+                    missing = set()
+                    for target in targets:
+                        target = target[:-1] if target and target[-1] == '' else target
+                        if len(target) <= len(path) or not path_matches(target[:len(path)], path):
+                            continue
+                        segment = target[len(path)]
+                        if not any(segment_matches(segment, child.name, getattr(child, 'id', None))
+                                   for child in children):
+                            key = json.dumps(segment, sort_keys=True)
+                            if key not in missing:
+                                missing.add(key)
+                                on_error(where, LookupError('A chosen folder is no longer there; continuing with the rest.'))
+                return children
+
+            children = guarded(where, list_children)
             if prepare:
                 for child in ordered(children):
                     prepare(hub, project, path.child(child), None)
@@ -1312,7 +1331,9 @@ class Exporter:
                 existing = []
             aliases = {}
             for existing_name in existing:
-                aliases.setdefault(fold(existing_name), []).append(existing_name)
+                # macOS lists NFD spellings even for paths recorded from Fusion in NFC.
+                # Compare ownership in NFC too; leave the files themselves untouched.
+                aliases.setdefault(fold(existing_name), []).append(unicodedata.normalize('NFC', existing_name))
             self.disk_names[location] = aliases
         for existing_name in self.disk_names[location].get(fold(name), ()):
             existing = location + '/' + existing_name if location else existing_name
@@ -2342,6 +2363,10 @@ class Exporter:
             for entry in self.manifest['entries']:
                 self.index_older_entry(entry)
         for entry in older:
+            # A rename can have moved only some files before interruption. Finish its
+            # journaled plan before using the recorded paths to retire this version.
+            if entry.get('rename_pending') and not self.rename_design(entry, None):
+                continue
             own = Counter(self.resolve_older_path(path) for path in self._older_index[0][entry.get('key', id(entry))])
             totals = self._older_index[2]
             protected = {path for path, count in own.items() if totals[path] - count > 0}

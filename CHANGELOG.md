@@ -3,6 +3,13 @@
 ## Unreleased
 
 - Renaming or moving an exported design makes assemblies’ .f3z bundles stale; `bundle` rebuilds them from the new paths.
+- Finish an interrupted design rename before moving or deleting its older version, so no renamed files are left behind.
+- `check` says how many files are missing.
+- Show moved and renamed design counts, retry advice, and error types in status and the report.
+
+- On macOS, resuming an export keeps the same file names when the file system returns decomposed Unicode names.
+
+- A chosen folder that disappears before export now gets one line in the report. The remaining selections still export.
 - Docs: `--older-versions delete` records deleted files and the deletion time in the manifest; an interrupted deletion checks the remaining files again before resuming.
 - Follow unchanged designs moved between folders or projects without exporting them again.
 - `AUTORUN_TIMEOUT_SECONDS` that is zero, negative, or not a number is refused in one line. A result that arrives at the deadline is used, a job Fusion has not taken is withdrawn on timeout, and a clock that jumps backwards no longer stretches the wait.
