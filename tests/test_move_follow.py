@@ -80,6 +80,81 @@ class MoveTests(unittest.TestCase):
             self.assertEqual(counts['exported'], 1)
             self.assertEqual(counts.get('moved', 0), 0)
 
+    def move_then_version(self, policy):
+        """Export v1, move and rename the design, publish v2, export again."""
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        root = Path(temporary.name)
+        file = fake.File('Part', 'part', version=1)
+        adapter = FusionAdapter(NS(documents=fake.Documents()))
+
+        def run(folder):
+            data = fake.data(folders=[fake.folder(folder, files=[file])])
+            exporter = Exporter(root, adapter)
+            counts = exporter.run(data, older_versions=policy)
+            return exporter, counts
+
+        run('A')
+        first = [e for e in json.loads((root / 'manifest.json').read_text())['entries']]
+        v1_paths = [i['path'] for i in first[0]['files']]
+        file.name = 'Renamed part'
+        file.versionNumber = file.latestVersionNumber = 2
+        exporter, counts = run('B')
+        manifest = json.loads((root / 'manifest.json').read_text())
+        self.assertEqual(counts['exported'], 1)
+        self.assertEqual(counts.get('failed', 0), 0)
+        done = [e for e in manifest['entries'] if e['version'] == 2]
+        old = [e for e in manifest['entries'] if e['version'] == 1]
+        self.assertEqual(len(done), 1)
+        self.assertEqual(done[0]['status'], 'done')
+        newest = done[0]
+        self.assertEqual(newest['version'], 2)
+        self.assertEqual(newest['path'], ['B'])
+        for info in newest['files']:
+            self.assertTrue((root / info['path']).exists())
+            self.assertIn('Renamed part', info['path'])
+            self.assertIn('/B/', '/' + info['path'])
+        for path in v1_paths:
+            self.assertFalse((root / path).exists() and policy == 'move', path)
+        return root, exporter, manifest, newest, old, v1_paths
+
+    def assert_check_clean(self, root):
+        from fusion_bulk_export import checks
+        self.assertEqual(checks.check_folder(root)['failed_checks'], 0)
+
+    def test_move_rename_then_new_version_moves_older_files(self):
+        root, exporter, manifest, _, old, v1_paths = self.move_then_version('move')
+        self.assertEqual(len(old), 1)
+        self.assertEqual(old[0]['status'], 'moved')
+        self.assertEqual(old[0]['version'], 1)
+        for item in old[0]['moved_files']:
+            self.assertTrue(item['moved_to'].startswith('Older versions/'))
+            self.assertTrue((root / item['moved_to']).exists())
+            self.assertFalse((root / item['path']).exists())
+        self.assertTrue(set(v1_paths) <= {i['path'] for i in old[0]['moved_files']})
+        self.assertIn('Hub/Project/A/', old[0]['moved_files'][0]['path'])
+        # No manifest path points at a file that is gone, apart from moved entries' sources.
+        live = [i['path'] for e in manifest['entries'] if e['status'] == 'done' for i in e['files']]
+        self.assertTrue(all((root / path).exists() for path in live))
+        self.assertFalse(set(live) & set(v1_paths))
+        self.assertEqual(exporter.run_info['counts']['exported'], 1)
+        self.assertEqual(exporter.run_info['moved'], dict(versions=1, files=3, kept=0, errors=0))
+        self.assert_check_clean(root)
+
+    def test_move_rename_then_new_version_keep_leaves_older_where_exported(self):
+        root, exporter, _, _, old, v1_paths = self.move_then_version('keep')
+        # "keep" leaves the older version's files where they were written: the old folder.
+        self.assertEqual(len(old), 1)
+        self.assertEqual(old[0]['status'], 'done')
+        self.assertEqual([i['path'] for i in old[0]['files']], v1_paths)
+        for path in v1_paths:
+            self.assertTrue((root / path).exists())
+            self.assertIn('/A/', '/' + path)
+            self.assertNotIn('Older versions', path)
+        self.assertFalse((root / 'Older versions').exists())
+        self.assertFalse(exporter.run_info.get('moved'))
+        self.assert_check_clean(root)
+
     def test_locked_operations_retry_and_resume(self):
         # Fail on STEP so the archive has already moved when retries are exhausted.
         for action, operation in (('rename', 'rename'), ('move', 'link'),
