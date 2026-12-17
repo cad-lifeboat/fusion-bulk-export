@@ -128,6 +128,8 @@ class StagedMoveTests(unittest.TestCase):
 
 class NetworkFailureTests(unittest.TestCase):
     def setUp(self):
+        from tests.fusion_time import use_virtual_time
+        use_virtual_time(self)
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
@@ -208,6 +210,8 @@ class LinkedRootTests(unittest.TestCase):
     """The same rule where it can run here: a folder reached through a link keeps the path it was
     chosen by (on Windows a mapped drive behaves the same way under resolve())."""
     def setUp(self):
+        from tests.fusion_time import use_virtual_time
+        use_virtual_time(self)
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         real = Path(self.temp.name) / 'real'

@@ -916,7 +916,8 @@ def summary(output, facts=None):
             lines.append("Not supported: %s can't be exported by an add-in (electronics); %s not %s"
                          % (plural(unsupported, 'file'), form(unsupported, 'it is', 'they are'),
                             form(unsupported, 'a failure', 'failures')))
-        steps = [package_checks().entry_step(e) for e in entries if e.get('status') == 'done']
+        entry_step = package_checks().entry_step
+        steps = [entry_step(e) for e in entries if e.get('status') == 'done']
         warned = package_module('report').warned(whole)
         facts['warnings'] = warned
         if warned:
