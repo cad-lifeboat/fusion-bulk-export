@@ -9,15 +9,16 @@ If status cannot read a damaged manifest, it still prints one JSON object with
 the facts read so far, writes the warning to stderr, and exits with code 1.
 
 counts holds result run counts, falling back to the last manifest run.
-counts.moved counts designs moved this run when supplied by the exporter.
+counts.moved counts designs moved this run (relocated without exporting again; they also count in up_to_date).
 move_errors counts design entries with relocate_error or rename_error, once per entry,
 including older versions; error text is omitted.
 renamed counts up-to-date designs whose exported files followed a changed name;
 these designs also count in up_to_date, with no export.
 groups counts manifest entries by kind and status, including journal entries.
 bytes totals completed files. drawing_run and electronics_run hold exported,
-up_to_date, crashed, and skipped counts. moved, removed, tool_libraries, and memory
-hold numeric run facts. folder_tool_libraries counts completed libraries and tools. tool_libraries_warning flags a library warning.
+up_to_date, crashed, and skipped counts. The top-level moved and removed hold older
+version counts (versions, files, kept, errors); tool_libraries and memory hold numeric
+run facts. These are not counts.moved, which counts designs. folder_tool_libraries counts completed libraries and tools. tool_libraries_warning flags a library warning.
 
 stopped flags a stop. stop_reason flags known reasons (memory, account_changed,
 failing, disk_full, output_missing, and output_unwritable); unknown reasons set
@@ -47,6 +48,5 @@ Updates dated 10 seconds or more in the future are omitted, as are unreadable
 update times. A smaller clock difference is tolerated.
 The text status includes its kind; no private names are read from this record.
 
-`counts.moved` counts unchanged designs relocated without exporting again; they also count in up_to_date.
 `move_plan` journals destination facts and source/target paths before moving;
 `relocate_error` records the error type and pending moves are retried next run.
