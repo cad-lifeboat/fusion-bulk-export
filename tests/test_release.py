@@ -63,12 +63,68 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(self.tested, [self.root.resolve()])
         self.assertEqual(self.manifest.read_text(encoding='utf-8'), MANIFEST.replace('0.2.3', '0.3.0', 1))
         self.assertEqual(self.changelog.read_text(encoding='utf-8'),
-                         CHANGELOG.replace('## Unreleased', '## 0.3.0'))
+                         CHANGELOG.replace('## Unreleased', '## Unreleased\n\n## 0.3.0'))
         self.assertEqual(target, self.root.resolve() / 'dist' / 'FusionBulkExport-0.3.0.zip')
         with zipfile.ZipFile(str(target)) as archive:
             self.assertIn('FusionBulkExport-0.3.0/README.txt', archive.namelist())
         notes = (self.root / 'dist' / 'release-notes-0.3.0.md').read_text(encoding='utf-8')
         self.assertEqual(notes, '- New thing.\n- Fixed thing.\n')
+
+    def fragment(self, name, data):
+        path = self.root / 'changes' / 'unreleased' / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        return path
+
+    def test_collects_fragments_in_filename_order_and_removes_them(self):
+        z = self.fragment('z.md', b'- Last note.\n')
+        a = self.fragment('a.md', b'- First note.\n')
+        keep = self.fragment('keep.txt', b'Leave this alone.')
+        self.prepare('0.3.0')
+        notes = (self.root / 'dist' / 'release-notes-0.3.0.md').read_text()
+        self.assertEqual(notes, '- New thing.\n- Fixed thing.\n- First note.\n- Last note.\n')
+        self.assertIn(notes, self.changelog.read_text())
+        self.assertFalse(a.exists())
+        self.assertFalse(z.exists())
+        self.assertTrue(keep.exists())
+        self.assertIn('CHANGELOG.md changes/unreleased', '\n'.join(self.lines))
+
+    def test_fragments_allow_an_empty_unreleased_section(self):
+        self.changelog.write_text(CHANGELOG.replace('- New thing.\n- Fixed thing.\n', ''))
+        self.fragment('only.md', b'- Only note.\n')
+        self.prepare('0.3.0')
+        self.assertIn('## Unreleased\n\n## 0.3.0\n\n- Only note.', self.changelog.read_text())
+
+    def test_next_release_collects_only_new_fragments(self):
+        self.fragment('first.md', b'- First release note.\n')
+        self.prepare('0.3.0')
+        self.fragment('next.md', b'- Next release note.\n')
+        self.prepare('0.3.1')
+        notes = (self.root / 'dist' / 'release-notes-0.3.1.md').read_text()
+        self.assertEqual(notes, '- Next release note.\n')
+        self.assertIn('## 0.3.0\n\n- New thing.', self.changelog.read_text())
+
+    def test_failure_preserves_fragments_and_original_files(self):
+        data = b'- Keep exactly.\r\n'
+        path = self.fragment('keep.md', data)
+        for failure in ('tests', 'build'):
+            with self.subTest(failure=failure):
+                with mock.patch.object(release.package, 'build', side_effect=OSError('build failed')):
+                    with self.assertRaises((release.ReleaseError, OSError)):
+                        self.prepare('0.3.0', passes=failure != 'tests')
+                self.assertEqual(path.read_bytes(), data)
+                self.assertEqual(self.changelog.read_text(), CHANGELOG)
+                self.assertEqual(self.manifest.read_text(), MANIFEST)
+
+    def test_rejects_malformed_fragments_before_changing_files(self):
+        for data in (b'', b'- ', b'Plain text.\n', b'- One.\n- Two.\n', b'- One.\n\n'):
+            with self.subTest(data=data):
+                path = self.fragment('bad.md', data)
+                with self.assertRaises(release.ReleaseError):
+                    self.prepare('0.3.0')
+                self.assertEqual(path.read_bytes(), data)
+                self.assertEqual(self.changelog.read_text(), CHANGELOG)
+                self.assertEqual(self.manifest.read_text(), MANIFEST)
 
     def test_writes_checksum_and_release_json_beside_the_zip(self):
         import hashlib
@@ -133,7 +189,7 @@ class ReleaseTests(unittest.TestCase):
 
     def test_unreleased_as_the_last_section(self):
         text, notes = release.move_unreleased('# Changelog\n\n## Unreleased\n\n- Only thing.\n', '1.0.0')
-        self.assertEqual(text, '# Changelog\n\n## 1.0.0\n\n- Only thing.\n')
+        self.assertEqual(text, '# Changelog\n\n## Unreleased\n\n## 1.0.0\n\n- Only thing.\n')
         self.assertEqual(notes, '- Only thing.')
 
     def published(self):

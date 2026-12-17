@@ -4,8 +4,8 @@
   release.py prepare X.Y.Z
 
 1. Sets "version" in FusionBulkExport/FusionBulkExport.manifest to X.Y.Z.
-2. Renames the "## Unreleased" section of CHANGELOG.md to "## X.Y.Z".
-3. Runs the tests (python -m unittest discover -s tests); on failure both files are restored.
+2. Gathers changes/unreleased/*.md into CHANGELOG.md under "## X.Y.Z".
+3. Runs the tests (python -m unittest discover -s tests); on failure the manifest, changelog, and fragments are restored.
 4. Builds dist/FusionBulkExport-X.Y.Z.zip and dist/release-notes-X.Y.Z.md, and beside the zip
    dist/FusionBulkExport-X.Y.Z.zip.sha256 (one line, sha256sum format) and
    dist/FusionBulkExport-release.json ({version, zip_url, sha256, protocol}: the same name in
@@ -65,8 +65,16 @@ def bump_manifest(text, new):
     return text[:match.start(2)] + new + text[match.end(2):], old
 
 
-def move_unreleased(text, new):
-    """Changelog text with "## Unreleased" renamed to "## <new>". Returns (text, the section's notes)."""
+def fragment_note(text):
+    """A fragment is exactly one nonempty Markdown bullet line."""
+    lines = text.splitlines()
+    if len(lines) != 1 or not lines[0].startswith('- ') or not lines[0][2:].strip():
+        raise ReleaseError('Each changelog fragment must contain one bullet line starting with "- ".')
+    return lines[0]
+
+
+def move_unreleased(text, new, fragments=()):
+    """Combine pending notes under the version, keeping an empty Unreleased section."""
     if re.search(r'^## %s[ \t]*$' % re.escape(new), text, re.MULTILINE):
         raise ReleaseError('CHANGELOG.md already has a %s section.' % new)
     match = UNRELEASED.search(text)
@@ -74,9 +82,12 @@ def move_unreleased(text, new):
         raise ReleaseError('CHANGELOG.md has no "## Unreleased" section.')
     following = NEXT_HEADING.search(text, match.end())
     notes = text[match.end():following.start() if following else len(text)].strip()
+    notes = '\n'.join(filter(None, [notes] + list(fragments)))
     if not notes:
         raise ReleaseError('The "## Unreleased" section of CHANGELOG.md is empty: nothing to release.')
-    return text[:match.start()] + '## ' + new + text[match.end():], notes
+    tail = text[following.start():] if following else ''
+    return (text[:match.start()] + '## Unreleased\n\n## ' + new + '\n\n' + notes + '\n'
+            + ('\n' + tail if tail else ''), notes)
 
 
 def run_tests(root):
@@ -123,7 +134,7 @@ def commands(new, zip_path, notes_path, root, assets=()):
         return path.relative_to(root).as_posix() if root in path.parents else str(path)
     files = ' '.join('"%s"' % relative(path) for path in [zip_path] + list(assets))
     return [
-        'git add FusionBulkExport/FusionBulkExport.manifest CHANGELOG.md',
+        'git add FusionBulkExport/FusionBulkExport.manifest CHANGELOG.md changes/unreleased',
         'git commit -m "%s"' % new,
         'git tag -a v%s -m "%s"' % (new, new),
         'git push origin HEAD v%s' % new,
@@ -142,7 +153,10 @@ def prepare(new, root=ROOT, out_dir=None, tests=run_tests, echo=print):
     manifest_before = manifest_path.read_text(encoding='utf-8')
     changelog_before = changelog_path.read_text(encoding='utf-8')
     manifest_after, old = bump_manifest(manifest_before, new)
-    changelog_after, notes = move_unreleased(changelog_before, new)
+    fragments = {path: path.read_bytes()
+                 for path in sorted((root / 'changes' / 'unreleased').glob('*.md'))}
+    entries = [fragment_note(data.decode('utf-8')) for data in fragments.values()]
+    changelog_after, notes = move_unreleased(changelog_before, new, entries)
 
     manifest_path.write_text(manifest_after, encoding='utf-8')
     changelog_path.write_text(changelog_after, encoding='utf-8')
@@ -155,10 +169,14 @@ def prepare(new, root=ROOT, out_dir=None, tests=run_tests, echo=print):
         assets = release_assets(new, zip_path, root)
         notes_path = out_dir / ('release-notes-%s.md' % new)
         notes_path.write_text(notes + '\n', encoding='utf-8')
+        for path in fragments:
+            path.unlink()
     except BaseException:
         manifest_path.write_text(manifest_before, encoding='utf-8')
         changelog_path.write_text(changelog_before, encoding='utf-8')
-        echo('Restored the manifest and CHANGELOG.md.')
+        for path, data in fragments.items():
+            path.write_bytes(data)
+        echo('Restored the manifest, CHANGELOG.md, and fragments.')
         raise
     echo('Built %s' % zip_path)
     echo('Checksum: %s' % assets[0])

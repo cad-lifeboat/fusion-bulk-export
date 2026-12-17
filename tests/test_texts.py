@@ -54,6 +54,7 @@ def prose(path):
 def user_facing():
     top = ROOT.parent
     yield from sorted(top.glob('*.md'))
+    yield from sorted(top.glob('changes/unreleased/*.md'))
     yield from sorted(path for path in top.glob('docs/*') if path.suffix in ('.md', '.json', '.svg', '.py'))
     yield from sorted(path for path in top.glob('packaging/*') if path.is_file())
     yield from sorted(top.glob('.github/**/*.yml'))
@@ -273,6 +274,16 @@ def serial_sources():
         else:
             for number, text in prose(path):
                 yield path, number, text
+
+
+class FragmentTests(unittest.TestCase):
+    def test_fragments_are_one_bullet_line(self):
+        for path in sorted(ROOT.parent.glob('changes/unreleased/*.md')):
+            with self.subTest(fragment=path.name):
+                lines = path.read_text(encoding='utf-8').splitlines()
+                self.assertEqual(len(lines), 1)
+                self.assertTrue(lines[0].startswith('- '))
+                self.assertTrue(lines[0][2:].strip())
 
 
 class SerialCommaTests(unittest.TestCase):
