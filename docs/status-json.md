@@ -49,4 +49,11 @@ The text status includes its kind; no private names are read from this record.
 
 `counts.moved` counts unchanged designs relocated without exporting again; they also count in up_to_date.
 `move_plan` journals destination facts and source/target paths before moving;
-`relocate_error` records the error type and pending moves are retried next run.
+`relocate_error` records only the error type, and pending moves are retried next run.
+These fields do not add manifest entries or completed-file bytes. Until the move
+finishes, `files` still records the source paths; a check may report a missing
+source after a partial move. The next export finishes the plan and updates the
+recorded paths. Reports and bundles use those recorded paths, not planned targets.
+The plan contains private names and paths and must not be copied into status output.
+`move_error` is separate: it describes a failure to archive an older version's
+files under `Older versions`, not a relocation of the current design.
