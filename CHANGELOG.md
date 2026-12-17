@@ -2,8 +2,8 @@
 
 ## Unreleased
 
-- Briefly retry locked files when following design moves or name changes; files still locked are retried on the next run.
 - Show moved and renamed design counts, retry advice, and error types in status and the report.
+
 - On macOS, resuming an export keeps the same file names when the file system returns decomposed Unicode names.
 
 - A chosen folder that disappears before export now gets one line in the report. The remaining selections still export.
