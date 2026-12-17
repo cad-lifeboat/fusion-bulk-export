@@ -15,6 +15,10 @@ from fusion_bulk_export.fusion import FusionAdapter
 
 
 class MoveTests(unittest.TestCase):
+    def setUp(self):
+        from tests.fusion_time import use_virtual_time
+        use_virtual_time(self)
+
     def test_moves_and_retries(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

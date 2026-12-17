@@ -1,0 +1,1 @@
+- Developers: `scripts/slow_tests.py` lists the 25 slowest tests and includes test discovery in the total.
