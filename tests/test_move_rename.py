@@ -60,7 +60,9 @@ class MoveRenameTests(unittest.TestCase):
         if bundle:
             member = next(member for member in bundle['members'] if member['id'] == part.id)
             self.assertEqual(member['sha256'], checks.file_sha256(self.root / path))
-            self.assertEqual(exporter.run_info['f3z']['up_to_date'], 1)
+            # A moved or renamed member makes the bundle stale, so this run builds it again.
+            self.assertEqual(member['path'], path)
+            self.assertEqual(exporter.run_info['f3z']['built'], 1)
         else:
             self.assertTrue(entries['assembly'].get('f3z_not_built'))
         self.assertEqual(counts['exported'], 0)
