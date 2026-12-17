@@ -1,0 +1,1 @@
+- When an older `manifest.json` is put back over a newer one (from a backup or a sync tool), the export uses the newer recovery copy beside it, so finished files are not exported twice. The manifest gains a `checkpoint` number for this.

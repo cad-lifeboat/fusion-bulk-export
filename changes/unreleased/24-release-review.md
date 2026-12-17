@@ -1,0 +1,1 @@
+- `release.py review vX.Y.Z` checks the published release downloads, checksums, metadata, zip layout, and manifest version without publishing anything.

@@ -1,0 +1,1 @@
+- `AUTORUN_TIMEOUT_SECONDS` that is zero, negative, or not a number is refused in one line. A result that arrives at the deadline is used, a job Fusion has not taken is withdrawn on timeout, and a clock that jumps backwards no longer stretches the wait.

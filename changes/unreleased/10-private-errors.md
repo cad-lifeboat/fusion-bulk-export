@@ -1,0 +1,1 @@
+- `status` and `check` no longer print names from a tool library error, an .f3z error, an unusual status in the manifest, or the last inventory line.

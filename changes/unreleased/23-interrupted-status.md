@@ -1,0 +1,1 @@
+- `status` and `check` now say when Fusion crashed or was closed mid-export: "Export was interrupted. Run the same export command again to carry on." `check` also reads the manifest's recovery copy when the manifest itself is damaged, instead of failing.

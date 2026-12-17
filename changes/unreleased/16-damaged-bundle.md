@@ -1,0 +1,1 @@
+- An `.f3z` is no longer built from a damaged `.f3d` (one that is not a ZIP archive); `index.html` gives that reason.

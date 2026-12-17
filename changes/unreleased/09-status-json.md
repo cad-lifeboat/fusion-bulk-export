@@ -1,0 +1,1 @@
+- `status --json` keeps warnings on stderr and prints one JSON object even when a manifest cannot be read; its schema rejects negative numbers.
