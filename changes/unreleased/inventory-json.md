@@ -1,0 +1,1 @@
+- Large inventories write their project checkpoints faster.
