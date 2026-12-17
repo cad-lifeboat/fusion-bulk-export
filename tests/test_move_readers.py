@@ -60,7 +60,18 @@ class MoveReaderTests(unittest.TestCase):
                                                   dict(source='source.pdf', target='target.pdf')])
                     if error:
                         entry['relocate_error'] = error
-                    self.assertEqual(snapshot(manifest), baseline)
+                    outputs = snapshot(manifest)
+                    if error:
+                        # A recorded move error is reported by status (count only) and as a note in index.html and index.csv.
+                        self.assertIn('1 designs could not be moved or renamed', outputs[0][1])
+                        self.assertEqual(json.loads(outputs[1][1])['move_errors'], 1)
+                        self.assertIn('Could not move', outputs[4])
+                        self.assertIn('Could not move', outputs[5])
+                        # check, bundle and the inventory counts are unchanged.
+                        keep = (2, 3, 6)
+                        outputs = [outputs[i] for i in keep]
+                        baseline = [baseline[i] for i in keep]
+                    self.assertEqual(outputs, baseline)
 
     def test_job_counts_do_not_double_count_moves(self):
         # Job protocol uses a fixed projection of run counts, not manifest metadata.
