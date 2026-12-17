@@ -880,8 +880,15 @@ def summary(output, facts=None):
         lines.append('Total saved: %d bytes' % size)
         drawings = [e for e in entries if e.get('kind') == 'drawing']
         run_counts = latest.get('counts') or {}
-        if run_counts.get('renamed'):
-            lines.append('Renamed this run: %d' % run_counts['renamed'])
+        if run_counts.get('moved') or run_counts.get('renamed'):
+            lines.append('Moved this run: %d; renamed: %d' % (
+                run_counts.get('moved', 0), run_counts.get('renamed', 0)))
+        move_errors = sum(1 for e in entries if (e.get('kind') or 'design') == 'design'
+                          and (e.get('relocate_error') or e.get('rename_error')))
+        facts['move_errors'] = move_errors
+        if move_errors:
+            lines.append('%d designs could not be moved or renamed (a file in the way or in use); the next run tries again'
+                         % move_errors)
         if drawings or run_counts.get('drawings') or run_counts.get('drawings_up_to_date'):
             lines.append('Drawings this run: %d exported, %d up to date' % (
                 run_counts.get('drawings', 0), run_counts.get('drawings_up_to_date', 0)))

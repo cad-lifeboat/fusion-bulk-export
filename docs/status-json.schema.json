@@ -187,6 +187,10 @@
         "renamed": {
           "type": "number",
           "minimum": 0
+        },
+        "moved": {
+          "type": "integer",
+          "minimum": 0
         }
       },
       "additionalProperties": false
@@ -712,6 +716,10 @@
         "seconds"
       ],
       "additionalProperties": false
+    },
+    "move_errors": {
+      "type": "integer",
+      "minimum": 0
     }
   },
   "additionalProperties": false,

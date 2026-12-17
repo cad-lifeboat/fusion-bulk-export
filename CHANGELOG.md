@@ -3,6 +3,7 @@
 ## Unreleased
 
 - `check` says how many files are missing.
+- Show moved and renamed design counts, retry advice, and error types in status and the report.
 
 - On macOS, resuming an export keeps the same file names when the file system returns decomposed Unicode names.
 
