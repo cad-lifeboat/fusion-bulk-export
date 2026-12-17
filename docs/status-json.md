@@ -46,4 +46,4 @@ The text status includes its kind; no private names are read from this record.
 
 `counts.moved` counts unchanged designs relocated without exporting again; they also count in up_to_date.
 `move_plan` journals destination facts and source/target paths before moving;
-`move_error` records the error type and pending moves are retried next run.
+`relocate_error` records the error type and pending moves are retried next run.

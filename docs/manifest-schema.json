@@ -123,6 +123,7 @@
         "up_axis_error": {"type": "string", "description": "why up_axis is null"},
         "move_plan": {"type": "object", "description": "Pending unchanged-design move: facts, key, hub, project, path, and source/target files; replayed before validation."},
         "move_error": {"type": "string"},
+        "relocate_error": {"type": "string", "description": "Error type of the last failed move of this design's files to its new folder; removed when the move succeeds."},
         "remove_error": {"type": "string"},
         "attempts": {"type": "integer", "description": "Number of export attempts in this run."},
         "solid_bodies": {"type": "integer", "description": "Count of solid bodies."},

@@ -509,6 +509,7 @@ are required on bundles as on file records. The narrative above explains stable 
 | `links_broken` | boolean | optional | Experimental copy removed links in memory. |
 | `base` | string or null | optional | Disk naming base; null in the shortened layout. |
 | `move_plan` | object | optional | Pending unchanged-design move with destination facts and source/target files. |
+| `relocate_error` | string | optional | Error type of the last failed move of this design's files to its new folder; removed when the move succeeds. |
 | `location` | string or null | optional | Disk naming location; null in the shortened layout. |
 | `identities` | array or null | optional | Disk folder identities used to avoid naming collisions. |
 | `step_includes_hidden` | boolean or null | optional | Both STEP hidden-body options set; false if unavailable, null if setting failed. |
@@ -775,4 +776,4 @@ is skipped until explicitly retried.
 
 `counts.moved` counts unchanged designs relocated without exporting again.
 `move_plan` journals destination facts and source/target paths before moving;
-`move_error` records the error type and pending moves are retried next run.
+`relocate_error` records the error type and pending moves are retried next run.

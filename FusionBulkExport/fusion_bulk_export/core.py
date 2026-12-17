@@ -2030,7 +2030,7 @@ class Exporter:
                     if not info.get('sha256') or checks.file_sha256(long_path(target)) != info['sha256']:
                         raise FileExistsError()
         except OSError as error:
-            entry['move_error'] = type(error).__name__
+            entry['relocate_error'] = type(error).__name__
             self.record(entry)
             return False
         paths = {item['source']: item['target'] for item in plan['files']}
@@ -2055,7 +2055,7 @@ class Exporter:
         for field in ('key', 'hub', 'project', 'path'):
             entry[field] = plan[field]
         entry.pop('move_plan', None)
-        entry.pop('move_error', None)
+        entry.pop('relocate_error', None)
         self.hold(entry)
         self.record(entry)
         return True

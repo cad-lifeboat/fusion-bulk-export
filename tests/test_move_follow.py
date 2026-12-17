@@ -54,14 +54,14 @@ class MoveTests(unittest.TestCase):
                 with patch('fusion_bulk_export.core.os.link', side_effect=clash_link):
                     counts, clash = run('C', 'project-2')
                 self.assertEqual(counts['failed'], 1)
-                self.assertEqual(clash['move_error'], 'FileExistsError')
+                self.assertEqual(clash['relocate_error'], 'FileExistsError')
                 self.assertEqual(collisions[0].read_bytes(), b'occupied')
                 # Move the foreign file aside; the pending plan can now be retried.
                 collisions[0].rename(root / 'foreign-file')
                 with patch('fusion_bulk_export.core.os.unlink', side_effect=locked_unlink):
                     counts, failed = run('C', 'project-2')
                 self.assertEqual(counts['failed'], 1)
-                self.assertEqual(failed['move_error'], 'PermissionError')
+                self.assertEqual(failed['relocate_error'], 'PermissionError')
                 counts, final = run('C', 'project-2')
                 self.assertEqual(counts['moved'], 1)
                 self.assertNotIn('move_plan', final)
