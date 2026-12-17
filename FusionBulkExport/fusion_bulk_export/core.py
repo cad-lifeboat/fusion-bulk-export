@@ -405,7 +405,25 @@ def walk(data, on_error=None, selection=None, visiting=None, prepare=None, name_
                     if cancelled and cancelled():
                         return
                     yield path, file
-            children = guarded(where, lambda: collection(folder.dataFolders))
+            def list_children():
+                children = list(collection(folder.dataFolders))
+                if selection is not None and not selection.everything and on_error is not None:
+                    targets = selection.projects.get(str(project.id)) or []
+                    missing = set()
+                    for target in targets:
+                        target = target[:-1] if target and target[-1] == '' else target
+                        if len(target) <= len(path) or not path_matches(target[:len(path)], path):
+                            continue
+                        segment = target[len(path)]
+                        if not any(segment_matches(segment, child.name, getattr(child, 'id', None))
+                                   for child in children):
+                            key = json.dumps(segment, sort_keys=True)
+                            if key not in missing:
+                                missing.add(key)
+                                on_error(where, LookupError('A chosen folder is no longer there; continuing with the rest.'))
+                return children
+
+            children = guarded(where, list_children)
             if prepare:
                 for child in ordered(children):
                     prepare(hub, project, path.child(child), None)
