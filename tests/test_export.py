@@ -39,6 +39,37 @@ class ExportTests(unittest.TestCase):
         self.manifest = json.loads((self.root / 'manifest.json').read_text(encoding='utf-8'))
         return exporter, result
 
+    def assert_private_check_passes(self):
+        from contextlib import redirect_stdout
+        from scripts import autorun
+        output = io.StringIO()
+        with redirect_stdout(output):
+            code = autorun.check(self.root)
+        self.assertEqual(code, 0)
+        for entry in self.manifest['entries']:
+            self.assertNotIn(entry['name'], output.getvalue())
+            for info in entry.get('files', []):
+                self.assertNotIn(info['path'], output.getvalue())
+
+    def test_check_after_export_renames_design(self):
+        file = fake.File('Private original')
+        data = fake.data([file])
+        self.run_export(data)
+        old = [info['path'] for info in self.manifest['entries'][0]['files']]
+        file.name = 'Private renamed'
+        self.run_export(data)
+        self.assertNotEqual(old, [info['path'] for info in self.manifest['entries'][0]['files']])
+        self.assert_private_check_passes()
+
+    def test_check_after_export_moves_older_design(self):
+        file = fake.File('Private design')
+        data = fake.data([file])
+        self.run_export(data)
+        file.versionNumber += 1
+        self.run_export(data)
+        self.assertEqual(self.manifest['entries'][0]['status'], 'moved')
+        self.assert_private_check_passes()
+
     def test_walk_every_hub_project_and_nested_folder(self):
         a, b = fake.File(), fake.File(identity='file-2')
         data = fake.data([a], [fake.folder('Nested', folders=[fake.folder('Deep', files=[b])])])
