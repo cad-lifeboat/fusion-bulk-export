@@ -44,6 +44,26 @@ class LauncherTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
 
+    def test_status_moves_and_rename_errors_are_private_numeric_facts(self):
+        for moved, renamed in ((2, 0), (0, 3), (2, 3), (0, 0)):
+            run = dict(counts=dict(moved=moved, renamed=renamed))
+            entries = [dict(status='done', relocate_error='PRIVATE_MARKER'),
+                       dict(status='done', rename_error='PRIVATE_MARKER',
+                            relocate_error='PRIVATE_MARKER')]
+            (self.root / 'manifest.json').write_text(json.dumps(dict(entries=entries, runs=[run])))
+            facts = {}
+            text = '\n'.join(launcher.summary(self.root, facts))
+            if moved or renamed:
+                self.assertIn('Moved this run: %d; renamed: %d' % (moved, renamed), text)
+            else:
+                self.assertNotIn('Moved this run:', text)
+            self.assertIn('2 designs could not be moved or renamed (a file in the way or in use); the next run tries again', text)
+            self.assertEqual(facts['move_errors'], 2)
+            self.assertEqual(facts['counts'], run['counts'])
+            self.assertNotIn('PRIVATE_MARKER', text + json.dumps(facts))
+        (self.root / 'manifest.json').write_text(json.dumps(dict(entries=[], runs=[run])))
+        self.assertNotIn('could not be moved or renamed', '\n'.join(launcher.summary(self.root)))
+
     def test_cli_rejects_file_output_for_every_command(self):
         output = self.root / 'file'
         output.write_text('keep', encoding='utf-8')
