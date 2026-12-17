@@ -552,6 +552,8 @@ def tool_library_lines(tally):
     if tally.get('exported'):
         parts.append('exported %s (%s)' % (plural(tally['exported'], 'tool library'),
                                            plural(tally.get('tools_exported') or 0, 'tool')))
+    if tally.get('moved'):
+        parts.append('%d moved' % tally['moved'])
     if tally.get('up_to_date'):
         parts.append('%d already up to date' % tally['up_to_date'])
     for key, words in (('moved', 'previous %s moved to ' + OLDER_FOLDER), ('kept', 'previous %s kept beside'),
@@ -586,7 +588,7 @@ def count_line(counts, drawing_formats=None):
                    counts.get('skipped', 0), counts.get('failed', 0),
                    ("; %s can't be exported by an add-in (electronics)" % plural(unsupported, 'file')
                     if unsupported else ''))) + ('; Exported %s (%s).' % (plural(counts['drawings'], 'drawing'), package_module('report').drawing_formats_text(drawing_formats))
-                                if counts.get('drawings') else '') + (
+                                if counts.get('drawings') else '') + ('; %d designs moved' % counts['moved'] if counts.get('moved') else '') + (
                 '; Exported %s.' % plural(counts['electronics'], 'electronics file') if counts.get('electronics') else '')
     if not counts:
         return 'No totals recorded for the last export.'
@@ -635,7 +637,7 @@ def status_run_facts(run, facts):
                 for key in keys if isinstance(source.get(key), (int, float))
                 and math.isfinite(source[key]) and source[key] >= 0}
     facts['counts'] = numbers(run.get('counts') or {},
-        ('exported', 'up_to_date', 'renamed', 'files', 'files_up_to_date', 'skipped', 'failed',
+        ('moved', 'exported', 'up_to_date', 'renamed', 'files', 'files_up_to_date', 'skipped', 'failed',
          'unsupported', 'drawings', 'drawings_up_to_date', 'electronics', 'electronics_up_to_date',
          'done'))
     facts.update(numbers(run, ('found', 'bytes', 'free_bytes', 'low_memory', 'low_space', 'step', 'archive')))
@@ -1017,6 +1019,10 @@ def summary(output, facts=None):
 WAITING_LINE_SECONDS = 5  # an answer within this long (a rejected job) comes without "Waiting for"
 
 
+class WaitTimeout(SystemExit):
+    """The terminal stopped waiting; Fusion may still be working."""
+
+
 def wait(installed, output, timeout, hint_after=MANUAL_HINT_SECONDS, sleep=time.sleep, clock=time.monotonic,
          running=None, stuck_after=STUCK_SECONDS):
     """Wait for this job's autorun-result.json and print its summary; the exit status. Once the
@@ -1026,7 +1032,8 @@ def wait(installed, output, timeout, hint_after=MANUAL_HINT_SECONDS, sleep=time.
     stops the wait with EXIT_STUCK."""
     result = output / 'autorun-result.json'
     waiting = False  # the "Waiting for" line, printed only once an answer is not there at once
-    start = clock()
+    previous = clock()
+    elapsed = 0
     started_at = time.time() - 5
     hinted = False
     seen = False  # the add-in's heartbeat was fresh at some point while waiting
@@ -1051,9 +1058,9 @@ def wait(installed, output, timeout, hint_after=MANUAL_HINT_SECONDS, sleep=time.
         report = fresh_report(result)
         if report is not None:
             break
-        elapsed = clock() - start
-        if elapsed >= timeout:
-            raise SystemExit('Timed out waiting for Fusion. Check scripts/autorun.py status, then run the same command again.')
+        now = clock()
+        elapsed += max(0, now - previous)
+        previous = now
         fallback = installed / 'autorun-output' / 'autorun-result.json'
         fallback_report = fresh_report(fallback)
         if fallback_report is not None:
@@ -1071,8 +1078,14 @@ def wait(installed, output, timeout, hint_after=MANUAL_HINT_SECONDS, sleep=time.
             for error in errors:
                 print('The add-in rejected the job: ' + ' '.join(error.split()), flush=True)
             return 1
+        if elapsed >= timeout:
+            # A result can arrive between the first read and the deadline check.
+            report = fresh_report(result)
+            if report is not None:
+                break
+            raise WaitTimeout('Timed out waiting for Fusion. Check scripts/autorun.py status, then run the same command again.')
         if not waiting and elapsed >= WAITING_LINE_SECONDS:
-            print('Waiting for ' + str(result) + ' (progress: autorun.log)', flush=True)
+            print('Waiting for Fusion (progress: autorun.log).', flush=True)
             waiting = True
         crash = installed / 'startup-error.txt'
         if crash.is_file():
@@ -1172,6 +1185,14 @@ def _run_job(args, name, output, installed, restarting=False):
                       getattr(args, 'electronics', False), getattr(args, 'retry_electronics', False))
     try:
         status = send(args, name, output, installed, watching)
+    except WaitTimeout:
+        if withdraw_job(installed, quiet=True):
+            print('Timed out waiting for Fusion; the job was not started by Fusion and has been withdrawn.',
+                  file=sys.stderr, flush=True)
+        else:
+            print('Timed out waiting for Fusion. Check scripts/autorun.py status, then run the same command again.',
+                  file=sys.stderr, flush=True)
+        return 1
     except KeyboardInterrupt:
         # Ctrl-C: one plain line, never a traceback. A job Fusion never took is withdrawn (that
         # says so); one it took goes on.
@@ -1430,7 +1451,7 @@ def with_restarts(run, fusion, output, force=False, limit=MAX_RESTARTS):
         status = run()
 
 
-def withdraw_job(installed):
+def withdraw_job(installed, quiet=False):
     """Remove the job if the add-in never took it (this command was stopped with Ctrl-C, timed
     out, or the add-in failed to start): a later Fusion start must not run it unattended. A job
     the add-in took is gone already (it renames autorun.json as it starts)."""
@@ -1440,7 +1461,8 @@ def withdraw_job(installed):
         return False
     except OSError:
         return False
-    print('The job was not started by Fusion and has been withdrawn.', file=sys.stderr, flush=True)
+    if not quiet:
+        print('The job was not started by Fusion and has been withdrawn.', file=sys.stderr, flush=True)
     return True
 
 
@@ -1752,7 +1774,14 @@ def main(argv=None):
     if args.command == 'reset':
         return reset(addins_dir(system()) / 'FusionBulkExport')
     args.output = str(check_output(args.output))
-    args.timeout = float(os.environ.get('AUTORUN_TIMEOUT_SECONDS', 86400))
+    if args.command in ('inventory', 'export'):
+        try:
+            args.timeout = float(os.environ.get('AUTORUN_TIMEOUT_SECONDS', 86400))
+            if not math.isfinite(args.timeout) or args.timeout <= 0:
+                raise ValueError
+        except ValueError:
+            print('AUTORUN_TIMEOUT_SECONDS must be a finite positive number.', file=sys.stderr)
+            return 1
     if args.command == 'status':
         facts = {}
         try:

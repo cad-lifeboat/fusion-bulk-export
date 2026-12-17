@@ -1558,6 +1558,8 @@ class Exporter:
 
     def _run(self, data, cancelled, progress, limit, selection, on_trouble, other_files, linked_copies=None,
              step=True, older_versions=OLDER_MOVE, tool_libraries=False, designs=True, f3z_bundles=False):
+        self._move_index = None
+        self._move_references = None
         self._older_index = None
         self._versions_by_id = None
         self.forget_positions()
@@ -1999,6 +2001,83 @@ class Exporter:
             self.record(entry)
             return False
 
+    def follow_move(self, entry, hub, project, folders, file):
+        """Journal destinations before moving unchanged files; retry partial moves safely."""
+        plan = entry.get('move_plan')
+        if plan is None:
+            stem, facts = self.destination(hub, project, folders, file)
+            plan = dict(facts=facts, key=self.item_key(hub, project, file),
+                        hub=hub.name, project=project.name, path=list(folders), files=[])
+            primary = next((info for info in entry['files']
+                            if checks.file_role(info) in (ROLE_ARCHIVE, ROLE_STEP)), entry['files'][0])
+            old_stem = str(Path(primary['path']).with_suffix(''))
+            for info in recorded_files(entry):
+                source = info['path']
+                ending = source[len(old_stem):] if source.startswith(old_stem) else Path(source).suffix
+                target = stem.relative_to(self.root).as_posix() + ending
+                plan['files'].append(dict(source=source, target=target))
+            entry['move_plan'] = plan
+            self.record(entry)
+        try:
+            for item in plan['files']:
+                source, target = (self.root / item[k] for k in ('source', 'target'))
+                if source == target:
+                    continue
+                if os.path.lexists(long_path(source)):
+                    # A hard link reserves the destination without ever overwriting a file.
+                    if os.path.lexists(long_path(target)):
+                        if not os.path.samefile(long_path(source), long_path(target)):
+                            raise FileExistsError()
+                        os.unlink(long_path(source))
+                    else:
+                        os.makedirs(long_path(target.parent), exist_ok=True)
+                        try:
+                            os.link(long_path(source), long_path(target))
+                        except FileExistsError:
+                            raise
+                        except OSError:
+                            # No hard links on this drive (FAT, exFAT, some network shares).
+                            os.rename(long_path(source), long_path(target))
+                        else:
+                            os.unlink(long_path(source))
+                elif not os.path.lexists(long_path(target)):
+                    raise FileNotFoundError()
+                else:
+                    info = next((info for info in recorded_files(entry)
+                                 if info['path'] == item['source']), {})
+                    if not info.get('sha256') or checks.file_sha256(long_path(target)) != info['sha256']:
+                        raise FileExistsError()
+        except OSError as error:
+            entry['relocate_error'] = type(error).__name__
+            self.record(entry)
+            return False
+        paths = {item['source']: item['target'] for item in plan['files']}
+        for info in recorded_files(entry):
+            info['path'] = paths.get(info['path'], info['path'])
+        if getattr(self, '_move_references', None) is None:
+            self._move_references = {}
+            for assembly in self.manifest['entries']:
+                for ref in assembly.get('references') or []:
+                    if ref.get('path'):
+                        self._move_references.setdefault(ref['path'], []).append((assembly, ref))
+        changed = {}
+        for source, target in paths.items():
+            references = self._move_references.pop(source, [])
+            for assembly, ref in references:
+                ref['path'] = target
+                changed[id(assembly)] = assembly
+            self._move_references.setdefault(target, []).extend(references)
+        for assembly in changed.values():
+            self.record(assembly)
+        entry.update(plan['facts'])
+        for field in ('key', 'hub', 'project', 'path'):
+            entry[field] = plan[field]
+        entry.pop('move_plan', None)
+        entry.pop('relocate_error', None)
+        self.hold(entry)
+        self.record(entry)
+        return True
+
     def export_one(self, hub, project, folders, file, entries, counts):
         """Export one design or save one other file; returns its status. Raises Trouble when
         the run must stop."""
@@ -2008,6 +2087,23 @@ class Exporter:
         key = self.item_key(hub, project, file)
         kind = self.kind_of(file)
         entry = entries.get(key)
+        if kind == 'design':
+            if getattr(self, '_move_index', None) is None:
+                self._move_index = {(e.get('id'), e.get('version')): e
+                                    for e in entries.values() if e.get('kind') == 'design'}
+            entry = entry or self._move_index.get((str(file.id), int(file.versionNumber)))
+            moved = entry and (entry.get('move_plan') or entry.get('project') != project.name
+                               or entry.get('path') != list(folders) or entry.get('key') != key)
+            if moved and (entry.get('move_plan') or self.valid(entry)):
+                old_key = entry['key']
+                if not self.follow_move(entry, hub, project, folders, file):
+                    counts['failed'] += 1
+                    return 'failed'
+                entries.pop(old_key, None)
+                entries[key] = entry
+                counts['moved'] = counts.get('moved', 0) + 1
+                counts['up_to_date'] += 1  # moved designs are up to date too
+                return 'verified'
         if entry and entry.get('status') == 'crashed' and not (
                 self.retry_electronics if kind == 'electronics' else self.retry_drawings):
             counts['skipped'] += 1
