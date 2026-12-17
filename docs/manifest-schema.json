@@ -330,6 +330,7 @@
       "type": "object",
       "required": ["name", "id", "sha256"],
       "properties": {
+        "path": {"type": "string", "description": "Relative source archive path; absent in older bundles, which are rebuilt once."},
         "name": {"type": "string"},
         "id": {"type": "string"},
         "version": {"type": ["integer", "null"]},

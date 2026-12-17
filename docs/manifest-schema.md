@@ -239,7 +239,7 @@ Present only when the export was run with `.f3z` bundles on (or the `bundle` com
 | Field | Type | Stable | Meaning |
 |---|---|---|---|
 | `built` | string | yes | When it was built (ISO 8601). |
-| `members` | array | yes | Designs inside: `{name, id, version, sha256, pinned, links}`; the assembly first. `sha256` is that of the `.f3d` copied in. `pinned`: the version is the one the link names (else the newest exported was taken). `links`: names of directly linked members inside this bundle (empty for a leaf, absent in older bundles). |
+| `members` | array | yes | Designs inside: `{name, path, id, version, sha256, pinned, links}`; the assembly first. `sha256` is that of the `.f3d` copied in. `path`: relative source archive path (absent in older bundles, which are rebuilt once). `pinned`: the version is the one the link names (else the newest exported was taken). `links`: names of directly linked members inside this bundle (empty for a leaf, absent in older bundles). |
 | `roles` | boolean | yes | `true`: the links' neutronRole is in its `DesignDescription.json`. |
 | `format` | integer | internal | Build format; another value makes the exporter build it again. |
 | `mtime_ns` | integer | internal | As for files. |
@@ -721,6 +721,7 @@ are required on bundles as on file records. The narrative above explains stable 
 | `id` | string | required | See id in the narrative above or its referenced object table. |
 | `version` | integer or null | optional | See version in the narrative above or its referenced object table. |
 | `sha256` | sha256 | required | See sha256 in the narrative above or its referenced object table. |
+| `path` | string | optional | Relative source archive path; absent in older bundles, which are rebuilt once. |
 | `pinned` | boolean | optional | See pinned in the narrative above or its referenced object table. |
 | `links` | array of strings | optional | Names of directly linked members inside this bundle; empty for a leaf, absent in older bundles. |
 <!-- /contract -->
