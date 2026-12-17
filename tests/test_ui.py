@@ -282,6 +282,45 @@ class UItests(UIBase):
         self.assertIn('error', reply['hubs'][0])
         self.assertEqual(reply['hubs'][1]['projects'][0]['id'], 'project-1')
 
+    def test_empty_and_large_hub_listing(self):
+        command = self.open_dialog()
+        self.choose(command)
+        self.app.data.dataHubs.items.clear()
+        self.assertEqual(self.page(command, 'hubs'), {'hubs': []})
+        self.app.data = fake.data()
+        projects = self.app.data.dataHubs.item(0).dataProjects.items
+        projects.clear()
+        self.assertEqual(self.page(command, 'hubs')['hubs'][0]['projects'], [])
+        projects.extend(NS(id=str(i), name='Synthetic') for i in range(2000))
+        self.assertEqual(len(self.page(command, 'hubs')['hubs'][0]['projects']), 2000)
+
+    def test_picker_selection_matches_command_line_settings(self):
+        from fusion_bulk_export.core import Selection
+        from fusion_bulk_export.picker import Picker
+        picker = Picker(self.app, fake.Inputs())
+        picker.mode.select('Choose projects or folders')
+        for chosen, projects, folders in [
+                ({'project-1': None}, ['project-1'], None),
+                ({'project-1': [['Top', 'Sub']]}, None, {'project-1': ['Top/Sub']}),
+                ({'project-1': None, 'project-2': [['Other']]}, ['project-1'], {'project-2': ['Other']})]:
+            picker.incoming('selection', json.dumps(chosen))
+            self.assertEqual(picker.selection().projects, Selection.from_config(projects, folders).projects)
+
+    def test_removed_selected_folder_reports_once_and_continues(self):
+        self.picker_data()
+        command = self.open_dialog()
+        self.choose(command)
+        self.page(command, 'hubs')
+        self.page(command, 'folders', {'project': 'project-1'})
+        self.page(command, 'selection', {'project-1': [['Top']], 'project-2': None})
+        self.app.data.dataHubs.item(0).dataProjects.item(0).rootFolder.dataFolders.items.clear()
+        command.execute.handlers[0].notify(None)
+        self.assertEqual(self.exported(), ['second'])
+        saved = json.loads((Path(self.temp.name) / 'manifest.json').read_text())
+        errors = saved['runs'][-1]['discovery_errors']
+        self.assertEqual(len(errors), 1)
+        self.assertEqual(errors[0]['error'], 'A chosen folder is no longer there; continuing with the rest.')
+
     def test_ticked_twin_exports_only_that_folder(self):
         one, two = fake.File('One', 'one'), fake.File('Two', 'two')
         self.app.data = fake.data([], [fake.folder('Twin', [one], identity='folder-a'),
