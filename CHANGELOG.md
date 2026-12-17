@@ -3,6 +3,11 @@
 ## Unreleased
 
 - Clean up older versions after folder or project moves, and finish design renames after interrupted moves.
+- Renaming or moving an exported design makes assemblies’ .f3z bundles stale; `bundle` rebuilds them from the new paths.
+- Finish an interrupted design rename before moving or deleting its older version, so no renamed files are left behind.
+- `check` says how many files are missing.
+- Show moved and renamed design counts, retry advice, and error types in status and the report.
+
 - On macOS, resuming an export keeps the same file names when the file system returns decomposed Unicode names.
 
 - A chosen folder that disappears before export now gets one line in the report. The remaining selections still export.

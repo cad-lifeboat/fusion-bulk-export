@@ -2368,6 +2368,10 @@ class Exporter:
             for entry in self.manifest['entries']:
                 self.index_older_entry(entry)
         for entry in older:
+            # A rename can have moved only some files before interruption. Finish its
+            # journaled plan before using the recorded paths to retire this version.
+            if entry.get('rename_pending') and not self.rename_design(entry, None):
+                continue
             own = Counter(self.resolve_older_path(path) for path in self._older_index[0][entry.get('key', id(entry))])
             totals = self._older_index[2]
             protected = {path for path, count in own.items() if totals[path] - count > 0}
