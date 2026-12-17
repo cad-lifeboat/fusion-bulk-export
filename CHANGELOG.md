@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Renaming or moving an exported design makes assemblies’ .f3z bundles stale; `bundle` rebuilds them from the new paths.
 - Docs: `--older-versions delete` records deleted files and the deletion time in the manifest; an interrupted deletion checks the remaining files again before resuming.
 - Follow unchanged designs moved between folders or projects without exporting them again.
 - `AUTORUN_TIMEOUT_SECONDS` that is zero, negative, or not a number is refused in one line. A result that arrives at the deadline is used, a job Fusion has not taken is withdrawn on timeout, and a clock that jumps backwards no longer stretches the wait.
