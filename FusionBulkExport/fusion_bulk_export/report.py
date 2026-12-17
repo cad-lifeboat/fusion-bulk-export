@@ -139,8 +139,7 @@ def items(manifest, run_info=None, assemblies=None):
                            archive_off=status == 'done' and entry.get('archive') == ARCHIVE_OFF,
                            warnings=warnings, step_note=step['note'] or '',
                            format_problems=(formats_note(entry) or '') if status == 'done' else '',
-                           note='; '.join(filter(None, (('Could not rename files (%s); the next run will try again.'
-                                                      % entry['rename_error']) if entry.get('rename_error') else None,
+                           note='; '.join(filter(None, (move_note(entry),
                                                      step['note'], formats_note(entry) if status == 'done' else None,
                                                      entry.get('covered') if status == 'done' else None))),
                            thumbnail=picture or '',
@@ -200,6 +199,19 @@ def removed_text(versions, files):
 def moved_text(versions, files):
     """'Moved 2 older versions (5 files) to Older versions.'"""
     return 'Moved %s (%s) to %s.' % (plural(versions, 'older version'), plural(files, 'file'), OLDER_FOLDER)
+
+
+def move_error_type(value):
+    """Older records include private paths and OS messages; show only known types."""
+    return value if value in ('OSError', 'PermissionError', 'FileNotFoundError',
+                               'FileExistsError', 'RuntimeError') else 'OSError'
+
+
+def move_note(entry):
+    return '; '.join('Could not %s files (%s); the next run will try again.' %
+                     (verb, move_error_type(entry[key]))
+                     for key, verb in (('relocate_error', 'move'), ('rename_error', 'rename'))
+                     if entry.get(key))
 
 
 def older_kept_text(entry):
@@ -383,7 +395,7 @@ def table_html(rows, heading, column):
             why += ('<br>' if why else '') + '<span class="warn">Warning: ' + esc(warning) + '</span>'
         if row.get('format_problems'):
             why += ('<br>' if why else '') + '<span class="warn">Format problem: ' + esc(row['format_problems']) + '</span>'
-        note = row['step_note'] if 'step_note' in row else row.get('note')
+        note = row.get('note')
         if note:
             why += ('<br>' if why else '') + '<span class="muted">Note: ' + esc(note) + '</span>'
         if row['fusion_error']:

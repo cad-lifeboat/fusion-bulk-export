@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Show moved and renamed design counts, retry advice, and error types in status and the report.
+
 - `AUTORUN_TIMEOUT_SECONDS` that is zero, negative, or not a number is refused in one line. A result that arrives at the deadline is used, a job Fusion has not taken is withdrawn on timeout, and a clock that jumps backwards no longer stretches the wait.
 - Follow design name changes without exporting again, and update assembly links to the renamed files. Failed renames are retried on the next run.
 - `status --json` keeps warnings on stderr and prints one JSON object even when a manifest cannot be read; its schema rejects negative numbers.

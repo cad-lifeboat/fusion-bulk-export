@@ -24,6 +24,22 @@ def rows_of(table):
 
 
 class ReportTests(unittest.TestCase):
+    def test_move_and_rename_notes_show_only_error_types(self):
+        items = [dict(entry('Example', 'done'), rename_error='PermissionError'),
+                 dict(entry('Example', 'done'), relocate_error='PRIVATE_MARKER: Permission denied')]
+        manifest = dict(entries=items)
+        rows = report.items(manifest)
+        self.assertIn('PermissionError', rows[0]['note'])
+        self.assertIn('OSError', rows[1]['note'])
+        page = report.render_html(manifest, {}, {})
+        self.assertIn('Could not rename files (PermissionError)', page)
+        self.assertIn('Could not move files (OSError)', page)
+        self.assertNotIn('PRIVATE_MARKER', page)
+        table = report.render_csv(manifest, {})
+        self.assertIn('Could not rename files (PermissionError)', table)
+        self.assertIn('Could not move files (OSError)', table)
+        self.assertNotIn('PRIVATE_MARKER', table)
+
     def test_last_run_pauses(self):
         run = dict(stall_max_seconds=8.25, stalls_over_5s=2)
         manifest = dict(entries=[], runs=[run])
