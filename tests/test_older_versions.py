@@ -336,6 +336,69 @@ class OlderVersionsTests(unittest.TestCase):
         self.assertEqual(old['status'], 'removed')
         self.assertEqual(self.exporter.run_info['removed']['files'], 0)
 
+    def test_interrupted_delete_rechecks_survivors_and_never_retries_completed_files(self):
+        self.versions(3, 4, older_versions='keep')
+        original = self.entry('part', 3)
+        infos = list(core.recorded_files(original))
+        paths = {str(self.root / info['path']) for info in infos}
+        deleted = []
+        real_unlink = os.unlink
+
+        class Interrupted(BaseException):
+            pass
+
+        def interrupt(path, *args, **kwargs):
+            result = real_unlink(path, *args, **kwargs)
+            # Windows paths arrive with the long-path prefix.
+            plain = str(path).removeprefix('\\\\?\\')
+            if plain in paths:
+                deleted.append(plain)
+                raise Interrupted()
+            return result
+
+        with patch('os.unlink', interrupt):
+            with self.assertRaises(Interrupted):
+                self.run_export(older_versions='delete')
+        self.assertEqual(len(deleted), 1)
+        recovered = checks.read_manifest(self.root)
+        old = next(e for e in recovered['entries'] if e['id'] == 'part' and e['version'] == 3)
+        self.assertEqual(old['status'], 'removed')
+        self.assertTrue(old['removed'])  # durable intent predates the first unlink
+
+        survivor = next(info for info in infos if str(self.root / info['path']) not in deleted)
+        path = self.root / survivor['path']
+        saved = path.read_bytes()
+        stamp = path.stat()
+        path.write_bytes(bytes([saved[0] ^ 1]) + saved[1:])
+        os.utime(path, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+        self.run_export(older_versions='delete')
+        self.assertEqual(self.entry('part', 3)['kept'], core.KEPT_CHANGED)
+        self.assertTrue(path.is_file())
+        self.assertEqual(self.exporter.run_info['removed']['files'], 0)
+
+        path.write_bytes(saved)
+        self.run_export(older_versions='delete')
+        old = self.entry('part', 3)
+        self.assertEqual(old['files'], [])
+        self.assertTrue(old['removed'])
+        self.assertEqual({info['path'] for info in old['removed_files']},
+                         {info['path'] for info in infos})
+        self.assertEqual(self.exporter.run_info['removed']['files'], len(infos) - 1)
+        # Even if someone later creates a file at a retired path, it is theirs.
+        path.write_bytes(b'personal file')
+        attempted = []
+
+        def watch(path, *args, **kwargs):
+            if str(path) in paths:
+                attempted.append(str(path))
+            return real_unlink(path, *args, **kwargs)
+
+        with patch('os.unlink', watch):
+            self.run_export(older_versions='delete')
+        self.assertEqual(attempted, [])
+        self.assertEqual(path.read_bytes(), b'personal file')
+        self.assertEqual(self.exporter.run_info['removed']['files'], 0)
+
     def test_the_removal_is_in_the_journal_before_the_next_full_save(self):
         self.versions(3)
         with patch.object(core, 'SAVE_EVERY_ITEMS', 10 ** 6), patch.object(core, 'SAVE_EVERY_SECONDS', 10 ** 6):

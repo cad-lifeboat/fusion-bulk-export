@@ -108,6 +108,8 @@ Below, `python3` means `py` on Windows and `OUT` is the output folder.
      the person so. `--older-versions keep` leaves them beside the newest. Do not pass
      `--older-versions delete` unless the person asks for it: it deletes them, which cannot be
      undone.
+     Deleted files stay listed in the manifest with the deletion time. An interrupted deletion
+     resumes on the next run, checking the remaining files again before deleting them.
      `--f3z` also builds an `.f3z` beside each assembly's `.f3d` at the end, from the exported
      files (pass it when the person wants one file per assembly; it is not Fusion's own File >
      Export `.f3z`). For a folder already exported: `python3 scripts/autorun.py bundle OUT`

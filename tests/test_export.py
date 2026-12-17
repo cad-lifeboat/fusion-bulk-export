@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+import unicodedata
 from unittest.mock import patch
 from types import SimpleNamespace as NS
 
@@ -38,6 +39,61 @@ class ExportTests(unittest.TestCase):
         result = exporter.run(data, **kwargs)
         self.manifest = json.loads((self.root / 'manifest.json').read_text(encoding='utf-8'))
         return exporter, result
+
+    def assert_private_check_passes(self):
+        from contextlib import redirect_stdout
+        from scripts import autorun
+        output = io.StringIO()
+        with redirect_stdout(output):
+            code = autorun.check(self.root)
+        self.assertEqual(code, 0)
+        for entry in self.manifest['entries']:
+            self.assertNotIn(entry['name'], output.getvalue())
+            for info in entry.get('files', []):
+                self.assertNotIn(info['path'], output.getvalue())
+
+    def test_check_after_export_renames_design(self):
+        file = fake.File('Private original')
+        data = fake.data([file])
+        self.run_export(data)
+        old = [info['path'] for info in self.manifest['entries'][0]['files']]
+        file.name = 'Private renamed'
+        self.run_export(data)
+        self.assertNotEqual(old, [info['path'] for info in self.manifest['entries'][0]['files']])
+        self.assert_private_check_passes()
+
+    def test_check_after_export_moves_older_design(self):
+        file = fake.File('Private design')
+        data = fake.data([file])
+        self.run_export(data)
+        file.versionNumber += 1
+        self.run_export(data)
+        self.assertEqual(self.manifest['entries'][0]['status'], 'moved')
+        self.assert_private_check_passes()
+
+    def test_resume_with_decomposed_directory_listing(self):
+        from fusion_bulk_export import checks
+        files = [fake.File(value, 'unicode-%d' % i)
+                 for i, value in enumerate(('Café', 'Ångström', '한글', 'q\u0307'))]
+        data = fake.data(files)
+        _, counts = self.run_export(data)
+        self.assertEqual(counts['exported'], 4)
+        before = {p.relative_to(self.root): p.read_bytes() for p in self.root.rglob('*') if p.is_file()
+                  and p.suffix in ('.f3d', '.step', '.png')}
+        recorded = [entry['files'] for entry in self.manifest['entries']]
+        listdir = os.listdir
+
+        def decomposed(path):
+            return [unicodedata.normalize('NFD', name) for name in listdir(path)]
+
+        with patch('fusion_bulk_export.core.os.listdir', side_effect=decomposed):
+            _, counts = self.run_export(data)
+            self.assertEqual(counts['up_to_date'], 4)
+            self.assertEqual(counts['exported'], 0)
+            self.assertEqual(checks.check_folder(self.root)['failed'], 0)
+        self.assertEqual(recorded, [entry['files'] for entry in self.manifest['entries']])
+        self.assertEqual(before, {p.relative_to(self.root): p.read_bytes() for p in self.root.rglob('*')
+                                  if p.is_file() and p.suffix in ('.f3d', '.step', '.png')})
 
     def test_walk_every_hub_project_and_nested_folder(self):
         a, b = fake.File(), fake.File(identity='file-2')
