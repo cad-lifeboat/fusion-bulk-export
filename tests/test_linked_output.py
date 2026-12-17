@@ -14,6 +14,8 @@ from fusion_bulk_export.fusion import FusionAdapter
 
 class LinkedOutputTests(unittest.TestCase):
     def setUp(self):
+        from tests.fusion_time import use_virtual_time
+        use_virtual_time(self)
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.base = Path(self.temp.name)
