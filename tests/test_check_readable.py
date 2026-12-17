@@ -19,7 +19,7 @@ class ReadableCheckTests(unittest.TestCase):
 
     def test_each_failure_has_guidance_and_preserves_totals(self):
         cases = (
-            ('missing', 'Files are missing.', 'file missing'),
+            ('missing', '1 file is missing. Run the export again to restore them.', 'file missing'),
             ('changed', 'Files changed after export.', 'file changed'),
             ('archive', 'Archives are damaged.', 'archive is not a zip'),
             ('ending', 'STEP files have no ending', 'STEP truncated'),
@@ -60,7 +60,7 @@ class ReadableCheckTests(unittest.TestCase):
             for names in (False, True):
                 code, text = self.run_check(root, names=names)
                 self.assertEqual(code, 1)
-                self.assertIn('PROBLEM: 10000. Files are missing.', text)
+                self.assertIn('PROBLEM: 10000. 10000 files are missing. Run the export again', text)
                 self.assertEqual(text.count(': PROBLEM file missing'), 10000 if names else 5)
                 self.assertEqual('9995 more' in text, not names)
                 if not names:
@@ -69,6 +69,36 @@ class ReadableCheckTests(unittest.TestCase):
                 totals = autorun.package_checks().check_folder(root)
                 self.assertEqual(totals['missing'], 10000)
                 self.assertEqual(totals['failed_checks'], 10000)
+
+    def test_recorded_move_checks_new_paths_without_names(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = build(Path(folder), 1)
+            manifest_path = root / 'manifest.json'
+            manifest = json.loads(manifest_path.read_text())
+            destination = root / 'Private moved folder'
+            destination.mkdir()
+            for info in manifest['entries'][0]['files']:
+                source = root / info['path']
+                target = destination / source.name
+                source.rename(target)
+                info['path'] = target.relative_to(root).as_posix()
+            manifest_path.write_text(json.dumps(manifest))
+            code, text = self.run_check(root)
+            self.assertEqual(code, 0)
+            self.assertNotIn('Private', text)
+            for info in manifest['entries'][0]['files']:
+                self.assertNotIn(info['path'], text)
+
+    def test_hand_moved_file_keeps_failing_with_private_guidance(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = build(Path(folder), 1)
+            destination = root / 'Private folder'
+            destination.mkdir()
+            (root / '0.f3d').rename(destination / 'Private design.f3d')
+            code, text = self.run_check(root)
+            self.assertEqual(code, 1)
+            self.assertIn('1 file is missing. Run the export again to restore them.', text)
+            self.assertNotIn('Private', text)
 
     def test_status_describes_older_counts_and_folder_errors(self):
         with tempfile.TemporaryDirectory() as folder:
