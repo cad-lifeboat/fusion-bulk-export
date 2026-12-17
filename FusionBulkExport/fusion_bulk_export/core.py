@@ -13,6 +13,7 @@ from stat import S_ISREG
 import sys
 import time
 import traceback
+import unicodedata
 import uuid
 from datetime import datetime, timezone
 
@@ -1312,7 +1313,9 @@ class Exporter:
                 existing = []
             aliases = {}
             for existing_name in existing:
-                aliases.setdefault(fold(existing_name), []).append(existing_name)
+                # macOS lists NFD spellings even for paths recorded from Fusion in NFC.
+                # Compare ownership in NFC too; leave the files themselves untouched.
+                aliases.setdefault(fold(existing_name), []).append(unicodedata.normalize('NFC', existing_name))
             self.disk_names[location] = aliases
         for existing_name in self.disk_names[location].get(fold(name), ()):
             existing = location + '/' + existing_name if location else existing_name
