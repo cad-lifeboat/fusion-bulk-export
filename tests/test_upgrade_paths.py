@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from test_install import install, load, tree
+from tests.test_install import install, load, tree
 
 autorun = load('autorun')
 
