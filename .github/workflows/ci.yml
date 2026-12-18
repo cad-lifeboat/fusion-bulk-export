@@ -27,7 +27,7 @@ jobs:
           - os: ubuntu-latest
             python: '3.9'
         # Terminal scripts also run on newer Python installations. Keep these to Linux
-        # and Windows so each version/platform pair gets one full-suite job.
+        # and Windows to cover supported terminal interpreters.
         include:
           - os: ubuntu-latest
             python: '3.13'
@@ -47,11 +47,23 @@ jobs:
           node-version: '24'
       - name: Check Python code
         run: python scripts/check_code.py
-      - name: Unit tests (the tree test runs through node)
+      - name: Full unit suite (Linux, macOS, and Windows Python 3.12)
+        if: runner.os != 'Windows' || matrix.python == '3.12'
         # Verbose output records each skipped test and its reason for this OS/Python.
         # test_real_zstandard_manifest needs 3.14's compression.zstd; it skips on
         # 3.9, 3.12 and 3.13. Other skips depend on OS, permissions, or symlink support.
-        run: python -m unittest discover -s tests -v
+        run: python scripts/slow_tests.py -v
+      - name: Unit tests on other Windows Python versions
+        if: runner.os == 'Windows' && matrix.python != '3.12'
+        # The export-loop suites do repeated filesystem writes. Exercise them on
+        # Fusion's Python once per Windows PR, and on every Linux Python version.
+        # Keep the remaining tests here, including 3.14's real zstandard test.
+        run: >-
+          python scripts/slow_tests.py -v
+          --exclude-module tests.test_assemblies
+          --exclude-module tests.test_autorun
+          --exclude-module tests.test_export
+          --exclude-module tests.test_ui
       - name: Tree logic test
         run: node tests/tree_logic_test.js
       - name: Release zip builds
