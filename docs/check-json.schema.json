@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "autorun.py check --json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["files_checked", "missing", "changed", "archives_bad", "step_header_bad",
+               "step_ending_bad", "notes", "items_with_problem", "exit_code"],
+  "properties": {
+    "files_checked": {"type": "integer", "minimum": 0},
+    "missing": {"type": "integer", "minimum": 0},
+    "changed": {"type": "integer", "minimum": 0},
+    "archives_bad": {"type": "integer", "minimum": 0},
+    "step_header_bad": {"type": "integer", "minimum": 0},
+    "step_ending_bad": {"type": "integer", "minimum": 0},
+    "notes": {"type": "integer", "minimum": 0},
+    "items_with_problem": {"type": "integer", "minimum": 0},
+    "exit_code": {"type": "integer", "enum": [0, 1, 130]}
+  }
+}

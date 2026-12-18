@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the unittest suite and print its 20 slowest tests, including failures."""
+"""Run the unittest suite and print its 25 slowest tests, including failures."""
 import argparse
 from collections import defaultdict
 from pathlib import Path
@@ -17,6 +17,7 @@ class TimedResult(unittest.TextTestResult):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.timings = []
+        self.fixture_timings = []
 
     def startTest(self, test):
         super().startTest(test)
@@ -29,13 +30,27 @@ class TimedResult(unittest.TextTestResult):
 
 def exclude_modules(suite, modules):
     """Keep discovery errors and every test outside the named modules."""
-    selected = unittest.TestSuite()
+    selected = suite.__class__()  # keeps TimedSuite's class-setup timing
     for test in suite:
         if isinstance(test, unittest.TestSuite):
             selected.addTests(exclude_modules(test, modules))
         elif test.__class__.__module__ not in modules:
             selected.addTest(test)
     return selected
+
+
+class TimedSuite(unittest.TestSuite):
+    def _handleClassSetUp(self, test, result):
+        # unittest runs class fixtures outside startTest/stopTest. Keep expensive
+        # shared setup visible rather than charging it to the first test.
+        changed = test.__class__ != getattr(result, '_previousTestClass', None)
+        began = time.perf_counter()
+        try:
+            super()._handleClassSetUp(test, result)
+        finally:
+            if changed:
+                result.fixture_timings.append((time.perf_counter() - began,
+                                              unittest.util.strclass(test.__class__)))
 
 
 def main():
@@ -47,11 +62,12 @@ def main():
                         help='omit a test module (repeatable, e.g. tests.test_export)')
     parser.add_argument('-v', '--verbose', action='store_true')
     args = parser.parse_args()
-    loader = unittest.defaultTestLoader
+    began = time.perf_counter()
+    loader = unittest.TestLoader()
+    loader.suiteClass = TimedSuite
     suite = (loader.loadTestsFromNames(args.tests) if args.tests else
              loader.discover(str(ROOT / 'tests'), top_level_dir=str(ROOT)))
     suite = exclude_modules(suite, set(args.exclude_module))
-    began = time.perf_counter()
     runner = unittest.TextTestRunner(resultclass=TimedResult,
                                      verbosity=2 if args.verbose else 1)
     if args.real_fusion_time:
@@ -60,8 +76,8 @@ def main():
     else:
         result = runner.run(suite)
     print('Total: %.3f s (%d tests)' % (time.perf_counter() - began, result.testsRun))
-    print('20 slowest tests (including setup and cleanup):')
-    for seconds, name in sorted(result.timings, reverse=True)[:20]:
+    print('25 slowest tests (including setup and cleanup):')
+    for seconds, name in sorted(result.timings, reverse=True)[:25]:
         print('%9.3f s  %s' % (seconds, name))
     modules = defaultdict(float)
     for seconds, name in result.timings:
@@ -69,6 +85,9 @@ def main():
     print('Module totals (including setup and cleanup):')
     for name, seconds in sorted(modules.items(), key=lambda item: item[1], reverse=True):
         print('%9.3f s  %s' % (seconds, name))
+    print('5 slowest class setups:')
+    for seconds, name in sorted(result.fixture_timings, reverse=True)[:5]:
+        print('%9.3f s  %s.setUpClass' % (seconds, name))
     return 0 if result.wasSuccessful() else 1
 
 

@@ -276,7 +276,34 @@ def serial_sources():
                 yield path, number, text
 
 
+# Recognizable private-data markers, not a detector for arbitrary personal names.
+PRIVATE_FRAGMENT = re.compile(
+    r'/(?:Users|home|var/home)/[^/\s]+|[A-Z]:[\\/]Users[\\/][^\\/\s]+'
+    r'|urn:adsk:|[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}'
+    r'|<(?:private|redacted)>|\[(?:private|redacted)\]', re.I)
+
+
 class FragmentTests(unittest.TestCase):
+    def test_unreleased_is_empty(self):
+        text = (ROOT.parent / 'CHANGELOG.md').read_text(encoding='utf-8')
+        section = text.split('## Unreleased', 1)[1].split('\n## ', 1)[0]
+        if section.strip():
+            self.fail('Add a changes/unreleased/<topic>.md fragment instead of CHANGELOG.md Unreleased notes.')
+
+    def test_fragments_have_no_private_markers(self):
+        for path in sorted(ROOT.parent.glob('changes/unreleased/*.md')):
+            with self.subTest(fragment=path.name):
+                # Do not echo potentially private contents on failure.
+                self.assertFalse(bool(PRIVATE_FRAGMENT.search(path.read_text(encoding='utf-8'))),
+                                 'Private marker in fragment')
+
+    def test_private_marker_guard(self):
+        for text in ('/Users/Example/file', '/home/example/file', '/var/home/example/file',
+                     r'C:\Users\Example\file', 'urn:adsk:example', 'example@example.invalid',
+                     '<private>', '[redacted]'):
+            self.assertTrue(bool(PRIVATE_FRAGMENT.search(text)))
+        self.assertFalse(bool(PRIVATE_FRAGMENT.search('- Save PDFs, designs, and uploads.')))
+
     def test_fragments_are_one_bullet_line(self):
         for path in sorted(ROOT.parent.glob('changes/unreleased/*.md')):
             with self.subTest(fragment=path.name):

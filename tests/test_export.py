@@ -40,6 +40,37 @@ class ExportTests(unittest.TestCase):
         self.manifest = json.loads((self.root / 'manifest.json').read_text(encoding='utf-8'))
         return exporter, result
 
+    def assert_private_check_passes(self):
+        from contextlib import redirect_stdout
+        from scripts import autorun
+        output = io.StringIO()
+        with redirect_stdout(output):
+            code = autorun.check(self.root)
+        self.assertEqual(code, 0)
+        for entry in self.manifest['entries']:
+            self.assertNotIn(entry['name'], output.getvalue())
+            for info in entry.get('files', []):
+                self.assertNotIn(info['path'], output.getvalue())
+
+    def test_check_after_export_renames_design(self):
+        file = fake.File('Private original')
+        data = fake.data([file])
+        self.run_export(data)
+        old = [info['path'] for info in self.manifest['entries'][0]['files']]
+        file.name = 'Private renamed'
+        self.run_export(data)
+        self.assertNotEqual(old, [info['path'] for info in self.manifest['entries'][0]['files']])
+        self.assert_private_check_passes()
+
+    def test_check_after_export_moves_older_design(self):
+        file = fake.File('Private design')
+        data = fake.data([file])
+        self.run_export(data)
+        file.versionNumber += 1
+        self.run_export(data)
+        self.assertEqual(self.manifest['entries'][0]['status'], 'moved')
+        self.assert_private_check_passes()
+
     def test_resume_with_decomposed_directory_listing(self):
         from fusion_bulk_export import checks
         files = [fake.File(value, 'unicode-%d' % i)
@@ -1779,7 +1810,17 @@ class ExportTests(unittest.TestCase):
         exporter = Exporter(self.root, self.adapter)
         # Speed only: 5,000 syncs are slow on some disks, and 100 full collections of this test
         # process's heap (test_memory covers the collector).
-        with patch('fusion_bulk_export.journal.os.fsync'), patch.object(core, 'COLLECT_AFTER_ITEM', False):
+        # Keep all design files, checkpoints, and recovery copies on disk. Progress
+        # display writes are incidental here; test_progress covers their contents.
+        # copyfile's kernel fast path is costly on some test filesystems. A buffered
+        # copy preserves the real recovery bytes without that incidental cost.
+        def copy(source, target):
+            with open(source, 'rb') as incoming, open(target, 'wb') as outgoing:
+                core.shutil.copyfileobj(incoming, outgoing)
+            return target
+
+        with patch('fusion_bulk_export.journal.os.fsync'), patch.object(core, 'COLLECT_AFTER_ITEM', False), \
+                patch.object(exporter, 'show_step'), patch.object(core.shutil, 'copyfile', copy):
             exporter.run(fake.data(files))
         self.assertEqual(exporter.run_info['counts']['exported'], 5000)
         self.assertLess(exporter.saves, 150)

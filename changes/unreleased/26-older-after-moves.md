@@ -1,0 +1,1 @@
+- Clean up older versions after folder or project moves, and finish design renames after interrupted moves.

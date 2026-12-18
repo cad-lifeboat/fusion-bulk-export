@@ -1,0 +1,1 @@
+- `check` says how many files are missing.

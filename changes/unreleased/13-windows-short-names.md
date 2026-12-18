@@ -1,0 +1,1 @@
+- A long name shortened to fit (for example "Console..." beside a long extension) no longer becomes a reserved Windows name such as `CON`.

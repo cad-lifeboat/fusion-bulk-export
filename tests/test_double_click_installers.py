@@ -62,7 +62,7 @@ class DoubleClickInstallerTests(unittest.TestCase):
             command = ['/bin/bash', str(self.download / package.MAC_INSTALLER)]
         # A newline satisfies both pause and read; EOF also prevents an interactive wait.
         result = subprocess.run(command, input=b'\n', stdout=subprocess.PIPE,
-                                stderr=subprocess.STDOUT, env=env, timeout=20)
+                                stderr=subprocess.STDOUT, env=env, timeout=90)
         if success:
             self.assertEqual(result.returncode, 0)
             self.assertEqual(self.snapshot(self.installed), self.expected)

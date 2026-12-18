@@ -79,6 +79,7 @@ import argparse
 import contextlib
 import glob
 import importlib.util
+import io
 import json
 import math
 import os
@@ -880,8 +881,15 @@ def summary(output, facts=None):
         lines.append('Total saved: %d bytes' % size)
         drawings = [e for e in entries if e.get('kind') == 'drawing']
         run_counts = latest.get('counts') or {}
-        if run_counts.get('renamed'):
-            lines.append('Renamed this run: %d' % run_counts['renamed'])
+        if run_counts.get('moved') or run_counts.get('renamed'):
+            lines.append('Moved this run: %d; renamed: %d' % (
+                run_counts.get('moved', 0), run_counts.get('renamed', 0)))
+        move_errors = sum(1 for e in entries if (e.get('kind') or 'design') == 'design'
+                          and (e.get('relocate_error') or e.get('rename_error')))
+        facts['move_errors'] = move_errors
+        if move_errors:
+            lines.append('%d designs could not be moved or renamed (a file in the way or in use); the next run tries again'
+                         % move_errors)
         if drawings or run_counts.get('drawings') or run_counts.get('drawings_up_to_date'):
             lines.append('Drawings this run: %d exported, %d up to date' % (
                 run_counts.get('drawings', 0), run_counts.get('drawings_up_to_date', 0)))
@@ -909,7 +917,8 @@ def summary(output, facts=None):
             lines.append("Not supported: %s can't be exported by an add-in (electronics); %s not %s"
                          % (plural(unsupported, 'file'), form(unsupported, 'it is', 'they are'),
                             form(unsupported, 'a failure', 'failures')))
-        steps = [package_checks().entry_step(e) for e in entries if e.get('status') == 'done']
+        entry_step = package_checks().entry_step
+        steps = [entry_step(e) for e in entries if e.get('status') == 'done']
         warned = package_module('report').warned(whole)
         facts['warnings'] = warned
         if warned:
@@ -1583,8 +1592,10 @@ def check_progress(operation='check'):
             thread.join(timeout=1)  # terminal output may be blocked; the reporter is a daemon
 
 
-def check(output, names=False, strict=False):
-    """Check this folder: every exported file again, without Fusion. Counts only unless names."""
+def check(output, names=False, strict=False, facts=None):
+    """Check this folder: every exported file again, without Fusion. Counts only unless names.
+
+    A dict passed as facts is filled with the counts for --json."""
     checks = package_checks()
     if export_interrupted(output):
         print(INTERRUPTED_EXPORT_LINE)
@@ -1595,6 +1606,7 @@ def check(output, names=False, strict=False):
     # Five examples per kind, however many problems there are; with --names every one, because
     # that list is how a person finds the files.
     groups = {}
+    tally = dict(step_header=0, step_ending=0)
 
     def diagnostic_kind(problem):
         public = checks.public_diagnostic(problem)
@@ -1613,6 +1625,12 @@ def check(output, names=False, strict=False):
     def show(number, entry, line, problems, notes):
         completed[0] += 1
         kind = entry.get('kind')
+        for message in problems:
+            detail = checks.public_diagnostic(message)
+            if detail.startswith('STEP header'):
+                tally['step_header'] += 1
+            elif detail.startswith('STEP truncated'):
+                tally['step_ending'] += 1
         label = entry.get('name') if names else ('file %d' if kind == 'file' else 'tool library %d'
                                                  if kind == 'tool_library' else 'design %d') % number
         for level, messages in (('PROBLEM', problems), ('NOTE', notes)):
@@ -1634,8 +1652,10 @@ def check(output, names=False, strict=False):
                    else 'The export record could not be read (%s). Run export again.' % type(error).__name__)
         print('Could not check this folder: ' + message)
         return 1
+    missing = groups.get(('PROBLEM', 'missing'), [0])[0]
     guidance = {
-        'missing': 'Files are missing. Run the export again to restore them.',
+        'missing': '%s %s missing. Run the export again to restore them.'
+                   % (plural(missing, 'file'), form(missing, 'is')),
         'changed': 'Files changed after export. Keep a copy of your edits before running the export again.',
         'archive': 'Archives are damaged. Run the export again to replace them.',
         'ending': 'STEP files have no ending and may be incomplete. Run the export again to replace them.',
@@ -1672,7 +1692,30 @@ def check(output, names=False, strict=False):
         plural(totals.get('formats_ok', 0), 'readable file in other formats',
                'readable files in other formats')]))
     print(json.dumps(totals))  # scripts may read this line
+    if facts is not None:
+        facts.update(
+            files_checked=totals.get('f3d', 0) + totals.get('step_ok', 0) + totals.get('formats_ok', 0),
+            missing=totals['missing'], changed=totals['changed'],
+            archives_bad=groups.get(('PROBLEM', 'archive'), [0])[0],
+            step_header_bad=tally['step_header'], step_ending_bad=tally['step_ending'],
+            notes=groups.get(('NOTE', 'notes'), [0])[0],
+            items_with_problem=totals['failed_checks'])
     return 0 if not totals['failed_checks'] else 1
+
+
+CHECK_JSON_KEYS = ('files_checked', 'missing', 'changed', 'archives_bad', 'step_header_bad',
+                   'step_ending_bad', 'notes', 'items_with_problem')
+
+
+def check_json(output, strict=False):
+    """check --json: one object of counts on stdout; the text report is left out (it can hold examples)."""
+    facts = {}
+    with contextlib.redirect_stdout(io.StringIO()):
+        code = check(output, False, strict, facts)
+    for key in CHECK_JSON_KEYS:  # a folder that could not be checked still gets a full object
+        facts.setdefault(key, 0)
+    print(json.dumps(dict(facts, exit_code=code), sort_keys=True, allow_nan=False))
+    return code
 
 
 EXPORT_EPILOG = """Exit status: 0 done; 1 the job failed or was refused; 75 the export stopped itself because
@@ -1705,6 +1748,8 @@ def build_parser():
         if command == 'status':
             p.add_argument('--json', action='store_true', help='print count-only status as one JSON object')
         if command == 'check':
+            p.add_argument('--json', action='store_true',
+                           help='print counts only as one JSON object (no names or paths)')
             p.add_argument('--names', action='store_true', help='show design names (private) in problem lines')
             p.add_argument('--strict', action='store_true',
                            help='count a STEP file missing bodies as a problem, not a note')
@@ -1799,6 +1844,10 @@ def main(argv=None):
                 print(line)
         return 0
     if args.command == 'check':
+        if args.json:
+            if args.names:
+                parser.error('--json prints counts only; leave out --names')
+            return check_json(check_output(args.output), args.strict)
         return check(check_output(args.output), args.names, args.strict)
     if args.command == 'bundle':
         return bundle(check_output(args.output), args.older_versions)
