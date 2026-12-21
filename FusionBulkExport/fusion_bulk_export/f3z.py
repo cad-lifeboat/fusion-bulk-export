@@ -93,6 +93,22 @@ TAKEN = 'another file already has its name'
 EDITED = 'the .f3z there changed since it was built, so it is left as it is'
 NOT_WRITTEN = 'it could not be written (%s)'
 
+# The same reasons as fixed codes, for `bundle --json` (stable; never text with a name or a path).
+REASON_CODES = (
+    (NO_ARCHIVE, 'no_archive'), (ARCHIVE_CHANGED, 'archive_changed'), (NO_LINKS, 'links_unknown'),
+    (CHILD_MISSING, 'child_missing'), (CHILD_VERSION_MISSING.split('%s')[0], 'child_version_missing'),
+    (OUT_OF_DATE, 'links_out_of_date'), (CHILD_CHANGED, 'child_changed'), (INVALID_ARCHIVE, 'invalid_archive'),
+    (TAKEN, 'name_taken'), (EDITED, 'edited'), (NOT_WRITTEN.split('%s')[0], 'not_written'))
+
+
+def reason_code(reason):
+    """The fixed code of a not-built reason ('other' for any text not known)."""
+    for text, code in REASON_CODES:
+        if reason.startswith(text):
+            return code
+    return 'other'
+
+
 STRING = re.compile(rb'(?:[\x20-\x7e]\x00){1,}')
 GUID = re.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
 LINEAGE_URN = re.compile(r'^urn:adsk\.wipprod:dm\.lineage:\S+$')
@@ -351,6 +367,7 @@ class Builder:
         self.log = log or (lambda message: None)
         self.archives = Archives(manifest)
         self.tally = new_tally()
+        self.reasons = {}  # not-built counts by reason_code; kept out of the tally, which the manifest records
         self.roles_readable = zstd_readable()
 
     def run(self, cancelled=lambda: False, progress=None, completed=None):
@@ -378,6 +395,8 @@ class Builder:
         except NotBuilt as error:
             entry['f3z_not_built'] = error.reason
             self.tally['not_built'] += 1
+            code = reason_code(error.reason)
+            self.reasons[code] = self.reasons.get(code, 0) + 1
             self.log('f3z not built %s: %s' % (entry.get('key'), error.reason))
             return 'not_built'
         entry.pop('f3z_not_built', None)
@@ -708,10 +727,11 @@ def tally_lines(tally):
     return lines
 
 
-def bundle_folder(root, older_versions='move', completed=None):
+def bundle_folder(root, older_versions='move', completed=None, reasons=None):
     """`autorun.py bundle OUT`: build the .f3z of every assembly in an export folder, without
     Fusion (pure file work), then save manifest.json and write index.html and index.csv again.
-    The folder is locked as an export locks it. Returns the tally (new_tally()). Raises
+    The folder is locked as an export locks it. Returns the tally (new_tally()); a dict passed as
+    reasons is filled with the not-built counts by reason_code. Raises
     lock.FolderBusy while an export uses the folder, FileNotFoundError when it holds no
     manifest.json, ValueError for a manifest this version does not know."""
     from types import SimpleNamespace
@@ -736,7 +756,10 @@ def bundle_folder(root, older_versions='move', completed=None):
             except OSError:
                 pass
         log('bundle started (older versions: %s)' % older_versions)
-        tally = Builder(root, manifest, older_versions, log).run(completed=completed)
+        builder = Builder(root, manifest, older_versions, log)
+        tally = builder.run(completed=completed)
+        if reasons is not None:
+            reasons.update(builder.reasons)
         atomic_write(root / 'manifest.json', checks.stamped(manifest))
         Journal(root / 'manifest.journal').clear()
         log('bundle finished ' + json.dumps(dict((key, value) for key, value in tally.items() if key != 'reasons')))
