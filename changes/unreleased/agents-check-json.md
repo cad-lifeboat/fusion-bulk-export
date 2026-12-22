@@ -1,0 +1,1 @@
+- `AGENTS.md` now tells agents that `check OUT --json` gives the same counts as one JSON object.

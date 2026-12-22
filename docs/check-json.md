@@ -6,6 +6,12 @@ present and every value is a nonnegative integer. The text report is not printed
 no names, paths, or error messages are included. `--json` cannot be combined with `--names`.
 `--strict` works as in the text check.
 
+## Which one to use
+
+Use check to know whether the exported files are still there and unchanged: it
+reads the files again on disk. Use status ([status-json.md](status-json.md)) for
+progress and the outcome of a run: it reads only the manifest and opens no files.
+
 - files_checked: .f3d files, readable STEP files, and readable files in other formats.
 - missing: files that are not there any more.
 - changed: files that differ from what was exported.

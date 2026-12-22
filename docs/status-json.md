@@ -8,6 +8,12 @@ An empty or inventory-only folder has only stop_requested and report_available.
 If status cannot read a damaged manifest, it still prints one JSON object with
 the facts read so far, writes the warning to stderr, and exits with code 1.
 
+## Which one to use
+
+Use status for progress and the outcome of a run: it reads only the manifest and
+opens no files on disk. Use `check` ([check-json.md](check-json.md)) to know
+whether the exported files are still there and unchanged: it reads them again on disk.
+
 counts holds result run counts, falling back to the last manifest run.
 counts.moved counts designs moved this run (relocated without exporting again; they also count in up_to_date).
 move_errors counts design entries with relocate_error or rename_error, once per entry,

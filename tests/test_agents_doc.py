@@ -26,6 +26,7 @@ class AgentsDocTests(unittest.TestCase):
     def test_check_scope_and_failure_are_documented(self):
         self.assertIn('Moved or deleted older versions are not checked.', DOC)
         self.assertIn('failed exports make this command exit 1', DOC)
+        self.assertIn('`check OUT --json` gives the same counts as one JSON object', DOC)
         # check_folder counts failed exports as failed checks, even with no missing files.
         with tempfile.TemporaryDirectory() as folder:
             output = Path(folder)
