@@ -81,7 +81,7 @@ class RunTimingTests(unittest.TestCase):
             self.assertEqual(set(current), {'step', 'started'})
             self.assertEqual(current['step'], 'open')
             with patch.object(launcher.time, 'time', return_value=current['started'] + 130):
-                self.assertIn('Current step: opening, 2 min 10 s', launcher.summary(self.root))
+                self.assertIn('Current step: opening for 2 min 10 s, still working', launcher.summary(self.root))
             seen.append(current)
             return original(*args, **kwargs)
 
@@ -193,8 +193,12 @@ class StatusLineTests(unittest.TestCase):
                                                  for line in launcher.summary(root, facts)))
                             self.assertNotIn('current_step', facts)
                     progress.write_text(json.dumps(valid))
-                    with patch.object(type(lock), 'stale', return_value=True):
-                        self.assertIsNone(launcher.live_progress(root))
+                    with patch.object(launcher.time, 'time', return_value=now + 200):
+                        self.assertIn('Current step: writing the STEP for 3 min 10 s, still working',
+                                      launcher.summary(root))
+                        with patch.object(type(lock), 'stale', return_value=True):
+                            self.assertIsNone(launcher.live_progress(root))
+                            self.assertFalse(any('still working' in line for line in launcher.summary(root)))
             finally:
                 lock.release()
 

@@ -9,7 +9,7 @@ import adsk.core
 from . import errors, report
 from .core import Exporter, older_versions_choice
 from .fusion import FusionAdapter
-from .words import plural, live_step
+from .words import plural, live_step, slow_progress
 
 
 def open_exporter(output, adapter):
@@ -51,7 +51,8 @@ class DialogProgress:
             now = self.clock()
             if force or self.last_time is None or item != self.last_item or now - self.last_time >= 0.25:
                 self.dialog.maximumValue, self.dialog.progressValue = bar(state)
-                self.dialog.message = describe(dict(state, step_elapsed=max(0, now - state['step_started']))
+                self.dialog.message = describe(dict(state, design_elapsed=max(0, now - state.get('design_started', now)),
+                                                    step_elapsed=max(0, now - state['step_started']))
                                                if state.get('step_started') is not None else state)
                 self.last_time, self.last_item = now, item
         finally:
@@ -101,6 +102,8 @@ def describe(state):
     step = live_step(state.get('step'), state.get('step_elapsed', 0))
     if step:
         text += '\n' + step
+        text += '\n' + (slow_progress(state) or
+                         'Large designs can take minutes. If Fusion shows Not Responding, it is still working.')
     facts = [duration(state.get('elapsed'))]
     if state.get('seconds_per_design') is not None:
         facts.append('%.1f s/design' % state['seconds_per_design'])

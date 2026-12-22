@@ -999,9 +999,12 @@ def summary(output, facts=None):
     current = live_progress(output)
     if current:
         facts['current_step'] = current
-        lines.append('Current step: ' + words().live_step(
-            next(key for key, code in LIVE_STEP_CODES.items() if code == current['code']),
-            current['seconds']))
+        label = next(key for key, code in LIVE_STEP_CODES.items() if code == current['code'])
+        if current['seconds'] > 120:
+            lines.append('Current step: ' + words().live_step(label, current['seconds']).replace(', ', ' for ', 1)
+                         + ', still working')
+        else:
+            lines.append('Current step: ' + words().live_step(label, current['seconds']))
         left = words().time_left(current.get('minutes_left'))
         if left:
             lines.append(left)
