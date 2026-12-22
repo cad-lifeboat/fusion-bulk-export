@@ -20,8 +20,9 @@ from datetime import datetime, timezone
 from . import checks, memory
 from .journal import Journal, replay
 from .lock import FolderBusy, FolderLock  # noqa: F401 (FolderBusy: raised by run)
-from .names import (LINKED_SUFFIX, NAME_LIMIT, OLDER_FOLDER, WINDOWS_LIMIT, WINDOWS_NAME_LIMIT, Names, absolute_path,
-                    clean, design_suffixes, fold, long_path, output_root_problem, too_long, windows_length)
+from .names import (LINKED_SUFFIX, NAME_LIMIT, OLDER_FOLDER, TAG_ROOM, WINDOWS_LIMIT, WINDOWS_MOVE_ROOM,
+                    WINDOWS_NAME_LIMIT, Names, absolute_path, clean, compact, design_suffixes, fold, long_path,
+                    output_root_problem, too_long, windows_length)
 from .power import inside_fusion, keep_awake
 from .staging import Staging
 from .stalls import StallMeter, call, watch_output
@@ -1292,6 +1293,31 @@ class Exporter:
                              'path:' + json.dumps([str(project.id)] + list(folders[:index + 1]), ensure_ascii=False)))
         return segments
 
+    def placed(self, hub, project, folders, base, suffixes):
+        """(segments, base) an item is claimed under: its real folders and name, or on Windows a
+        shorter form when its path would be too long for Explorer (names.compact)."""
+        segments = self.segments(hub, project, folders)
+        if self.platform != 'win32':
+            return segments, base
+        return compact(segments, base, self.ending_room(suffixes), self.root, 2)
+
+    @staticmethod
+    def ending_room(suffixes):
+        """Characters to keep free after a base name for its longest ending; a version is counted
+        with at least three digits, so that a design does not change folders at v10 or v100."""
+        endings = [re.sub(r'^ v(\d{1,2})(?!\d)', ' v999', suffix) for suffix in suffixes
+                   if not suffix.endswith(LINKED_SUFFIX)]
+        return max([len(ending) for ending in endings] or [0])
+
+    def needs_shorter_path(self, entry, hub, project, folders, file):
+        """Whether a design saved by an earlier version of this add-in has a path too long for
+        Explorer and there is a shorter one for it now."""
+        if self.platform != 'win32' or not entry.get('long_path') or not entry.get('location'):
+            return False
+        segments, _ = self.placed(hub, project, folders, clean(file.name, self.name_limit),
+                                  design_suffixes(file.versionNumber))
+        return [identity for _, identity in segments] != entry.get('identities')
+
     def short_directory(self, hub, project, folders):
         """The folder of the layout of schema 1: 12 ASCII characters and a hash per name."""
         def segment(obj):
@@ -1384,19 +1410,21 @@ class Exporter:
         if project is None:
             self.names.claim('', clean(hub.name, self.name_limit), 'hub:' + str(hub.id))
             return
-        segments = self.segments(hub, project, folders)
         if file is None:
-            self.names.directory(segments)
+            self.names.directory(self.segments(hub, project, folders))
         elif self.item_kind(file) == 'design':
-            self.claim_names(segments, clean(file.name, self.name_limit),
-                             design_suffixes(file.versionNumber), file, ())
+            suffixes = design_suffixes(file.versionNumber)
+            self.claim_names(*self.placed(hub, project, folders, clean(file.name, self.name_limit), suffixes),
+                             suffixes, file, ())
         elif self.item_kind(file) == 'electronics' and ELECTRONICS_FORMATS[extension_of(file)]:
-            self.claim_names(segments, clean(file.name, self.name_limit),
-                             self.suffixes(file, ' v' + str(int(file.versionNumber))), file, ())
+            suffixes = self.suffixes(file, ' v' + str(int(file.versionNumber)))
+            self.claim_names(*self.placed(hub, project, folders, clean(file.name, self.name_limit), suffixes),
+                             suffixes, file, ())
         elif self.item_kind(file) == 'file':
             name, extension = file_name_parts(file)
             suffix = '.' + extension if extension else ''
-            self.claim_names(segments, clean(name, self.name_limit - len(suffix)), [suffix], file, ())
+            self.claim_names(*self.placed(hub, project, folders, clean(name, self.name_limit - len(suffix)),
+                                          [suffix]), [suffix], file, ())
 
     def claim_names(self, segments, base, suffixes, file, owned):
         """(relative directory parts, base) for an item: its folder, and a base name whose
@@ -1422,15 +1450,15 @@ class Exporter:
         """Where a design goes: (stem path without extension, facts for its manifest entry).
 
         Real names: <hub>/<project>/<folders...>/<design> v<version>, made portable by
-        names.clean, with a "~1a2b" suffix only where two items would share a name. When that
+        names.clean, with a "~1a2b" suffix only where two items would share a name (on Windows in
+        fewer, shorter folders where the path would be too long for Explorer: placed). When that
         path is too long for this system, cannot be created, or short is set, the design goes
         to the shortened layout of earlier versions instead, recorded as shortened: true."""
         version = ' v' + str(int(file.versionNumber))
         if not short:
-            segments = self.segments(hub, project, folders)
-            parts, base = self.claim_names(segments, clean(file.name, self.name_limit),
-                                           self.suffixes(file, version),
-                                           file, owned)
+            suffixes = self.suffixes(file, version)
+            segments, base = self.placed(hub, project, folders, clean(file.name, self.name_limit), suffixes)
+            parts, base = self.claim_names(segments, base, suffixes, file, owned)
             directory = self.root.joinpath(*parts)
             stem = directory / (base + version)
             facts = dict(location='/'.join(parts), identities=[identity for _, identity in segments],
@@ -1452,8 +1480,8 @@ class Exporter:
         name, extension = file_name_parts(file)
         suffix = '.' + extension if extension else ''
         identity = 'file:' + str(file.id)
-        segments = self.segments(hub, project, folders)
-        parts, base = self.claim_names(segments, clean(name, self.name_limit - len(suffix)), [suffix], file, owned)
+        segments, base = self.placed(hub, project, folders, clean(name, self.name_limit - len(suffix)), [suffix])
+        parts, base = self.claim_names(segments, base, [suffix], file, owned)
         location = '/'.join(parts)
         directory = self.root.joinpath(*parts)
         target = directory / (base + suffix)
@@ -1998,12 +2026,21 @@ class Exporter:
                     raise
                 sleep(0.2)
 
+    def renamed_limit(self, entry, file):
+        """Characters for a renamed design's new name in the folder it stays in: on Windows no more
+        than keep its path short enough for Explorer, if that leaves a readable name."""
+        if self.platform != 'win32':
+            return self.name_limit
+        room = (WINDOWS_LIMIT - WINDOWS_MOVE_ROOM - TAG_ROOM - self.ending_room(design_suffixes(file.versionNumber))
+                - windows_length(self.root / entry['location']) - 1)
+        return min(self.name_limit, room) if room >= 12 else self.name_limit
+
     def rename_design(self, entry, file):
         """Journal each move before touching disk; interrupted moves resume before validation."""
         plan = entry.get('rename_pending')
         if plan is None:
             base = self.names.claim_group(
-                entry['location'], clean(file.name, self.name_limit),
+                entry['location'], clean(file.name, self.renamed_limit(entry, file)),
                 design_suffixes(file.versionNumber), 'file:' + str(file.id),
                 free=lambda name: self.free(entry['location'], name, file.id, ()))
             records = list(entry.get('files') or [])
@@ -2044,6 +2081,7 @@ class Exporter:
             entry.update(name=plan['name'], base=plan['base'])
             entry.pop('rename_pending', None)
             entry.pop('rename_error', None)
+            self.mark_long_path(entry)
             self.disk_names.pop(entry['location'], None)
             link_paths(self.manifest)
             self.record(entry)
@@ -2147,6 +2185,7 @@ class Exporter:
             entry[field] = plan[field]
         entry.pop('move_plan', None)
         entry.pop('relocate_error', None)
+        self.mark_long_path(entry)
         self.hold(entry)
         self.record(entry)
         return True
@@ -2166,7 +2205,8 @@ class Exporter:
                                     for e in entries.values() if e.get('kind') == 'design'}
             entry = entry or self._move_index.get((str(file.id), int(file.versionNumber)))
             moved = entry and (entry.get('move_plan') or entry.get('project') != project.name
-                               or entry.get('path') != list(folders) or entry.get('key') != key)
+                               or entry.get('path') != list(folders) or entry.get('key') != key
+                               or self.needs_shorter_path(entry, hub, project, folders, file))
             if moved and (entry.get('move_plan') or self.valid(entry)):
                 old_key = entry['key']
                 old_name = entry.get('name')

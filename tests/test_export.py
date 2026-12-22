@@ -1036,7 +1036,10 @@ class ExportTests(unittest.TestCase):
         self.run_export(fake.data(folders=folders))
         entry = self.manifest['entries'][0]
         self.assertFalse(entry['shortened'])
-        self.assertGreater(len(str(self.root / entry['files'][0]['path'])), 400)
+        if sys.platform == 'win32':  # one folder for all of them: test_short_windows_paths
+            self.assertLess(len(str(self.root / entry['files'][0]['path'])), 260)
+        else:
+            self.assertGreater(len(str(self.root / entry['files'][0]['path'])), 400)
         self.assertEqual(entry['status'], 'done')
 
     def test_path_too_long_for_the_system_uses_the_shortened_form(self):
@@ -1076,7 +1079,8 @@ class ExportTests(unittest.TestCase):
         entry = self.manifest['entries'][0]
         self.assertEqual((entry['status'], entry['shortened']), ('done', False))
         final = self.root / entry['files'][0]['path']
-        self.assertGreater(len(str(final)), 300)
+        if sys.platform != 'win32':  # shorter there: test_short_windows_paths
+            self.assertGreater(len(str(final)), 300)
         self.assertTrue(final.is_file())
         self.assertTrue(all(Path(path).parent == self.root / '.staging' and len(path) < 260 for path in given))
         self.assertTrue((self.root / entry['thumbnail']['path']).is_file())

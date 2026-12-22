@@ -40,7 +40,7 @@ from pathlib import Path
 from urllib.parse import unquote
 
 from . import checks
-from .names import OLDER_FOLDER, TOOL_FOLDER, Names, clean, long_path
+from .names import OLDER_FOLDER, TOOL_FOLDER, Names, clean, compact, long_path
 from .words import plural, join_list
 
 # (adsk.cam.LibraryLocations member, its folder in the export, exported). Autodesk's own sample
@@ -456,7 +456,10 @@ class ToolLibraryExport:
         """A free path for a library: its own name, or name~tag when another file or library has
         it. A file there with the same contents counts as free (a stopped run wrote it)."""
         limit = self.exporter.name_limit
-        parts = self.names.directory(self.segments(found.location, found.folder, limit))
+        segments, base = self.segments(found.location, found.folder, limit), clean(found.name, limit - len(EXTENSION))
+        if self.exporter.platform == 'win32':  # with room for a dated copy: "Mills (2026-11-20).json"
+            segments, base = compact(segments, base, len(' (2026-11-20)' + EXTENSION), self.root / TOOL_FOLDER, 1)
+        parts = self.names.directory(segments)
         directory = self.root.joinpath(TOOL_FOLDER, *parts)
         os.makedirs(long_path(directory), exist_ok=True)
         relative_dir = TOOL_FOLDER + '/' + '/'.join(parts)
@@ -474,7 +477,7 @@ class ToolLibraryExport:
             # The name this library had is taken by its own edited file: free it for the claim's
             # check (free() still refuses that path), so a tagged name is chosen.
             self.names.taken.get('/'.join(parts), {}).pop(avoid.rsplit('/', 1)[-1].casefold(), None)
-        base = self.names.claim_group('/'.join(parts), clean(found.name, limit - len(EXTENSION)), [EXTENSION],
+        base = self.names.claim_group('/'.join(parts), base, [EXTENSION],
                                       'library:' + found.key, free=free)
         return directory / (base + EXTENSION)
 

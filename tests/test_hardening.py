@@ -396,7 +396,7 @@ class WindowsPathTests(Base):
         self.manifest = json.loads((self.root / 'manifest.json').read_text(encoding='utf-8'))
         return exporter
 
-    def test_names_are_capped_on_windows_and_long_paths_are_reported(self):
+    def test_a_long_windows_path_is_shortened_and_the_report_keeps_the_full_folder(self):
         from fusion_bulk_export import report
         deep = [fake.folder('x' * 100, files=[fake.File('y' * 100, 'deep')])]
         for _ in range(2):
@@ -405,13 +405,14 @@ class WindowsPathTests(Base):
         exporter = self.export_on('win32', data)
         entries = {e['id']: e for e in self.manifest['entries']}
         parts = entries['deep']['files'][0]['path'].split('/')
-        self.assertEqual([len(part) for part in parts[2:5]], [64, 64, 64])
-        self.assertTrue(parts[5].startswith('y' * 64 + ' v3.'))
-        self.assertTrue(entries['deep']['long_path'])
+        self.assertEqual(len(parts), 4)  # hub, project, one folder, file
+        self.assertRegex(parts[2], '^x+~[0-9a-f]{4}$')
+        self.assertNotIn('long_path', entries['deep'])
         self.assertNotIn('long_path', entries['short'])
-        text = report.summary_text(exporter.run_info['counts'], exporter.run_info, self.manifest, str(self.root))
-        self.assertIn('1 item has a path over 260 characters: it is saved', text)
-        self.assertIn('path over 260 characters', report.render_html(self.manifest, exporter.run_info, None))
+        self.assertEqual(entries['deep']['path'], ['z' * 100, 'z' * 100, 'x' * 100])
+        page = report.render_html(self.manifest, exporter.run_info, None)
+        self.assertIn('x' * 100, page)
+        self.assertNotIn('path over 260 characters', page)
 
     def test_other_systems_keep_longer_names_and_no_flag(self):
         deep = [fake.folder('x' * 100, files=[fake.File('y' * 100, 'deep')])]
