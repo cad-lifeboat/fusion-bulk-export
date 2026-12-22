@@ -559,6 +559,7 @@ text can contain private names or paths; keep the result on the person's compute
 | `low_space` / `free_bytes` | Disk space warning and measured free bytes. |
 | `discovery_errors` | Number of folders or projects that could not be read, in full or in part. Above 0, the result is not complete; the next run tries again. |
 | `unreadable_items` | Number of single items (files or folders) left out of them because Fusion could not read them. |
+| `unfinished_uploads` | Number of designs left out because Fusion was still uploading them, present when nonzero. |
 | `bytes` | Total bytes in files of completed manifest entries. |
 | `memory` / `gc` / `memory_rule` / `memory_guard` / `low_memory` | Memory measurements, garbage collection measurements, the guard rule with its setting, and the low-memory warning. |
 | `moved` / `removed` | Older-version maintenance totals, present when nonzero. |

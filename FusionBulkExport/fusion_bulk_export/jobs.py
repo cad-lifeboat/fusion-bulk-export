@@ -28,7 +28,7 @@ from . import autorun, stalls
 from .core import OLDER_VERSIONS, now, was_canceled
 from .lock import NAME as LOCK_NAME, FolderLock, process_alive
 from .names import absolute_path, long_path, output_root_problem
-from .words import plural, join_list
+from .words import plural, join_list, uploads_left_out, uploads_waiting
 
 PROTOCOL = 1
 PROTOCOLS = (1,)
@@ -404,7 +404,8 @@ class JobHooks(autorun.Hooks):
             return
         elif phase == 'listing':
             progress.update(total=self.total)
-            self.status['message'] = 'Listing the account (%s so far).' % plural(state.get('design') or 0, 'item')
+            self.status['message'] = (uploads_waiting(state['uploading']) if state.get('uploading') else
+                                      'Listing the account (%s so far).' % plural(state.get('design') or 0, 'item'))
         elif phase == 'tool_libraries':
             self.status['message'] = 'Saving CAM tool libraries.'
         elif phase == 'f3z':
@@ -796,4 +797,6 @@ class Service:
         built = (result.get('f3z') or {}).get('built')
         if built:
             text += ' Built %s.' % plural(built, '.f3z file')
+        if result.get('unfinished_uploads'):
+            text += ' ' + uploads_left_out(result['unfinished_uploads'])
         return text

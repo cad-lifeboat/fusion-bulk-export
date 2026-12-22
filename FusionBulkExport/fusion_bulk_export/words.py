@@ -23,6 +23,16 @@ def plural(count, word, many=None):
     return '%d %s' % (count, form(count, word, many))
 
 
+def uploads_left_out(count):
+    """The one line about designs Fusion had not finished uploading (dialog, report, status, jobs)."""
+    return ('%s %s still being uploaded by Fusion and %s left out. Run the export again when Fusion has finished.'
+            % (plural(count, 'design'), form(count, 'was'), form(count, 'was')))
+
+
+def uploads_waiting(count):
+    return 'Waiting for Fusion to finish uploading %s.' % plural(count, 'design')
+
+
 def join_list(items, conjunction='and'):
     """Join English list items with a serial comma; accept iterables too."""
     items = list(items)

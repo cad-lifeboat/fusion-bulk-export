@@ -52,6 +52,9 @@
         "links_unreadable": {
           "type": "integer"
         },
+        "unfinished_uploads": {
+          "type": "integer"
+        },
         "projects": {
           "type": "integer"
         },
@@ -86,6 +89,9 @@
     "unreadable_items": {
       "type": "integer",
       "minimum": 0
+    },
+    "unfinished_uploads": {
+      "type": "integer"
     },
     "drawing_formats": {
       "type": [

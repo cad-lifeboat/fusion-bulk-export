@@ -250,6 +250,9 @@ def links_of(entry):
             key, version = reference, None
         else:
             continue
+        if isinstance(reference, dict) and key is None:
+            found.append((None, None))  # still being uploaded when the links were read: link_target says so
+            continue
         if not key:
             continue
         version = version if isinstance(version, int) and not isinstance(version, bool) else None
@@ -265,6 +268,8 @@ def link_target(archives, parent, key, version):
     the version the link names, else (no version recorded) the newest exported, but only when the
     parent's links are not out of date (then the newest is not the one it uses). Raises NotBuilt.
     The one place that matches links to files: change it here if a reader needs otherwise."""
+    if key is None:
+        raise NotBuilt(CHILD_MISSING)
     if version is not None:
         found = archives.find(key, version)
         if found is None:

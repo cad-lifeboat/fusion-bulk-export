@@ -1,0 +1,1 @@
+- A design that Fusion is still uploading is no longer exported twice. The export waits for such designs up to 60 seconds in all, then leaves out the unfinished ones and says how many. The manifest and the inventory no longer hold their local path, which has the user name in it.

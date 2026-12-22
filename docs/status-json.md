@@ -32,6 +32,7 @@ only stopped. discovery_errors counts the folders that could not be read, in ful
 unreadable_items counts the single items left out of them. The run is not complete when
 discovery_errors is above 0. canceled, discovery_errors, errors, found, low_memory, low_space,
 free_bytes, step, and archive describe the run when available.
+unfinished_uploads, present when nonzero, counts designs left out because Fusion was still uploading them.
 
 timing contains designs, total_seconds, and seconds_per_step rounded to one decimal.
 pauses contains stall_max_seconds and stalls_over_5s. slow, warnings,

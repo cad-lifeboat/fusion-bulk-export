@@ -20,7 +20,7 @@ from .core import (disk_full, ARCHIVE_NOT_REQUESTED, ARCHIVE_OFF, ARCHIVE_OFF_NO
                    LINKS_UNREADABLE, LOW_MEMORY_NOTE, MOVED, OLDER_FOLDER, REMOVED, STEP_FAILED,
                    STEP_OFF, STEP_NOT_REQUESTED, STEP_OFF_NOTE, was_canceled)
 from .names import long_path
-from .words import form, plural, join_list, step_line, stall_line, slow_steps
+from .words import form, plural, join_list, step_line, stall_line, slow_steps, uploads_left_out
 
 ORDER = {'crashed': 0, 'failed': 0, 'unreadable': 1, 'skipped': 2, 'unsupported': 3, 'warning': 4, 'done': 5}
 LABEL = {'crashed': 'Fusion closed', 'failed': 'Failed', 'unreadable': 'Not read', 'skipped': 'Skipped', 'unsupported': 'Not supported',
@@ -581,6 +581,8 @@ def render_html(manifest, run_info, counts):
                        if whole != 1 else next_step('unreadable', ''))
     if unreadable > whole and not stop_action:
         opening.append(ITEMS_STEP)
+    if (run_info or {}).get('unfinished_uploads'):
+        opening.append(uploads_left_out(run_info['unfinished_uploads']))
     step_warnings = sum(bool(row['warnings']) for row in rows)
     if step_warnings:
         opening.append('%s exported with warnings. %s' % (
@@ -1117,6 +1119,8 @@ def summary(counts, run_info, manifest, output, page=None, *, item_rows=None, as
     if run_info.get('electronics_stuck'):
         notes.append(ELECTRONICS_STUCK_NOTE)
     notes += unreadable_notes(run_info)
+    if run_info.get('unfinished_uploads'):
+        notes.append(uploads_left_out(run_info['unfinished_uploads']))
     return dict(headline=headline, rows=rows, failures=failed[:FAILURES_SHOWN],
                 more=max(len(failed) - FAILURES_SHOWN, 0),
                 retry=('Run again to retry %s.' % plural(counts['failed'], 'failed item')) if counts.get('failed') else '',

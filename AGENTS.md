@@ -194,6 +194,9 @@ Below, `python3` means `py` on Windows and `OUT` is the output folder.
   skipped; report how many, not which. A folder with single files Fusion could not read
   counts too; `unreadable_items` ("Unreadable items: N") says how many were left out. Then the
   export is not complete: run it again to try them, and report the counts.
+- **"N designs were still being uploaded by Fusion and were left out."**: the person saved them
+  just before the export. It waits up to 60 seconds in all, then leaves them out. Report the
+  count, and run the same export again when Fusion has finished uploading.
 - **Not supported** ("N files can't be exported by an add-in (electronics)"):
   electronics while `--electronics` is off (or on a Fusion from before May 2026) and other
   Fusion-only types that an add-in cannot export (safely).

@@ -39,7 +39,8 @@
       "type": "object",
       "required": ["id", "name", "path", "folder_ids", "extension", "version"],
       "properties": {
-        "id": {"type": "string", "minLength": 1, "description": "Cloud id; for a design its lineage URN"},
+        "id": {"type": ["string", "null"], "minLength": 1, "description": "Cloud id; for a design its lineage URN; null while Fusion is still uploading it"},
+        "unfinished_upload": {"const": true},
         "name": {"type": "string"},
         "path": {"type": "array", "items": {"type": "string"}},
         "folder_ids": {"type": "array", "items": {"type": ["string", "null"]}},
@@ -71,6 +72,7 @@
         "designs": {"$ref": "#/$defs/count"},
         "links_out_of_date": {"$ref": "#/$defs/count"},
         "links_unreadable": {"$ref": "#/$defs/count"},
+        "unfinished_uploads": {"$ref": "#/$defs/count"},
         "unreadable": {"$ref": "#/$defs/count"}
       }
     },
