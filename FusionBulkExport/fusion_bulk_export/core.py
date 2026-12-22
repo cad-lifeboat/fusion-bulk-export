@@ -498,20 +498,39 @@ def readable(items, read, on_error=None):
     return found
 
 
-def note_unreadable(problems, where, error):
+def list_each(listed):
+    """(files, how many could not be handed out) of a file collection that could not be listed as a
+    whole: one by one. Nothing, soon, when Fusion hands out none (no access, offline)."""
+    found, left_out = [], 0
+    try:
+        count = listed.count
+        for index in range(count):
+            try:
+                found.append(listed.item(index))
+            except Exception:
+                left_out += 1
+                if not found and left_out >= FAILURES_IN_A_ROW:
+                    return [], 0
+    except Exception:
+        return [], 0
+    return found, left_out
+
+
+def note_unreadable(problems, where, error, records):
     """Add what could not be read at where (hub, project, and folder names) to problems, the run's
     discovery_errors or the inventory's unreadable. Items left out of one folder share one record,
-    which counts them ("items"). Returns whether a record was added."""
+    which counts them ("items"); records, a dict the caller keeps with problems, finds it. Returns
+    whether a record was added."""
     items = getattr(error, 'items', None) if isinstance(error, ItemsUnreadable) else None
     if items:
-        known = next((problem for problem in reversed(problems)
-                      if problem.get('items') and problem['path'] == list(where)), None)
+        known = records.get(tuple(where))
         if known is not None:
             known['items'] += items
             return False
     record = dict(path=list(where), error=str(error))
     if items:
         record['items'] = items
+        records[tuple(where)] = record
     problems.append(record)
     return True
 
@@ -578,6 +597,23 @@ def walk(data, on_error=None, selection=None, visiting=None, prepare=None, name_
             on_error(where, error)
             return None
 
+    def list_files(where, folder):
+        """A folder's files; when Fusion cannot hand out some of them, the others."""
+        try:
+            return call('listing', lambda: read_list(lambda: collection(folder.dataFiles)))
+        except Exception as error:
+            if on_error is None:
+                raise
+            try:
+                files, left_out = call('listing', lambda: list_each(folder.dataFiles))
+            except Exception:
+                files, left_out = [], 0
+            if not files:
+                on_error(where, error)
+            elif left_out:
+                on_error(where, ItemsUnreadable(str(error), left_out))
+            return files
+
     def read(where, items, facts):
         return readable(items or [], facts, None if on_error is None else lambda error: on_error(where, error))
 
@@ -630,7 +666,7 @@ def walk(data, on_error=None, selection=None, visiting=None, prepare=None, name_
             if visiting:
                 visiting(hub, project, path, folder)
             if selection is None or selection.keeps(hub, project, path):
-                files = guarded(where, lambda: collection(folder.dataFiles)) or []
+                files = list_files(where, folder)
                 if prepare or uploads is not None:
                     pairs = file_facts(where, folder, files, hub, project, path)
                     if prepare:
@@ -702,7 +738,7 @@ def select_projects(data, keep, on_error=lambda where, error: None):
             view.id, view.name, view.dataProjects = place.id, place.name, Listing(projects)
             hubs.append(view)
     view = _View()
-    view.dataHubs = Listing(hubs)
+    view.dataHubs, view.left_out = Listing(hubs), list(getattr(data, 'left_out', None) or [])
     return view
 
 
@@ -1917,7 +1953,9 @@ class Exporter:
         if not selection.everything:
             data = select_projects(data, selection.keeps_project,
                                    lambda where, error: unmatched.append((where, error)))
-            if sum(hub.dataProjects.count for hub in collection(data.dataHubs)) >= len(selection.projects):
+            matched = {identity for hub in collection(data.dataHubs) for _, identity in readable(
+                collection(hub.dataProjects), lambda project: str(project.id), lambda error: None)}
+            if matched >= set(selection.projects):
                 unmatched = []
         self.run_info.update(discovery_errors=[], stopped_reason=None, stopped_code=None,
                              journal_replayed=self.replayed)
@@ -1926,8 +1964,10 @@ class Exporter:
         if self.run_info['low_space']:
             self.log('low disk space: %d MB free' % (free >> 20))
 
+        records = {}
+
         def unreadable(where, error):
-            if not note_unreadable(self.run_info['discovery_errors'], where, error):
+            if not note_unreadable(self.run_info['discovery_errors'], where, error, records):
                 return  # one more item of a folder already reported: counted there
             self.log('could not read ' + json.dumps(where, ensure_ascii=False) + ': ' + str(error))
             if self.error_callback:
@@ -1939,6 +1979,7 @@ class Exporter:
         self.save()
         found = 0
         failing = []  # errors of the designs that failed one after another
+        lost = []  # errors of the items one after another that could be read when listed, but not now
         stopping = None
         tracker = None
         with keep_awake(log=self.log), (StallMeter(self.adapter.app)
@@ -1960,8 +2001,9 @@ class Exporter:
                 numbers = {}
                 for hub in read_list(lambda: collection(data.dataHubs)):
                     try:
-                        for project in read_list(lambda: collection(hub.dataProjects)):
-                            numbers[(str(hub.id), str(project.id))] = len(numbers) + 1
+                        for _, identity in readable(read_list(lambda: collection(hub.dataProjects)),
+                                                    lambda project: str(project.id), lambda error: None):
+                            numbers[(str(hub.id), identity)] = len(numbers) + 1
                     except Exception:
                         pass  # reported by the walk below
                 to_export = (designs_to_export(self.root, self.manifest, numbers, selection)
@@ -2073,6 +2115,39 @@ class Exporter:
                                                             state, report), self.electronics)
                 else:
                     items = drawings_last(listing(), self.electronics, defer)
+
+                def gives_up(problem):
+                    """Whether the run stops for problem (a Trouble), or the person chose to retry."""
+                    nonlocal stopping, failing
+                    last = str(problem.error) if problem.error is not None else ''
+                    self.log('trouble: ' + problem.reason + ' ' + last)
+                    # The account changed: never carried on, whatever anyone would answer.
+                    answer = (on_trouble(problem.reason, last) if on_trouble and problem.code != 'account_changed'
+                              else 'stop')
+                    failing = []
+                    lost.clear()
+                    if answer == 'retry':
+                        return False
+                    stopping = problem
+                    self.run_info.update(stopped_reason=problem.reason, stopped_code=problem.code)
+                    return True
+
+                def in_a_row(errors):
+                    return Trouble('failing', '%d designs in a row failed (offline or signed out?).'
+                                   % len(errors), errors[-1])
+
+                def facts_now(file, where):
+                    """The file's FileFacts, or None: it could be read when its folder was listed,
+                    but not now (reported). Several such one after another point to the connection."""
+                    try:
+                        facts = read_item(file, FileFacts)
+                    except ItemsUnreadable as error:
+                        unreadable(where, error)
+                        lost.append(str(error))
+                        return None
+                    lost.clear()
+                    return facts
+
                 for hub, project, folders, file in items:
                     if cancelled():
                         self.run_info.update(cancelled=True, canceled=True)
@@ -2082,10 +2157,11 @@ class Exporter:
                     if finishing is not None:
                         if finishing != (str(hub.id), str(project.id), list(folders)):
                             break  # the limit's folder is done
-                    try:
-                        facts = read_item(file, FileFacts)
-                    except ItemsUnreadable as error:  # read when its folder was listed, but not now
-                        unreadable([hub.name, project.name] + folders, error)
+                    where = [hub.name, project.name] + folders
+                    facts = facts_now(file, where)
+                    if facts is None:
+                        if len(lost) >= FAILURES_IN_A_ROW and gives_up(in_a_row(lost)):
+                            break
                         continue
                     if is_unfinished_upload(facts.id):  # saved again since its folder was listed
                         if finishing is None:
@@ -2105,6 +2181,16 @@ class Exporter:
                     if cancelled():
                         self.run_info.update(cancelled=True, canceled=True)
                         break
+                    # Again: Fusion worked meanwhile (the progress report), and a design saved just
+                    # then has a new version. The record must name what is exported.
+                    facts = facts_now(file, where)
+                    if facts is None:
+                        found -= 1
+                        continue
+                    if is_unfinished_upload(facts.id):  # that save is still being uploaded
+                        found -= 1
+                        left_out += 1
+                        continue
                     began = self.clock()
                     key = self.item_key(hub, project, facts)
                     known = entries.get(key)
@@ -2113,10 +2199,6 @@ class Exporter:
                     try:
                         status = self.export_one(hub, project, folders, file, entries, counts, facts)
                         problem = None
-                    except ItemsUnreadable as error:
-                        found -= 1
-                        unreadable([hub.name, project.name] + folders, error)
-                        continue
                     except DesignCanceled:
                         current = entries.pop(key, None)
                         if current is not None:
@@ -2150,19 +2232,9 @@ class Exporter:
                     elif status == 'failed' and (problem is not None or not (failed_before or self.design_failure)):
                         failing.append(str(problem.error if problem else self.last_error))
                         if problem is None and len(failing) >= FAILURES_IN_A_ROW:
-                            problem = Trouble('failing', '%d designs in a row failed (offline or signed out?).'
-                                              % len(failing), failing[-1])
-                    if problem is not None:
-                        last = str(problem.error) if problem.error is not None else ''
-                        self.log('trouble: ' + problem.reason + ' ' + last)
-                        # The account changed: never carried on, whatever anyone would answer.
-                        answer = (on_trouble(problem.reason, last) if on_trouble and problem.code != 'account_changed'
-                                  else 'stop')
-                        if answer != 'retry':
-                            stopping = problem
-                            self.run_info.update(stopped_reason=problem.reason, stopped_code=problem.code)
-                            break
-                        failing = []
+                            problem = in_a_row(failing)
+                    if problem is not None and gives_up(problem):
+                        break
                     stopping = memory_stop(sample)
                     if stopping is not None:
                         break
@@ -2875,8 +2947,8 @@ class Exporter:
 
     def export_one(self, hub, project, folders, file, entries, counts, facts=None):
         """Export one design or save one other file; returns its status. Raises Trouble when
-        the run must stop, and ItemsUnreadable, with the item's record as it was, when Fusion
-        cannot read the file. facts: its FileFacts, when the caller has read them."""
+        the run must stop, and ItemsUnreadable, with the item's record as it was, when the
+        caller gives no facts (the file's FileFacts, read just before) and they cannot be read."""
         facts = facts or read_item(file, FileFacts)
         self.last_error = None
         self.design_failure = False

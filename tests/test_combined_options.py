@@ -100,6 +100,22 @@ class CombinedTests(unittest.TestCase):
             if path.is_file():
                 self.assertNotIn(b'Synthetic Person', path.read_bytes(), path.name)
 
+    def test_a_design_saved_during_the_progress_report_waits_for_its_upload(self):
+        from tests import test_assemblies
+        test_assemblies.ExportTests.setUp(self)
+        file, lasting = fake.File('A', 'urn:a', version=3), 'urn:a'
+        data = fake.data([file])
+
+        def progress(state):
+            if state['phase'] == 'design':
+                file.id, file.versionNumber = '/Users/someone/cache/A.f3d', 4
+        exporter, counts = test_assemblies.ExportTests.run_export(self, data, progress=progress)
+        self.assertEqual((counts['exported'], exporter.manifest['entries']), (0, []))
+        self.assertEqual(exporter.run_info['unfinished_uploads'], 1)
+        file.id = lasting
+        exporter, counts = test_assemblies.ExportTests.run_export(self, data)
+        self.assertEqual([(e['id'], e['version']) for e in exporter.manifest['entries']], [(lasting, 4)])
+
     def test_current_versions_newest_first_then_the_earlier_ones_and_a_rerun_exports_nothing(self):
         counts = self.export()
         self.assertEqual(self.opened, CURRENT + EARLIER)
