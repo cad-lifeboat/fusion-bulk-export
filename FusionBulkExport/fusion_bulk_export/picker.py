@@ -73,9 +73,10 @@ OLD_FUSION = ('Choosing projects or folders needs a newer Fusion (update Fusion 
               'This one can export everything.')
 # Dialog size in Fusion's units: wide enough for project names in the tree beside its boxes.
 # 880 high: on a screen 1080 points high every control is in view at first (the tree is last),
-# also the ones under the tool libraries and .f3z boxes, and either the note shown while the STEP box is
-# unchecked or the one under an older-versions choice other than Move (each row about 30 units: the controls above the tree
-# come to about 510, with the tree's 250 and the OK row below them).
+# also the ones under the tool libraries and .f3z boxes (each row about 30 units: the controls above the tree
+# come to about 510, with the tree's 250 and the OK row below them). The note shown while the STEP box is
+# unchecked, or under an older-versions choice other than Move, takes a row more: the end of the tree is then
+# reached by scrolling.
 DIALOG_SIZE = (520, 880)
 DIALOG_MINIMUM = (380, 460)
 # The tree's height in Fusion's units, set explicitly on the HTML input when it is made and again

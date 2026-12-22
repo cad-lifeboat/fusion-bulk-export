@@ -3,6 +3,7 @@ import importlib.util
 import json
 from pathlib import Path
 import tempfile
+import time
 from types import SimpleNamespace as NS
 import unittest
 from unittest.mock import patch
@@ -83,6 +84,25 @@ class RecentFirstTests(unittest.TestCase):
         _, counts = self.export(data)
         self.assertEqual(self.seen, ['d', 'a', 'b', 'c', 'u', 'missing'])
         self.assertEqual(counts['exported'], 6)
+
+    def test_a_date_ahead_of_this_computers_clock_is_the_newest(self):
+        ahead = file('ahead')
+        ahead.dateModified = time.time() + 3 * DAY
+        self.export(account([[file('old', -300), ahead, file('b', 1)]]))
+        self.assertEqual(self.seen, ['ahead', 'b', 'old'])
+
+    def test_an_item_that_cannot_be_read_does_not_keep_the_listed_ones_from_being_saved(self):
+        class Unreadable(fake.File):
+            def __getattribute__(self, name):
+                if name in ('versionNumber', 'name'):
+                    raise RuntimeError('3 : unreadable')
+                return super().__getattribute__(name)
+        data = account([[file('a', 1), file('b', 2)], [Unreadable('X', 'x')]])
+        with self.assertRaisesRegex(RuntimeError, 'unreadable'):
+            self.export(data)
+        manifest = json.loads((self.output / 'manifest.json').read_text(encoding='utf-8'))
+        self.assertEqual([(e['id'], e['status']) for e in manifest['entries']], [('b', 'done'), ('a', 'done')])
+        self.assertIn('unreadable', manifest['runs'][-1]['error'])
 
     def test_drawings_and_electronics_still_come_last(self):
         data = account([[file('sheet', 9, 'f2d'), file('board', 9, 'fbrd'), file('note', 9, 'pdf'), file('a', 1)]])

@@ -1925,8 +1925,10 @@ class Exporter:
         changed most recently first, then everything else in the usual order. Designs with the same
         date keep their usual order; those whose date cannot be read come after the dated ones.
         state and report are the run's: each folder, and every LISTING_REPORT_SECONDS in a large
-        one, reports how many items were found. A Cancel while listing ends the run there."""
-        canceled = False
+        one, reports how many items were found. A Cancel while listing ends the run there. An error
+        that ends the listing is raised only after everything listed until then was given out, as
+        in the usual order: one item Fusion cannot read must not keep the rest from being saved."""
+        canceled, failed = False, None
 
         def stop():
             nonlocal canceled
@@ -1936,15 +1938,20 @@ class Exporter:
         designs, others = [], []
         state['listing_first'] = True
         reported = self.clock()
-        for item in listing(stop):
-            if self.item_kind(item[3]) == 'design':
-                designs.append((design_time(date_modified(item[3])), item))
-            else:
-                others.append(item)
-            state['design'] += 1
-            if self.clock() - reported >= LISTING_REPORT_SECONDS:
-                report('listing')
-                reported = self.clock()
+        try:
+            for item in listing(stop):
+                if self.item_kind(item[3]) == 'design':
+                    # No upper limit: with a clock that is behind, the newest dates look like future ones.
+                    designs.append((design_time(date_modified(item[3]), now=float('inf')), item))
+                else:
+                    others.append(item)
+                state['design'] += 1
+                if self.clock() - reported >= LISTING_REPORT_SECONDS:
+                    report('listing')
+                    reported = self.clock()
+        except Exception as error:
+            failed = error
+            self.log('newest first: the listing ended early: ' + (str(error) or type(error).__name__))
         if stop():
             self.run_info.update(cancelled=True, canceled=True)
             return
@@ -1962,6 +1969,8 @@ class Exporter:
         others.reverse()
         while others:
             yield others.pop()
+        if failed is not None:
+            raise failed
 
     def build_bundles(self, cancelled, progress):
         """The .f3z beside each assembly (f3z.Builder), once the run's exports are known;
