@@ -1,0 +1,1 @@
+- The progress window and `status` now say which step is slow when a design takes over 2 minutes. The window also says, before each step, that Fusion can show Not Responding while the export is still working.

@@ -1662,7 +1662,7 @@ class Exporter:
                     progress(snapshot)
 
                 def begin_step(name):
-                    state.update(step=name, step_started=self.clock())
+                    state.update(step=name, step_started=self.clock(), step_seconds=dict(self.phases))
                     value = dict(step=name, started=time.time())
                     if left():
                         value['minutes_left'] = left()
@@ -1721,7 +1721,8 @@ class Exporter:
                     state.pop('step', None)
                     state.pop('step_started', None)
                     self.show_step({})
-                    state.update(design=found, name=file.name, id=str(file.id), folder_item=state['folder_item'] + 1,
+                    state.update(design_started=self.clock(), step_seconds={}, design=found, name=file.name,
+                                 id=str(file.id), folder_item=state['folder_item'] + 1,
                                  kind=self.item_kind(file))
                     report('design')
                     if cancelled():

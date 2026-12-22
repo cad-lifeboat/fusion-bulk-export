@@ -79,6 +79,27 @@ class DialogProgressTests(unittest.TestCase):
         self.updates.update(self.state)
         self.assertIn('writing the STEP, 0 s', self.dialog.message)
 
+    def test_warning_is_visible_before_blocking_call(self):
+        self.state.update(step='open', step_started=0, design_started=0)
+        self.updates.update(self.state)
+        self.assertIn('Large designs can take minutes.', self.dialog.message)
+        self.assertIn('Not Responding', self.dialog.message)
+
+    def test_slow_design_keeps_largest_completed_step(self):
+        self.state.update(step='step', step_started=190, design_started=0,
+                          step_seconds={'open': 190})
+        self.now = 190
+        self.updates.update(self.state)
+        self.assertIn('This design is slow: opening took 3 min 10 s.', self.dialog.message)
+        self.assertIn('Still working: writing the STEP.', self.dialog.message)
+        self.now = 400
+        self.updates.update(self.state)
+        self.assertIn('This design is slow: still writing the STEP after 3 min 30 s.', self.dialog.message)
+        self.state.update(design_started=300, step_seconds={})
+        self.now = 401
+        self.updates.update(self.state)
+        self.assertNotIn('This design is slow', self.dialog.message)
+
     def test_empty_finish(self):
         self.updates.finish()
         self.assertEqual(sum(self.dialog.sets.values()), 0)

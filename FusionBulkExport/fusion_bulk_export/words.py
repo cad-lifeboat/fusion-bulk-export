@@ -104,6 +104,24 @@ def live_step(step, seconds):
     return '%s, %s' % (LIVE_STEPS[step], elapsed)
 
 
+def slow_progress(state):
+    """Measured work so far; the dialog can only show this between Fusion calls."""
+    if state.get('design_elapsed', 0) <= 120:
+        return None
+    seconds = dict(state.get('step_seconds') or {})
+    step = state.get('step')
+    seconds[step] = seconds.get(step, 0) + state.get('step_elapsed', 0)
+    if not seconds or max(seconds.values()) <= 0:
+        return None
+    largest = max(seconds, key=seconds.get)
+    elapsed = max(0, int(seconds[largest]))
+    elapsed = ('%d min %d s' % divmod(elapsed, 60)) if elapsed >= 60 else '%d s' % elapsed
+    if largest == step:
+        return 'This design is slow: still %s after %s.' % (LIVE_STEPS[step], elapsed)
+    return 'This design is slow: %s took %s. Still working: %s.' % (
+        PHASE_LABELS.get(largest, 'other work'), elapsed, LIVE_STEPS[step])
+
+
 def minutes_left(remaining, samples, seconds_per_design):
     """A deliberately rough estimate for the designs still to export, from this run's own rate:
     whole minutes (steps of 5 over 30), or None when it would say too little."""
