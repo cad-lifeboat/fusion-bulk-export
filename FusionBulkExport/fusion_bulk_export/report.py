@@ -1044,7 +1044,7 @@ def summary(counts, run_info, manifest, output, page=None, *, item_rows=None, as
         headline = 'Canceled'
     elif run_info.get('stopped_reason'):
         headline = 'Stopped: ' + run_info['stopped_reason']
-    elif left_out_items(run_info):
+    elif run_info.get('discovery_errors'):
         headline = NOT_COMPLETE
     else:
         headline = 'Finished'

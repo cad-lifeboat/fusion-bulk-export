@@ -69,9 +69,9 @@ FORMATS = ('f3d', 'step')
 EXIT_DONE, EXIT_FAILED, EXIT_MEMORY, EXIT_INTERRUPTED, EXIT_CANCELLED = 0, 1, 75, 77, 130
 WAITING = 'Waiting: another export is running in Fusion.'
 QUEUED = 'Queued.'
-# The plain line of each reason a job failed (counts and error types only: never a name or a path).
 # Added to a finished job's message when its result has discovery_errors.
 NOT_COMPLETE = 'Not complete: some folders or items could not be read; submit the job again to try them.'
+# The plain line of each reason a job failed (counts and error types only: never a name or a path).
 MESSAGES = {
     'folder_busy': 'Another export is using the output folder; submit the job again later.',
     'output_unusable': 'Fusion cannot create or write the output folder; use another folder.',

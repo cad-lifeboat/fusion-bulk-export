@@ -165,11 +165,86 @@ class UnreadableItemTests(unittest.TestCase):
         self.assertEqual(set(self.entries(exporter)), {'a'})
 
     def test_items_lost_after_the_listing_share_the_folder_record(self):
-        files = [moody('P%d' % n, 'p%d' % n, 'id') for n in range(20)]
-        for file in files:
-            file.after = 1
-        exporter, _ = self.run_export(fake.data(files))
-        self.assertEqual(self.problems(exporter), [(['Hub', 'Project'], ERROR, 20)])
+        files = []
+        for n in range(8):  # never several in a row: that would point to the connection
+            files += [moody('P%d' % n, 'p%d' % n, 'id'), fake.File('Q%d' % n, 'q%d' % n)]
+            files[-2].after = 1
+        exporter, counts = self.run_export(fake.data(files))
+        self.assertEqual(self.problems(exporter), [(['Hub', 'Project'], ERROR, 8)])
+        self.assertEqual((counts['exported'], exporter.run_info['found']), (8, 8))
+        self.assertIsNone(exporter.run_info['stopped_code'])
+
+    def test_signed_out_partway_stops_the_run_and_says_so(self):
+        gone = []
+        files = [fake.File('A%d' % n, 'a%d' % n) for n in range(4)]
+        for n in range(200):
+            files.append(moody('P%d' % n, 'p%d' % n, *FACTS))
+            files[-1].after = 1
+            gone.append(files[-1])
+        exporter, counts = self.run_export(fake.data(files))
+        self.assertEqual(counts['exported'], 4)
+        self.assertEqual(exporter.run_info['stopped_code'], 'failing')
+        self.assertIn('offline or signed out?', exporter.run_info['stopped_reason'])
+        self.assertLess(sum(sum(file.reads.values()) for file in gone if file.reads), 200 * len(FACTS) + 20)
+        for file in gone:
+            file.bad = ()
+        exporter, counts = self.run_export(fake.data(files))
+        self.assertEqual((counts['exported'], counts['up_to_date']), (200, 4))
+
+    def test_a_design_saved_during_the_progress_report_is_recorded_as_what_was_exported(self):
+        file = fake.File('A', 'a', version=3)
+        note = fake.File('N', 'n', version=3, extension='pdf')
+        data = fake.data([file, note])
+        saved = []
+
+        def progress(state):
+            if state['phase'] == 'design' and state['id'] not in saved:
+                saved.append(state['id'])
+                changed = file if state['id'] == 'a' else note
+                changed.versionNumber = changed.latestVersionNumber = 4
+        exporter, _ = self.run_export(data, progress=progress)
+        self.assertEqual({e['id']: e['version'] for e in exporter.manifest['entries']}, {'a': 4, 'n': 4})
+        exporter, counts = self.run_export(data)
+        self.assertEqual((counts['exported'], counts['files']), (0, 0))
+        file.versionNumber = file.latestVersionNumber = 5
+        exporter, _ = self.run_export(data)
+        self.assertEqual(sorted((e['version'], e['status']) for e in exporter.manifest['entries'] if e['id'] == 'a'),
+                         [(4, 'moved'), (5, 'done')])
+
+    def test_a_chosen_hub_that_cannot_be_read_is_said(self):
+        data = fake.data([fake.File('A', 'a')])
+        hub = data.dataHubs.item(0)
+        data.dataHubs.items[0] = BadPlace(hub, 'name')
+        view = autorun.select_hubs(data, [hub.id])
+        exporter, counts = self.run_export(view)
+        self.assertEqual((counts['exported'], self.problems(exporter)), (0, [([], ERROR, 1)]))
+        self.assertEqual(autorun.inventory(view, NS(write=lambda line: None))['counts']['unreadable'], 1)
+        # Also when projects are chosen in it, which makes another view of the same data.
+        exporter, _ = self.run_export(view, selection=Selection({'project-1': None}))
+        self.assertEqual(self.problems(exporter), [([], ERROR, 1)])
+
+    def test_files_a_listing_cannot_hand_out_do_not_take_the_folder_with_them(self):
+        def account(bad):
+            data = fake.data([fake.File('A%d' % n, 'a%d' % n) for n in range(8)])
+            files = data.dataHubs.item(0).dataProjects.item(0).rootFolder.dataFiles
+            real = files.item
+
+            def item(index):
+                if index in bad:
+                    raise RuntimeError(ERROR)
+                return real(index)
+            files.item = item
+            return data
+        exporter, counts = self.run_export(account({2, 5}))
+        self.assertEqual((counts['exported'], self.problems(exporter)), (6, [(['Hub', 'Project'], ERROR, 2)]))
+        test_assemblies.ExportTests.setUp(self)
+        exporter, counts = self.run_export(account(set(range(8))))
+        self.assertEqual((counts['exported'], self.problems(exporter)), (0, [(['Hub', 'Project'], ERROR, None)]))
+
+    def test_a_whole_folder_left_out_is_not_called_finished(self):
+        exporter, counts = self.run_export(fake.data([fake.File('A', 'a')], [BadPlace(fake.folder('X'), 'dataFiles')]))
+        data = report.summary(counts, exporter.run_info, exporter.manifest, self.root)
+        self.assertEqual(data['headline'], report.NOT_COMPLETE)
 
     def test_unreadable_folder_project_and_hub(self):
         for bad in ('name', 'id'):

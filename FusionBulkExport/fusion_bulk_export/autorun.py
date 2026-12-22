@@ -328,12 +328,16 @@ def select_hubs(data, hubs):
     """Data view holding only the hubs with these ids (all their projects); NotFound when one is
     not in the account."""
     wanted = [str(hub) for hub in hubs]
-    present = {identity for _, identity in readable(read_list(lambda: collection(data.dataHubs)),
-                                                    lambda hub: str(hub.id), passed_over)}
+    present = {identity: hub for hub, identity in readable(read_list(lambda: collection(data.dataHubs)),
+                                                           lambda hub: str(hub.id), passed_over)}
     missing = [hub for hub in wanted if hub not in present]
     if missing:
         raise NotFound('%d of %d hub ids were not found' % (len(missing), len(wanted)))
-    return select_projects(data, lambda hub, project: str(hub.id) in wanted)
+    chosen, left_out = _View(), []
+    chosen.dataHubs = Listing([hub for identity, hub in present.items() if identity in wanted])
+    view = select_projects(chosen, lambda hub, project: True, lambda where, error: left_out.append((where, error)))
+    view.left_out = left_out  # reported by the walk and the inventory
+    return view
 
 
 class _Folder:
@@ -536,8 +540,10 @@ def inventory(data, log, stop=lambda: False, output=None):
         stopped = stopped or bool(stop())
         return stopped
 
+    records = {}
+
     def unreadable(where, error):
-        note_unreadable(errors, where, error)
+        note_unreadable(errors, where, error, records)
 
     def summary():
         # Keep counts as files arrive instead of rescanning every earlier project at

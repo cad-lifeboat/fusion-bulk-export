@@ -355,7 +355,7 @@ class ReportTests(unittest.TestCase):
 
     def test_summary_text(self):
         text = report.summary_text(self.run_info['counts'], self.run_info, self.manifest, '/out', '/out/index.html')
-        self.assertTrue(text.startswith('Finished\n'))
+        self.assertTrue(text.startswith(report.NOT_COMPLETE + '\n'))  # a folder could not be read
         self.assertIn('Exported now  1\nSkipped       1\nFailed        2\n', text)
         self.assertEqual(text.count('\n- '), 3)
         self.assertIn('Run again to retry 2 failed items.', text)
