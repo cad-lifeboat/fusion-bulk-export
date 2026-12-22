@@ -114,7 +114,7 @@ exported (`v3`, then `v4`); older versions stay in the list with status `done` (
 | `date` | integer | yes | When the version was saved in Fusion: Fusion's `dateModified`, **seconds since 1970-01-01 UTC**. Readers should tolerate a non-integer (an odd date is kept as Fusion gave it) and null (Fusion could not read it). |
 | `status` | string | yes | See [status values](#status-values). |
 | `error` | string or null | yes | Why the item is `failed`, `crashed`, `skipped`, or `unsupported`; `null` when `done`. |
-| `files` | array | yes | Files written for this item: see [files](#files). Empty unless `status` is `done` (or partly, `moved`/`removed`; a `failed` entry of kind `version` keeps the files an earlier run saved). |
+| `files` | array | yes | Files written for this item: see [files](#files). Empty unless `status` is `done` (or partly, `moved`/`removed`; an entry whose last attempt did not work keeps the files an earlier run saved that are still there and unchanged). |
 | `thumbnail` | object | yes | The design's thumbnail, same shape as a `files[]` item with role `thumbnail`. Optional. |
 | `step` | string | yes | Absent when the STEP was written. `"off"`: the run did not ask for STEP. `"failed"`: Fusion could not write it (`step_error` says why); the `.f3d` is still there. |
 | `archive` | string | yes | Absent when the `.f3d` was written. `"off"`: the run asked for STEP only (a job's `formats: ["step"]`): `files` hold the STEP and no `archive`. (New; never `"off"` together with `step`.) |
@@ -135,6 +135,7 @@ exported (`v3`, then `v4`); older versions stay in the list with status `done` (
 | `format_errors` | object | no | Designs and electronics: extra formats Fusion would not write, format -> reason (its license refused it, or `Fusion wrote no X file`). An empty object when none failed. The design is still `done`; the format is tried again when the design is next exported. |
 | `format_note` | string | no | Drawings only: why `dxf`/`dwg` are in `unavailable_formats`. Present only then. |
 | `fusion_error` | string | yes | Fusion's own error text beside a plain-language `error`. |
+| `closed_fusion` | integer | yes | `failed` designs and earlier versions: how many times in a row Fusion closed (or the computer stopped) while exporting it. See [status values](#status-values). |
 | `long_path` | boolean | yes | A file's full path is 260 characters or more. |
 | `slow_seconds` | integer | yes | Fusion took this long (over a minute) on the item. |
 | `step_seconds` | object | yes | Per-step seconds for a design taking over 60 s, rounded to one decimal. Keys match `runs[].step_seconds`. Absent on older entries and faster designs. |
@@ -150,7 +151,7 @@ exported (`v3`, then `v4`); older versions stay in the list with status `done` (
 | `status` | Meaning | Files on disk |
 |---|---|---|
 | `done` | Exported and checked. **Also used for an item found up to date on a later run**: "up to date" is a run count, never a status. | `files` (and `thumbnail`, `f3z`) are in the folder with the recorded size and SHA-256. |
-| `failed` | Tried and did not work; designs get up to two attempts per run; `error` says why. The next run tries again. | None recorded. |
+| `failed` | Tried and did not work; designs get up to two attempts per run; `error` says why. The next run tries again. With `closed_fusion`, Fusion closed (or the computer stopped) while it was exported: after one time it is tried again after everything else, after two or more it is left out until the design has a new version or a run sets `retry_drawings`. | Those an earlier run saved, when still there and unchanged. |
 | `skipped` | Deliberately not saved: other files when only designs were asked for, a design without a design product, a file Fusion would not hand out. `error` says why. | None. |
 | `unsupported` | A type an add-in cannot export: electronics while the Electronics option is off, or on a Fusion from before May 2026 (`error` says which). Neither failure nor skip. | None. |
 | `moved` | An older version of a design whose files were moved into `Older versions/` once the newest version was saved. | `moved_files[].moved_to`. `files` holds any file that could not be moved. |
@@ -303,7 +304,8 @@ One object per run, appended at its start. Stable fields:
 | `archive` | boolean | The run wrote `.f3d` files (`false`: STEP only). New; absent in older runs (read as `true`). |
 | `older_versions` | string | `move`, `keep` or `delete`. |
 | `cloud_versions` | integer or string | Earlier versions asked for: how many of the newest before the current one, or `all`. Absent when none were. |
-| `limit_reached` | boolean | The run stopped at its design limit. |
+| `limit_reached` | boolean | The run stopped at its design limit. A version that an earlier run exported already does not count toward it. |
+| `lost_items` | array | Cloud ids of items that could be read when their folder was listed, but not at their turn. The next run does not count them toward the 5 in a row that stop a run. Only the last run has it, with at most 500 ids; absent when there are none. |
 | `discovery_errors` | array | Folders that could not be read: `{path, error}`. With `items`, the folder was listed, but that many of its items (files or subfolders) could not be read and were left out; `error` is the first one's. One record per folder, with the cloud `ids` of its hub, project, and folders. A run with any record here is not complete; the next run that covers the place tries again. |
 | `unfinished_uploads` | integer | Designs left out because Fusion was still uploading them; they have no entry. Absent when there were none. |
 | `upload_gaps` | array | Where they are: `{path, ids, unfinished_uploads}`, one record per folder. Absent when there were none. |
@@ -337,7 +339,9 @@ the last run's `discovery_errors`. Older versions of the add-in keep the field a
 While an export runs, the folder has `export.lock` and the latest items may be only in
 `manifest.journal`: one JSON object per line, `{"entry": {...}}`, each a complete entry. To get the
 current state, read `manifest.json`, then for each journal line replace the entry with the same
-`key` (or append it). Ignore a last line that does not parse (cut off by a crash).
+`key` (or append it). Ignore a last line that does not parse (cut off by a crash), and lines without
+`entry`: `{"event": "opening", "opening": {...}}` is written before Fusion opens a design. When it is the
+last line, Fusion closed in the middle of that design, and the next run records what it holds.
 
 `export.lock` records `pid`, `host`, `started` (seconds since 1970), and an optional
 process creation `identity`. A matching live process on this computer keeps the lock even
@@ -495,6 +499,7 @@ are required on bundles as on file records. The narrative above explains stable 
 | `unavailable_formats` | array | optional | Drawing or design formats this Fusion cannot export (its API has no export for them). |
 | `format_errors` | object | optional | Optional design formats Fusion would not write: format -> reason. Tried again next run. |
 | `format_note` | string | optional | Explanation of unavailable drawing formats. |
+| `closed_fusion` | integer | optional | See closed_fusion in the narrative above or its referenced object table. |
 | `fusion_error` | string | optional | See fusion_error in the narrative above or its referenced object table. |
 | `files` | array | required | See files in the narrative above or its referenced object table. |
 | `thumbnail` | union | optional | See thumbnail in the narrative above or its referenced object table. |
@@ -595,7 +600,8 @@ are required on bundles as on file records. The narrative above explains stable 
 | `drawing_formats` | array | optional | See drawing_formats in the narrative above or its referenced object table. |
 | `older_versions` | enum | optional | See older_versions in the narrative above or its referenced object table. |
 | `cloud_versions` | integer or string | optional | Earlier versions asked for: a number, or all; absent when none were. |
-| `versions_unlisted` | integer | optional | Designs whose earlier versions could not be listed. |
+| `versions_unlisted` | integer | optional | Designs with earlier versions that could not be listed (all of them, or some). |
+| `lost_items` | array | optional | Cloud ids of items that could be read when their folder was listed, but not at their turn (at most 500). Only on the last run. |
 | `drawings_stuck` | boolean | optional | Drawing opening timed out; remaining drawings were skipped. |
 | `electronics_stuck` | boolean | optional | Electronics opening timed out; remaining electronics were skipped. |
 | `limit_reached` | boolean | optional | See limit_reached in the narrative above or its referenced object table. |

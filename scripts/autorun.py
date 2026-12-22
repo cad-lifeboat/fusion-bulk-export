@@ -655,7 +655,7 @@ def status_run_facts(run, facts):
          'versions', 'versions_up_to_date',
          'done'))
     facts.update(numbers(run, ('found', 'bytes', 'free_bytes', 'low_memory', 'low_space', 'step', 'archive',
-                               'unfinished_uploads')))
+                               'unfinished_uploads', 'versions_unlisted')))
     facts['canceled'] = int(bool(run.get('canceled', run.get('cancelled'))))
     facts['errors'] = len(run.get('errors') or [])
     discovery = run.get('discovery_errors', 0)
@@ -1897,8 +1897,8 @@ def build_parser():
                            help='a folder (and its subfolders) in project ID, by names (ID:Parts/Brackets) or by '
                                 'folder id (ID:id=FOLDER_ID, see folder_ids in inventory.json); repeatable')
             p.add_argument('--limit', type=int, metavar='N',
-                           help='stop after exporting N designs in this run (designs already up to date and '
-                                'other files do not count). Other files are still saved in every folder '
+                           help='stop after exporting N designs in this run (designs already up to date, versions '
+                                'exported again, and other files do not count). Other files are still saved in every folder '
                                 'visited up to then, including the rest of the folder where the Nth design '
                                 'was exported; later designs and folders are left for the next run')
             p.add_argument('--recent-first', action='store_true',
@@ -1947,7 +1947,7 @@ def build_parser():
             p.add_argument('--no-drawings', action='store_true', help='Leave out drawings (the default)')
             p.add_argument('--formats', type=design_formats, default=[], help='Also save designs as iges,sat,smt,stl,3mf,obj,usd')
             p.add_argument('--drawing-formats', type=drawing_formats, help='Comma-separated dxf,dwg,pdf')
-            p.add_argument('--retry-drawings', action='store_true', help='Retry drawings that closed Fusion')
+            p.add_argument('--retry-drawings', action='store_true', help='Retry drawings and designs that closed Fusion')
             p.add_argument('--electronics', action='store_true',
                            help='Also export electronics: boards as EAGLE .brd, PDF, and STEP, schematics as .sch and PDF, '
                                 'libraries as .lbr. Off by default. Needs Fusion from May 2026 or later (a preview API)')

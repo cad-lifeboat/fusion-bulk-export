@@ -138,7 +138,7 @@ never changes, renames or deletes it.
 | `older_versions` | string | `"move"` | What happens to the files of a design's older versions in the folder once its newest is saved: `"move"` into `Older versions/`, `"keep"`, `"delete"` (cannot be undone; only when the person asked for it). |
 | `tool_libraries` | boolean or `"only"` | `true` with `designs: "all"`, `false` with a design list | Also save the person's CAM tool libraries; `"only"`: only them (only with `"all"`). |
 | `designs_only` | boolean | `false` | Leave out other files (PDFs, uploads). Implied by a design list. |
-| `max_designs` | integer ≥ 1 | none | Stop after exporting this many designs (those already up to date do not count). |
+| `max_designs` | integer ≥ 1 | none | Stop after exporting this many designs (those already up to date, and versions an earlier run exported already, do not count). |
 | `recent_first` | boolean | `false` | List everything first, then export the designs changed most recently first, whatever their folder, project, or hub, and the other files after all designs. With `max_designs`: the most recently changed designs not yet exported; the other files are left for a later job. An agent that takes it lists `recent_first` in `features`. |
 | `memory_guard` | boolean | `true` | `false` switches off the stop when Fusion holds too much memory. |
 | `hub_timeout_seconds` | number | `600` | How long to wait for the account's hubs after sign-in: greater than 0, at most 86400 seconds. |
@@ -171,7 +171,7 @@ takes that key; an older agent refuses them with `invalid_job` ("Unknown field")
 |---|---|---|---|
 | `drawings` | boolean | `false` | Export each drawing after the designs. Off by default: a drawing left out is recorded as `skipped` ("Drawing export is switched off"). `true` turns it on. |
 | `drawing_formats` | array | `["dxf", "dwg", "pdf"]` | Which formats to write for each drawing: a nonempty list of `"dxf"`, `"dwg"`, and `"pdf"`. Repeats are dropped. |
-| `retry_drawings` | boolean | `false` | Try again drawings recorded as `crashed` (Fusion closed while exporting them). Without it they are skipped. |
+| `retry_drawings` | boolean | `false` | Try again drawings recorded as `crashed` (Fusion closed while exporting them), and designs left out because they closed Fusion twice. Without it they are skipped. |
 | `design_formats` | array | `[]` | Also save each design as these, beside the `.f3d` and STEP: `"iges"`, `"sat"`, `"smt"`, `"stl"`, `"3mf"`, `"obj"`, `"usd"`. Repeats are dropped. |
 
 Drawings are off by default. Fusion may show an Autodesk error report after a drawing; your files are complete; you can close it.
@@ -569,7 +569,7 @@ text can contain private names or paths; keep the result on the person's compute
 | `selection` / `limit` | Selection description and requested design limit. |
 | `other_files` / `step` / `archive` / `older_versions` | Effective file export choices. |
 | `recent_first` | Whether the most recently changed designs were exported first. |
-| `cloud_versions` / `versions_unlisted` | Earlier versions asked for (a number, or all), and how many designs' versions could not be listed. Absent when there are none. |
+| `cloud_versions` / `versions_unlisted` | Earlier versions asked for (a number, or all), and how many designs have earlier versions that could not be listed (all of them, or some). Absent when there are none. |
 | `tool_libraries_choice` / `f3z_bundles` | Tool library choice (on, off, or only) and bundle choice. |
 | `counts` | Mode-specific totals: inventory counts, diagnostic counts (per class and per text command), or export outcome counts. |
 | `hubs_matched` / `projects_matched` / `designs_listed` | Matched scope counts when that scope was requested. |

@@ -51,7 +51,8 @@ Configuration (all paths absolute):
    "retry_electronics": false,       optional; true: try again electronics files that closed
                                      Fusion on an earlier run
    "limit": 25,                      optional; stop after exporting this many designs (those
-                                     already up to date and other files do not count); other
+                                     already up to date, a version exported again, and other
+                                     files do not count); other
                                      files in the folders visited until then are saved, including
                                      the rest of the folder where the limit was reached
    "recent_first": false,            optional; true: list everything first, then export the designs

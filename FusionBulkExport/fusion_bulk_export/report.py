@@ -21,7 +21,8 @@ from .core import (disk_full, ARCHIVE_NOT_REQUESTED, ARCHIVE_OFF, ARCHIVE_OFF_NO
                    STEP_OFF, STEP_NOT_REQUESTED, STEP_OFF_NOTE, VERSION, was_canceled)
 from .gaps import FOLDER, ITEMS, UPLOADS, earlier_gaps, gap_counts
 from .names import long_path
-from .words import earlier_line, form, plural, join_list, step_line, stall_line, slow_steps, uploads_left_out
+from .words import earlier_line, form, plural, join_list, step_line, stall_line, slow_steps, uploads_left_out, \
+    versions_unlisted_line
 
 ORDER = {'crashed': 0, 'failed': 0, 'unreadable': 1, 'skipped': 2, 'unsupported': 3, 'warning': 4, 'done': 5}
 LABEL = {'crashed': 'Fusion closed', 'failed': 'Failed', 'unreadable': 'Not read', 'skipped': 'Skipped', 'unsupported': 'Not supported',
@@ -103,6 +104,11 @@ def next_step(status, error):
         return 'Save or close this design in Fusion, then export again.'
     if 'disk is full' in text or 'no space' in text:
         return 'Free some disk space, then export again.'
+    if text.startswith('fusion closed'):
+        if 'left out' in text:
+            return ('Export it in Fusion with File > Export, or try it again with "Retry designs and drawings that '
+                    'closed Fusion" (--retry-drawings).')
+        return 'Export again: it is tried again after everything else.'
     if 'linked design is missing' in text:
         return ('Open the design in Fusion and fix its links (a linked design was deleted, moved, or cannot be '
                 'read), then export again. The linked designs themselves are exported in their own right.')
@@ -1115,7 +1121,7 @@ def summary(counts, run_info, manifest, output, page=None, *, item_rows=None, as
         notes.append('%s not exported (drawing export is off).' % plural(off, 'drawing'))
     unlisted = run_info.get('versions_unlisted')
     if unlisted:
-        notes.append('The earlier versions of %s could not be listed; run again to retry.' % plural(unlisted, 'design'))
+        notes.append(versions_unlisted_line(unlisted))
     if was_canceled(run_info):
         notes.append('Run again to carry on where it stopped.')
     if run_info.get('stopped_code'):

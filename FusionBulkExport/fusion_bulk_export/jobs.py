@@ -28,7 +28,8 @@ from . import autorun, stalls
 from .core import OLDER_VERSIONS, now, was_canceled
 from .lock import NAME as LOCK_NAME, FolderLock, process_alive
 from .names import absolute_path, long_path, output_root_problem
-from .words import earlier_line, plural, join_list, uploads_left_out, uploads_waiting
+from .words import earlier_line, plural, join_list, uploads_left_out, uploads_waiting, \
+    versions_unlisted_line
 
 PROTOCOL = 1
 PROTOCOLS = (1,)
@@ -810,4 +811,6 @@ class Service:
             text += ' Built %s.' % plural(built, '.f3z file')
         if result.get('unfinished_uploads'):
             text += ' ' + uploads_left_out(result['unfinished_uploads'])
+        if result.get('versions_unlisted'):
+            text += ' ' + versions_unlisted_line(result['versions_unlisted'])
         return text

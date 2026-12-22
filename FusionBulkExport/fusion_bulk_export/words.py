@@ -29,6 +29,12 @@ def uploads_left_out(count):
             % (plural(count, 'design'), form(count, 'was'), form(count, 'was')))
 
 
+def versions_unlisted_line(count):
+    """The one line about designs with earlier versions the account did not hand out (dialog, report,
+    status, jobs)."""
+    return 'Earlier versions of %s could not be listed; run again to retry.' % plural(count, 'design')
+
+
 def earlier_line(counts):
     """The one line about what earlier exports missed (report, status, check, jobs), from the
     earlier_... counts of gaps.gap_counts(); None without any."""

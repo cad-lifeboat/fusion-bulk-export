@@ -61,8 +61,8 @@ Below, `python3` means `py` on Windows and `OUT` is the output folder.
    `OUT/inventory.json` locally (do not echo names) and pick a project with a few designs:
    `python3 scripts/autorun.py export OUT --project PROJECT_ID`.
    If one project holds nearly everything, add `--limit 3` instead: it stops after
-   exporting 3 designs in this run (designs already up to date and other files do not
-   count; the other files of the folders it visited, the rest of the last one included,
+   exporting 3 designs in this run (designs already up to date, versions exported again, and
+   other files do not count; the other files of the folders it visited, the rest of the last one included,
    are still saved); the full run reuses what it exported.
    The command prints one line saying which add-in it uses: it installs this checkout's
    only when none is installed or the installed one is older, never downgrades, and
@@ -222,6 +222,10 @@ Below, `python3` means `py` on Windows and `OUT` is the output folder.
   exporting it, so later runs skip it. Restart Fusion, then rerun with `--retry-drawings` (or
   `--retry-electronics`) to try it again, or tell the person to export it by hand in Fusion
   (File > Export).
+- **A design that closed Fusion** (counted as failed; `OUT/index.html` says why): the next run takes it after
+  everything else, because the person or a power cut may have closed Fusion. If Fusion closes on it again,
+  later runs leave it out until it has a new version. Report the count; the person can export it by hand
+  in Fusion, or rerun with `--retry-drawings` to try such designs again.
 - **"Fusion has been stuck opening one drawing for 15 minutes."** (exit 78; the same with "one electronics file" when it was an electronics file): Fusion's own
   main thread is blocked inside a drawing open and nothing in the add-in can end that. The
   command stops cleanly: have the person save their work if they can and quit Fusion (Force Quit

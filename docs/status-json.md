@@ -35,6 +35,8 @@ unreadable_items counts the single items left out of them. The run is not comple
 discovery_errors is above 0. canceled, discovery_errors, errors, found, low_memory, low_space,
 free_bytes, step, and archive describe the run when available.
 unfinished_uploads, present when nonzero, counts designs left out because Fusion was still uploading them.
+versions_unlisted, present when nonzero, counts designs with earlier versions that could not be listed (all of
+them, or some); run the export again to retry.
 
 These counts are the last run's own. What an earlier run missed, at places no later run has looked at
 again, is counted apart, each present when nonzero: earlier_discovery_errors (places not read, in

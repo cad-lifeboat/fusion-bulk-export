@@ -7,12 +7,15 @@ from pathlib import Path
 import adsk.core
 
 from . import settings
-from .core import CLOUD_ALL, CLOUD_OFF, OLDER_DELETE, OLDER_KEEP, OLDER_MOVE, Selection, collection, older_versions_choice
+from .core import (CLOSED_LEFT_OUT, CLOUD_ALL, CLOUD_OFF, OLDER_DELETE, OLDER_KEEP, OLDER_MOVE, Selection, collection,
+                   older_versions_choice)
 from .names import long_path, output_root_problem
 from .words import plural
 
 EVERYTHING = 'Everything'
 CHOOSE = 'Choose projects or folders'
+RETRY_DRAWINGS = 'Retry drawings that closed Fusion'
+RETRY_DESIGNS = 'Retry designs and drawings that closed Fusion'
 # Checkbox labels stay short (about 40 characters): Fusion puts a checkbox's label in the dialog's
 # left column, sizes that column to its longest label and cuts the label off at its limit, which
 # leaves the right-hand column (and anything in it) a sliver.
@@ -222,7 +225,7 @@ class Picker:
         # On unless the user switched it off last time.
         self.drawings_box = inputs.addBoolValueInput('fbx_drawings', 'Drawings (DXF, DWG, and PDF)', True, '', remembered.get('drawings') is True)
         describe(self.drawings_box, DRAWINGS_WHY, trace)
-        self.retry_drawings_box = inputs.addBoolValueInput('fbx_retry_drawings', 'Retry drawings that closed Fusion', True, '', False)
+        self.retry_drawings_box = inputs.addBoolValueInput('fbx_retry_drawings', RETRY_DRAWINGS, True, '', False)
         self.electronics_box = inputs.addBoolValueInput('fbx_electronics', 'Electronics (EAGLE, PDF, and STEP)', True, '', remembered.get('electronics') is True)
         describe(self.electronics_box, ELECTRONICS_WHY, trace)
         self.retry_electronics_box = inputs.addBoolValueInput('fbx_retry_electronics', 'Retry electronics that closed Fusion', True, '', False)
@@ -307,7 +310,10 @@ class Picker:
         try:
             replay(saved, Journal(root / 'manifest.journal').read())
             crashed = [e for e in saved.get('entries', []) if e.get('status') == 'crashed']
-            self.retry_drawings_box.isVisible = any(e.get('kind') != 'electronics' for e in crashed)
+            left_out = any(e.get('status') == 'failed' and (e.get('closed_fusion') or 0) >= CLOSED_LEFT_OUT
+                           for e in saved.get('entries', []))
+            self.retry_drawings_box.name = RETRY_DESIGNS if left_out else RETRY_DRAWINGS
+            self.retry_drawings_box.isVisible = left_out or any(e.get('kind') != 'electronics' for e in crashed)
             self.retry_electronics_box.isVisible = any(e.get('kind') == 'electronics' for e in crashed)
         except (OSError, ValueError, TypeError, AttributeError, KeyError):
             self.retry_drawings_box.isVisible = False

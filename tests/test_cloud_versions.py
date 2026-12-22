@@ -267,7 +267,7 @@ class FailureTests(Base):
         self.run_export()
         self.assertEqual(sorted(self.versions()), [('other', 1)])
         self.assertEqual(self.exporter.run_info['versions_unlisted'], 1)
-        self.assertIn('The earlier versions of 1 design could not be listed', self.status()[0])
+        self.assertIn('Earlier versions of 1 design could not be listed', self.status()[0])
         self.part.versions_error = None
         self.run_export()
         self.assertEqual(len(self.versions()), 4)
