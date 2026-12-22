@@ -83,7 +83,7 @@ import adsk
 import adsk.core
 
 from .core import (LINK_RECIPES, OLDER_MOVE, OLDER_VERSIONS, Exporter, FolderPath, Listing, Selection, atomic_write,
-                   collection, link_recipe, now, reference_facts, select_projects, walk)
+                   collection, link_recipe, now, read_list, reference_facts, select_projects, walk)
 from .fusion import FusionAdapter
 from .stalls import call
 from .names import long_path
@@ -236,7 +236,7 @@ def find_folder(folder, identity, path=(), listed=None):
     count = 0
     while queue:
         parent, where = queue.pop(0)
-        children = list(collection(parent.dataFolders))
+        children = read_list(lambda: collection(parent.dataFolders))
         count += 1
         adsk.doEvents()
         if listed is not None:
@@ -259,7 +259,8 @@ def validate_folder_names(data, selection):
     wanted = getattr(selection, 'folder_names', None) or {}
     if not wanted:
         return
-    projects = {str(p.id): p for h in collection(data.dataHubs) for p in collection(h.dataProjects)}
+    projects = {str(p.id): p for h in read_list(lambda: collection(data.dataHubs))
+                for p in read_list(lambda: collection(h.dataProjects))}
     children = {}
     for project_id, paths in wanted.items():
         if project_id not in projects:
@@ -271,7 +272,7 @@ def validate_folder_names(data, selection):
                 for parent in parents:
                     key = id(parent)
                     if key not in children:
-                        children[key] = (parent, list(collection(parent.dataFolders)))
+                        children[key] = (parent, read_list(lambda: collection(parent.dataFolders)))
                         adsk.doEvents()
                     matches.extend(child for child in children[key][1] if child.name == segment)
                 if not matches:
@@ -286,7 +287,8 @@ def resolve_folder_ids(data, selection, log=None):
     wanted = getattr(selection, 'folder_ids', None) or {}
     if not wanted:
         return
-    projects = {str(project.id): project for hub in collection(data.dataHubs) for project in collection(hub.dataProjects)}
+    projects = {str(project.id): project for hub in read_list(lambda: collection(data.dataHubs))
+                for project in read_list(lambda: collection(hub.dataProjects))}
     for project_id, identities in wanted.items():
         if project_id not in projects:
             raise NotFound('Project %s was not found' % project_id)
@@ -314,7 +316,7 @@ def select_hubs(data, hubs):
     """Data view holding only the hubs with these ids (all their projects); NotFound when one is
     not in the account."""
     wanted = [str(hub) for hub in hubs]
-    present = set(str(hub.id) for hub in collection(data.dataHubs))
+    present = set(str(hub.id) for hub in read_list(lambda: collection(data.dataHubs)))
     missing = [hub for hub in wanted if hub not in present]
     if missing:
         raise NotFound('%d of %d hub ids were not found' % (len(missing), len(wanted)))
@@ -513,11 +515,11 @@ def inventory(data, log, stop=lambda: False, output=None):
         return dict(schema_id=INVENTORY_SCHEMA_ID, hubs=hubs, unreadable=errors, stopped=stopped,
                     counts=dict(counts, hubs=len(hubs), unreadable=len(errors)))
 
-    hub_list = list(collection(data.dataHubs))
+    hub_list = read_list(lambda: collection(data.dataHubs))
     for hub_number, hub in enumerate(hub_list, 1):
         h = hubs.setdefault(str(hub.id), dict(name=hub.name, projects={}))
         try:
-            projects = list(collection(hub.dataProjects))
+            projects = read_list(lambda: collection(hub.dataProjects))
         except Exception as error:
             unreadable([hub.name], error)
             continue

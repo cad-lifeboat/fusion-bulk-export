@@ -341,6 +341,35 @@ def collection(values):
         yield values.item(index)
 
 
+LISTING_PAUSES = (0.5, 1, 2, 4)  # seconds before each new try of a listing Fusion failed to read
+
+
+def read_list(read):
+    """list(read()), read again from the start when Fusion answers InternalValidationError.
+
+    Real Fusion raises it now and then while a folder's listing is still changing, for example
+    just after a design was saved there. Without another try the whole folder would be left out.
+    read must ask for the collection itself, so each try gets a new one. Other errors (no access,
+    offline) are not tried again: they would only take longer."""
+    for pause in LISTING_PAUSES:
+        try:
+            return list(read())
+        except Exception as error:
+            if 'InternalValidationError' not in str(error):
+                raise
+        let_fusion_work()
+        time.sleep(pause)
+    return list(read())
+
+
+def let_fusion_work():
+    try:
+        import adsk
+        adsk.doEvents()
+    except Exception:
+        pass
+
+
 class FolderPath(list):
     """Folder names below a project root (a plain list to its users), with .ids: the cloud id
     of each folder, or None where the API object has none."""
@@ -375,9 +404,9 @@ def walk(data, on_error=None, selection=None, visiting=None, prepare=None, name_
 
     def guarded(where, produce):
         if on_error is None:
-            return call('listing', lambda: list(produce()))
+            return call('listing', lambda: read_list(produce))
         try:
-            return call('listing', lambda: list(produce()))
+            return call('listing', lambda: read_list(produce))
         except Exception as error:
             on_error(where, error)
             return []
@@ -430,7 +459,7 @@ def walk(data, on_error=None, selection=None, visiting=None, prepare=None, name_
                     prepare(hub, project, path.child(child), None)
             pending.append(iter([(child, path.child(child)) for child in children
                                  if selection is None or selection.may_contain(project, path.child(child))]))
-    hubs = call('listing', lambda: list(collection(data.dataHubs)))
+    hubs = call('listing', lambda: read_list(lambda: collection(data.dataHubs)))
     if prepare:
         for hub in ordered(hubs):
             prepare(hub, None, None, None)
@@ -463,8 +492,8 @@ class _View:
 def select_projects(data, keep):
     """Data view holding only the projects for which keep(hub, project) is true."""
     hubs = []
-    for hub in collection(data.dataHubs):
-        projects = [project for project in collection(hub.dataProjects) if keep(hub, project)]
+    for hub in read_list(lambda: collection(data.dataHubs)):
+        projects = [project for project in read_list(lambda: collection(hub.dataProjects)) if keep(hub, project)]
         if projects:
             view = _View()
             view.id, view.name, view.dataProjects = hub.id, hub.name, Listing(projects)
@@ -1635,9 +1664,9 @@ class Exporter:
                     data = _View()
                     data.dataHubs = Listing([])  # nothing to walk: no design or other file
                 numbers = {}
-                for hub in collection(data.dataHubs):
+                for hub in read_list(lambda: collection(data.dataHubs)):
                     try:
-                        for project in collection(hub.dataProjects):
+                        for project in read_list(lambda: collection(hub.dataProjects)):
                             numbers[(str(hub.id), str(project.id))] = len(numbers) + 1
                     except Exception:
                         pass  # reported by the walk below
