@@ -19,7 +19,7 @@ import uuid
 from datetime import datetime, timezone
 
 from . import checks, memory
-from .gaps import FOLDER, ITEMS, PROJECT, UPLOADS, Account, EarlierGaps, place_keys
+from .gaps import FOLDER, ITEMS, PROJECT, UPLOADS, EarlierGaps, place_keys
 from .journal import Journal, replay
 from .lock import FolderBusy, FolderLock  # noqa: F401 (FolderBusy: raised by run)
 from .names import (LINKED_SUFFIX, NAME_LIMIT, OLDER_FOLDER, TAG_ROOM, WINDOWS_LIMIT, WINDOWS_MOVE_ROOM,
@@ -398,7 +398,6 @@ class UploadWait:
         self.noted = noted
         self.left = UPLOAD_WAIT_SECONDS
         self.left_out = 0
-        self.uncounted = False
         self.gaps, self.places = [], {}
         self.canceled = False
 
@@ -447,7 +446,6 @@ class UploadWait:
                 self.left -= time.monotonic() - began
                 unfinished = count()
             self.waiting(0)
-        self.uncounted = bool(unfinished) and over
         if unfinished:
             files = [pair for pair in files if not is_unfinished_upload(pair[1].id)]
             if not over:
@@ -698,7 +696,7 @@ def walk(data, on_error=None, selection=None, visiting=None, prepare=None, name_
             where = place_path(hub, project, path)
             if visiting:
                 visiting(hub, project, path, folder)
-            kept, handed_out = selection is None or selection.keeps(hub, project, path), 0
+            kept = selection is None or selection.keeps(hub, project, path)
             if kept:
                 files = list_files(where, folder)
                 if prepare or uploads is not None:
@@ -707,19 +705,13 @@ def walk(data, on_error=None, selection=None, visiting=None, prepare=None, name_
                         for facts in ordered(facts for _, facts in pairs):
                             prepare(hub, project, path, facts)
                     files = [file for file, _ in pairs]
-                files = list(files or [])
-                handed_out = len(files)
-                for file in files:
+                for file in files or []:
                     if cancelled and cancelled():
                         return
                     yield path, file
             listed = guarded(where, lambda: collection(folder.dataFolders))
             children = read(where, listed, Place)
             complete = listed is not None and len(children) == len(listed)
-            if gaps is not None and complete:
-                gaps.children(where, where.ids, [place for _, place in children], kept)
-            if gaps is not None and kept:
-                gaps.folder_listed(where, where.ids, handed_out, uploads is None or not uploads.uncounted)
             # A chosen folder may be one that could not be read: that is reported already.
             if (complete and on_error is not None
                     and selection is not None and not selection.everything):
@@ -728,8 +720,11 @@ def walk(data, on_error=None, selection=None, visiting=None, prepare=None, name_
                 for place in ordered(place for _, place in children):
                     prepare(hub, project, path.child(place), None)
             below = [(child, path.child(place)) for child, place in children]
-            pending.append(iter([(child, inside) for child, inside in below
-                                 if selection is None or selection.may_contain(project, inside)]))
+            chosen = [(child, inside) for child, inside in below
+                      if selection is None or selection.may_contain(project, inside)]
+            if gaps is not None and kept and len(chosen) == len(below):
+                gaps.walked(where, where.ids)
+            pending.append(iter(chosen))
     if on_error is not None:
         for where, error in getattr(data, 'left_out', None) or []:
             on_error(where, error)  # items the view itself had to leave out (autorun.design_list)
@@ -737,7 +732,11 @@ def walk(data, on_error=None, selection=None, visiting=None, prepare=None, name_
     if prepare:
         for hub in ordered(hubs):
             prepare(hub, None, None, None)
+    if gaps is not None and hubs and selection is None and not getattr(data, 'chosen_hubs', False):
+        gaps.walked([], [])
     for hub in hubs:
+        if gaps is not None and selection is None:
+            gaps.walked([hub.name], place_path(hub).ids)
         listed = guarded(place_path(hub), lambda: collection(hub.source.dataProjects))
         projects = [project for _, project in read(place_path(hub), listed, Place.of)]
         if prepare:
@@ -746,6 +745,8 @@ def walk(data, on_error=None, selection=None, visiting=None, prepare=None, name_
         for project in projects:
             if cancelled and cancelled():
                 return
+            if gaps is not None and (selection is None or selection.projects.get(str(project.id), []) is None):
+                gaps.walked([hub.name, project.name], place_path(hub, project).ids)
             root = guarded(place_path(hub, project), lambda: [project.source.rootFolder]) or []
             for folder in root:
                 for path, file in folders(hub, project, folder, FolderPath()):
@@ -768,11 +769,8 @@ class _View:
 
 def select_projects(data, keep, on_error=lambda where, error: None):
     """Data view holding only the projects for which keep(hub, project) is true. One that cannot be
-    read cannot be matched: it is left out, and reported as on_error(where, ItemsUnreadable). The
-    view's account (an Account) lists the projects that were there to choose from."""
+    read cannot be matched: it is left out, and reported as on_error(where, ItemsUnreadable)."""
     hubs = []
-    account = getattr(data, 'account', None)
-    seen = Account(not getattr(data, 'chosen_hubs', False))
 
     def left_out(hub, error):
         try:
@@ -782,8 +780,6 @@ def select_projects(data, keep, on_error=lambda where, error: None):
         on_error(where, error)
     for hub in read_list(lambda: collection(data.dataHubs)):
         listed = read_list(lambda: collection(hub.dataProjects))
-        if account is None:
-            seen.add(hub, listed)
         projects = [project for project, kept in readable(listed, lambda project: keep(hub, project),
                                                           lambda error: left_out(hub, error)) if kept]
         for _, place in readable([hub] if projects else [], Place, lambda error: on_error([], error)):
@@ -792,7 +788,7 @@ def select_projects(data, keep, on_error=lambda where, error: None):
             hubs.append(view)
     view = _View()
     view.dataHubs, view.left_out = Listing(hubs), list(getattr(data, 'left_out', None) or [])
-    view.account = seen if account is None else account
+    view.chosen_hubs = getattr(data, 'chosen_hubs', False)
     return view
 
 
@@ -2005,8 +2001,8 @@ class Exporter:
             self.log('experiment: copies with linked parts on, recipe ' + self.linked_copies)
         counts = new_counts()
         by_id = getattr(data, 'designs_at', None)  # a list of design ids: see autorun.design_list
-        linked = getattr(data, 'linked', False)
-        left_out = getattr(data, 'unfinished_uploads', 0)
+        links_read = getattr(data, 'links_read', ())
+        left_out, uploads = getattr(data, 'unfinished_uploads', 0), None
         uploads_of = getattr(data, 'uploads_of', None)
         gaps = self.gaps
         selection = selection or Selection()
@@ -2020,7 +2016,6 @@ class Exporter:
             if matched >= set(selection.projects):
                 unmatched = []
             not_found = sorted(set(selection.projects) - matched)
-        account = getattr(data, 'account', None)
         self.run_info.update(discovery_errors=[], stopped_reason=None, stopped_code=None,
                              journal_replayed=self.replayed)
         free = free_bytes(self.root)
@@ -2054,7 +2049,6 @@ class Exporter:
         failing = []  # errors of the designs that failed one after another
         lost = []  # errors of the items one after another that could be read when listed, but not now
         stopping = None
-        walked = True
         tracker = None
         with keep_awake(log=self.log), (StallMeter(self.adapter.app)
                 if callable(getattr(getattr(self.adapter, 'app', None), 'registerCustomEvent', None))
@@ -2072,21 +2066,14 @@ class Exporter:
                 if not designs or stopping is not None or self.run_info['cancelled']:
                     data = _View()
                     data.dataHubs = Listing([])  # nothing to walk: no design or other file
-                    walked = False
                 numbers = {}
-                listed_here = Account()
                 for hub in read_list(lambda: collection(data.dataHubs)):
-                    projects = None
                     try:
-                        projects = read_list(lambda: collection(hub.dataProjects))
-                        for _, identity in readable(projects,
+                        for _, identity in readable(read_list(lambda: collection(hub.dataProjects)),
                                                     lambda project: str(project.id), lambda error: None):
                             numbers[(str(hub.id), identity)] = len(numbers) + 1
                     except Exception:
                         pass  # reported by the walk below
-                    if account is None:
-                        listed_here.add(hub, projects)
-                account = account or listed_here
                 to_export = (designs_to_export(self.root, self.manifest, numbers, selection)
                              if limit is None else None)
                 started = self.clock()
@@ -2237,7 +2224,7 @@ class Exporter:
                     lost.clear()
                     return facts
 
-                for hub, project, folders, file in gaps.turns(items, linked):
+                for hub, project, folders, file in items:
                     if cancelled():
                         self.run_info.update(cancelled=True, canceled=True)
                         break
@@ -2255,11 +2242,8 @@ class Exporter:
                     if is_unfinished_upload(facts.id):  # saved again since its folder was listed
                         if finishing is None:
                             uploads.leave(where)
-                        else:
-                            gaps.later = True
                         continue
                     if finishing is not None and self.item_kind(facts) == 'design':
-                        gaps.later = True
                         continue  # left for the next run
                     found += 1
                     place(hub, project, folders)
@@ -2283,7 +2267,6 @@ class Exporter:
                         found -= 1
                         uploads.leave(where)
                         continue
-                    gaps.reading = str(facts.id)
                     began = self.clock()
                     key = self.item_key(hub, project, facts)
                     known = entries.get(key)
@@ -2328,6 +2311,7 @@ class Exporter:
                             problem = in_a_row(failing)
                     if problem is not None and gives_up(problem):
                         break
+                    gaps.met.add(str(facts.id))
                     stopping = memory_stop(sample)
                     if stopping is not None:
                         break
@@ -2346,14 +2330,13 @@ class Exporter:
                         # of this folder are still saved (they do not count toward the limit).
                         finishing = (str(hub.id), str(project.id), list(folders))
                         self.run_info['limit_reached'] = True
-                left_out = uploads.left_out
                 if uploads.canceled:
                     self.run_info.update(cancelled=True, canceled=True)
                 if by_id is not None:
                     self.name_gaps(by_id, uploads_of or [])
-                elif (walked and stopping is None and not self.run_info['cancelled']
-                        and not self.run_info.get('limit_reached')):
-                    gaps.finish(account, selection.everything)
+                    gaps.links_met = gaps.met.intersection(links_read).difference(uploads_of or [])
+                gaps.finish(stopping is not None or self.run_info['cancelled']
+                            or bool(self.run_info.get('limit_reached')))
                 if (earlier and stopping is None and not self.run_info['cancelled']
                         and not self.run_info.get('limit_reached')):
                     # Everything about the current versions comes first, their .f3z included: a run
@@ -2402,6 +2385,8 @@ class Exporter:
                                          stalls_over_5s=stall_meter.count)
                     self.log('stalls max %.3f s; %d over 5 s' % (stall_meter.maximum, stall_meter.count))
                 self.run_info.update(finished=now(), counts=counts, found=found)
+                if uploads is not None:
+                    left_out = uploads.left_out
                 if left_out:
                     self.run_info['unfinished_uploads'] = left_out
                     self.log('unfinished uploads left out: %d' % left_out)
@@ -2421,7 +2406,7 @@ class Exporter:
         saw no whole folder."""
         def waiting(record):
             key = place_keys(record['path'], record.get('ids'))[0]
-            return [identity for identity in designs_at.get(key, []) if identity not in self.gaps.met_ids]
+            return [identity for identity in designs_at.get(key, []) if identity not in self.gaps.met]
         for record in self.run_info['discovery_errors']:
             waits = waiting(record) if record.get('items') else None
             if waits:

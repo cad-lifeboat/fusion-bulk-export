@@ -437,7 +437,7 @@ def design_list(data, identities, include_references=True, log=None):
     seen, missing, unreadable, linked_missing = set(), [], 0, 0
     hubs = {}  # hub id -> (hub, {project id: (project, root _Folder)})
     unplaced = []
-    designs_at, uploads_of, parents = {}, [], {}
+    designs_at, uploads_of, parents, links_read = {}, [], {}, set()
     count = unfinished = 0
 
     def placed(file):
@@ -490,6 +490,7 @@ def design_list(data, identities, include_references=True, log=None):
             try:
                 links = call('references', lambda: [str(child.id) for child in collection(file.childReferences)])
                 queue.extend(links)
+                links_read.add(file_id)
                 for link in links:
                     parents.setdefault(link, identity)
             except Exception:
@@ -514,7 +515,7 @@ def design_list(data, identities, include_references=True, log=None):
     view.dataHubs = Listing(views)
     view.left_out = [([], ItemsUnreadable(str(unplaced[0]), len(unplaced)))] if unplaced else []
     view.unfinished_uploads = unfinished
-    view.designs_at, view.linked = designs_at, bool(include_references)
+    view.designs_at, view.links_read = designs_at, links_read
     view.uploads_of = [identity for identity in dict.fromkeys(uploads_of) if not is_unfinished_upload(identity)]
     return view, count
 

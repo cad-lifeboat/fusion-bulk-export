@@ -318,15 +318,15 @@ internal.
 somewhere else (another project or folder chosen), the places this one could not read move to the
 top-level `earlier_gaps`, one record per folder, and stay there until a run has looked there again:
 
-- A run that lists a chosen folder and hands out all its items replaces the folder's record with
-  what it finds, in its own `discovery_errors`. A run that is canceled, stops, or reaches its limit
-  before that keeps the record.
-- A record of a hub or of the whole account (`path` with one name, or empty) goes when a run with
-  no project chosen has looked at everything. A record with `waits_for` or `uploads_of` goes as
-  soon as those designs or projects were met.
-- Places are matched by `ids`, so a renamed or moved folder is recognized. A place that is no longer
-  in the account, or no longer in the chosen folder that held it, loses its record at the end of a run
-  that was not cut off.
+- At the end of a run that went through a whole folder, with everything below it, the folder's record
+  goes: what the run found there is in its own `discovery_errors`. A run that was canceled, stopped,
+  reached its limit, or ended with an error keeps the records.
+- A run of a whole project does the same for every record in that project, also of a folder that was
+  deleted or moved to another project since. A run with no project chosen does it for all of them:
+  only such a run takes away the record of a deleted project, of a hub, or of the whole account
+  (`path` with one name, or empty).
+- A record with `waits_for` or `uploads_of` goes as soon as those designs or projects were exported.
+- Places are matched by `ids`, so a renamed or moved folder is recognized.
 - Names are as they were when the place could not be read.
 
 An export folder written before this field existed has none; the first run after that takes over

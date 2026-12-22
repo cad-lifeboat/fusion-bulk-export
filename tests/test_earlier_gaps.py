@@ -261,14 +261,16 @@ class FolderTests(GapCase):
         self.assertEqual(self.export('p1'), [])
         self.assertEqual(self.own(), [(['Hub', 'Project 1', 'Side', 'Inner'], 1)])
 
-    def test_a_deleted_folder_leaves_no_gap(self):
-        for gone, chosen in (('inner', 'outer'), ('outer', None)):
+    def test_a_deleted_folder_leaves_no_gap_once_its_project_is_exported(self):
+        for gone in ('inner', 'outer'):
             with self.subTest(gone=gone):
                 FolderTests.setUp(self)
                 self.export('p1')
                 (self.outer if gone == 'inner' else self.one.rootFolder).dataFolders.items.pop(0)
-                self.assertEqual(self.folder('side'), self.gap)  # only passed by
-                self.assertEqual(self.folder(chosen) if chosen else self.export('p1'), [])
+                self.assertEqual(self.folder('side'), self.gap)
+                if gone == 'inner':  # it may have been moved beside the chosen folder
+                    self.assertEqual(self.folder('outer'), self.gap)
+                self.assertEqual(self.export('p1'), [])
 
     def test_a_run_cut_off_does_not_take_a_folder_for_deleted(self):
         self.export('p1')
@@ -276,18 +278,76 @@ class FolderTests(GapCase):
         self.two.rootFolder.dataFiles.items.append(fake.File('F', 'f'))
         self.assertEqual(self.export(limit=1), self.gap)
 
-    def test_a_folder_whose_parent_cannot_be_listed_is_not_taken_for_deleted(self):
+    def test_a_folder_whose_parent_cannot_be_listed_is_covered_by_the_parents_gap(self):
         self.export('p1')
         self.outer.dataFolders = Unlisted()
-        self.assertEqual(self.export('p1'), self.gap)
+        self.assertEqual(self.export('p1'), [])
         self.assertEqual(self.own(), [(['Hub', 'Project 1', 'Outer'], None)])
-        self.assertEqual(len(self.export('p2')), 2)
+        self.assertEqual(self.export('p2'), [(['Hub', 'Project 1', 'Outer'], True, 0, 0)])
 
-    def test_a_deleted_project_leaves_no_gap_whatever_is_exported(self):
+    def unlisted_once(self, place, name, collection=None):
+        """The gap of a whole place, which can be read again afterwards."""
+        self.mend()
+        kept = getattr(place, name)
+        setattr(place, name, collection or Unlisted())
+        self.export('p1')
+        setattr(place, name, kept)
+
+    def test_a_run_cut_off_below_a_folder_keeps_the_folders_gap(self):
+        for newest_first in (False, True):
+            for kept_files in (True, False):
+                with self.subTest(newest_first=newest_first, kept_files=kept_files):
+                    FolderTests.setUp(self)
+                    if not kept_files:
+                        self.outer.dataFiles.items = []
+                    self.unlisted_once(self.outer, 'dataFolders')
+                    self.side.dataFiles.items.append(fake.File('E2', 'e2'))
+                    self.side.dataFiles.items[-1].dateModified += 9
+                    exporter = Exporter(self.root, self.adapter)
+                    exporter.recent_first = newest_first
+                    exporter.run(self.data, limit=1, selection=only('p1'))
+                    if any(e['id'] == 'c' for e in exporter.manifest['entries']):
+                        continue  # saved after all
+                    self.assertEqual(self.export('p2'), [(['Hub', 'Project 1', 'Outer'], True, 0, 0)])
+                    self.assertEqual((self.export('p1'), self.export('p2')), ([], []))
+
+    def test_only_the_files_of_a_folder_do_not_settle_what_is_below_it(self):
+        self.unlisted_once(self.outer, 'dataFolders')
+        outer = [(['Hub', 'Project 1', 'Outer'], True, 0, 0)]
+        self.assertEqual(self.export(selection=Selection({'p1': [[dict(id='outer'), '']]})), outer)
+        self.assertEqual(self.folder('outer'), [])
+
+    def test_one_folder_does_not_settle_its_whole_project(self):
+        self.mend()
+        projects = self.data.dataHubs.items[0].dataProjects.items
+        projects[0] = BadPlace(self.one, 'id')
+        self.export('p1', 'p2')
+        projects[0] = self.one
+        self.assertEqual(len(self.folder('side')), 1)
+        self.assertEqual(self.export('p1'), [])
+
+    def test_no_hubs_at_all_settle_nothing(self):
+        self.mend()
+        projects = self.data.dataHubs.items[0].dataProjects.items
+        projects[0] = BadPlace(self.one, 'name')
+        self.export()
+        projects[0] = self.one
+        self.assertEqual(self.export(data=NS(dataHubs=fake.Collection())), [(['Hub'], False, 1, 0)])
+        self.assertEqual(self.export(), [])
+
+    def test_a_folder_moved_beside_the_chosen_one_keeps_its_gap(self):
+        self.export('p1')
+        self.mend()
+        self.outer.dataFolders.items, self.side.dataFolders.items = [], [self.inner]
+        self.assertEqual(self.folder('outer'), self.gap)
+        self.assertEqual(self.export('p1'), [])
+
+    def test_a_deleted_project_leaves_no_gap_once_everything_is_exported(self):
         self.export('p1')
         self.assertEqual(self.export('p2'), self.gap)
         self.data.dataHubs.items[0].dataProjects.items.remove(self.one)
-        self.assertEqual(self.export('p2'), [])
+        self.assertEqual(self.export('p2'), self.gap)
+        self.assertEqual(self.export(), [])
 
     def test_a_project_that_may_be_the_unreadable_one_is_not_taken_for_deleted(self):
         self.export('p1')
@@ -401,6 +461,9 @@ class DesignListTests(GapCase):
         self.assertEqual(self.listed('a'), [([], False, 0, 1)])
         self.assertNotIn('Synthetic Person', json.dumps(self.manifest))
         part.id = 'part'
+        links, assembly.childReferences = assembly.childReferences, Unlisted()
+        self.assertEqual(self.listed('assembly'), [([], False, 0, 1)])  # the part was not looked for
+        assembly.childReferences = links
         self.assertEqual(self.listed('assembly'), [])
 
 
@@ -451,6 +514,35 @@ class ManifestTests(GapCase):
         self.manifest = exporter.manifest
         self.assertEqual(self.earlier(), [([], True, 0, 0)])
 
+    def test_damaged_records_stop_neither_the_export_nor_the_readers(self):
+        place = dict(path=['Hub', 'Project 1'], ids=['h1', 'p1'], items=1)
+        damaged = [5, 'x', True, dict(a=1), [None], [[]], [dict(place, path=5)], [dict(place, path=[['q'], {}])],
+                   [dict(place, ids=5)], [dict(place, ids=[['z'], {}])], [dict(place, items='x')],
+                   [dict(place, items=1.5)], [dict(place, items=-1)], [dict(place, waits_for=5)],
+                   [dict(place, waits_for=[[1]])], [dict(place, waits_for=[3])], [dict(place, error=5)]]
+        for records in damaged:
+            with self.subTest(records=records):
+                test_assemblies.ExportTests.setUp(self)
+                self.export('p2')
+                self.manifest['earlier_gaps'] = records
+                self.manifest['runs'][-1]['discovery_errors'] = [dict(path=['Hub'], ids=5, items=1, waits_for=7,
+                                                                      error='x')]
+                (self.root / 'manifest.json').write_text(json.dumps(self.manifest), encoding='utf-8')
+                self.status()
+                self.assertEqual(self.check()[0], 0)
+                report.write(NS(root=self.root, manifest=copy.deepcopy(self.manifest), run_info={}), {})
+                Exporter(self.root, self.adapter).run(self.data, selection=only('p2'))
+                exporter = Exporter(self.root, self.adapter)
+                exporter.run(self.data)
+                self.assertNotIn('earlier_gaps', exporter.manifest)
+
+    def test_the_same_place_by_name_and_by_id_goes_at_once(self):
+        self.export('p2')
+        place = dict(path=['Hub', 'Project 1'], items=1, error='x')
+        self.manifest['earlier_gaps'] = [dict(place, ids=[None, None]), dict(place, ids=['h1', 'p1'])]
+        (self.root / 'manifest.json').write_text(json.dumps(self.manifest), encoding='utf-8')
+        self.assertEqual(self.export(), [])
+
     def test_a_job_result_older_or_newer_than_the_last_export(self):
         self.export('p1')
         run = self.manifest['runs'][-1]
@@ -477,10 +569,7 @@ class ManifestTests(GapCase):
         data = account(project(1, folders=tops), self.two)
         began = time.process_time()
         kept = gaps.EarlierGaps(copy.deepcopy(manifest))
-        listed = gaps.Account()
-        for hub in data.dataHubs.items:
-            listed.add(hub, hub.dataProjects.items)
-        kept.finish(listed, False)
+        kept.finish(False)
         self.assertEqual(len(kept.records), 5000)
         manifest['earlier_gaps'] = list(kept.records.values())
         self.assertEqual(gaps.gap_counts(gaps.earlier_gaps(manifest))['earlier_unreadable_items'], 5000)
@@ -488,7 +577,7 @@ class ManifestTests(GapCase):
         carried = time.process_time() - began
         for _ in core.walk(data, lambda where, error: None, selection, gaps=kept):
             pass
-        kept.finish(listed, False)
+        kept.finish(False)
         self.assertEqual(kept.records, {})
         self.assertLess(carried, 1)
         self.assertLess(time.process_time() - began, 2)
