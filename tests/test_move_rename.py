@@ -3,7 +3,9 @@ import contextlib
 import csv
 import io
 import os
+import unicodedata
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from tests import fake_adsk as fake
@@ -136,6 +138,185 @@ class MoveRenameTests(unittest.TestCase):
         self.assertIn('/Target/Next v', self.archive_path(entry))
         self.assertEqual(counts['exported'], 0)
         self.verify_paths(exporter)
+
+
+class CaseInsensitiveDisk:
+    """Makes the os calls core.py uses act like a case-insensitive, normalization-insensitive
+    disk (Windows, macOS) on top of the host's real folder."""
+
+    def __init__(self):
+        self.real = dict(lexists=os.path.lexists, samefile=os.path.samefile, link=os.link,
+                         unlink=os.unlink, rename=os.rename, stat=os.stat,
+                         listdir=os.listdir, makedirs=os.makedirs, replace=os.replace)
+        self.patches = []
+
+    @staticmethod
+    def fold(name):
+        return unicodedata.normalize('NFC', name).casefold()
+
+    def canon(self, path):
+        """The path with every part spelled the way it is on disk, where one exists."""
+        path = Path(os.fspath(path))
+        parent, name = path.parent, path.name
+        if parent != path:
+            parent = self.canon(parent)
+            try:
+                for other in os.listdir(parent):
+                    if self.fold(other) == self.fold(name):
+                        return parent / other
+            except OSError:
+                pass
+        return parent / name
+
+    def lexists(self, path):
+        return self.real['lexists'](self.canon(path))
+
+    def samefile(self, one, two):
+        return self.real['samefile'](self.canon(one), self.canon(two))
+
+    def listdir(self, path='.'):
+        return self.real['listdir'](self.canon(path))
+
+    def replace(self, source, target, *args, **kwargs):
+        target = Path(os.fspath(target))
+        return self.real['replace'](source, self.canon(target.parent) / target.name, *args, **kwargs)
+
+    def makedirs(self, path, *args, **kwargs):
+        return self.real['makedirs'](self.canon(path), *args, **kwargs)
+
+    def link(self, source, target, *args, **kwargs):
+        if self.lexists(target):
+            raise FileExistsError(target)
+        return self.real['link'](self.canon(source), self.canon(target), *args, **kwargs)
+
+    def unlink(self, path, *args, **kwargs):
+        return self.real['unlink'](self.canon(path), *args, **kwargs)
+
+    def stat(self, path, *args, **kwargs):
+        return self.real['stat'](self.canon(path) if isinstance(path, (str, os.PathLike)) else path,
+                                 *args, **kwargs)
+
+    def rename(self, source, target, *args, **kwargs):
+        source, target = self.canon(source), Path(os.fspath(target))
+        target = self.canon(target.parent) / target.name
+        if self.fold(source.name) != self.fold(target.name) and self.real['lexists'](target):
+            raise FileExistsError(target)
+        return self.real['rename'](source, target, *args, **kwargs)
+
+    def __enter__(self):
+        for target, name in (('os.path.lexists', 'lexists'), ('os.path.samefile', 'samefile'),
+                             ('os.link', 'link'), ('os.unlink', 'unlink'), ('os.rename', 'rename'),
+                             ('os.stat', 'stat'), ('os.listdir', 'listdir'),
+                             ('os.makedirs', 'makedirs'), ('os.replace', 'replace')):
+            patcher = patch('fusion_bulk_export.core.' + target, getattr(self, name))
+            patcher.start()
+            self.patches.append(patcher)
+        return self
+
+    def __exit__(self, *exc):
+        for patcher in reversed(self.patches):
+            patcher.stop()
+
+
+class CaseOnlyRenameTests(unittest.TestCase):
+    setUp = Base.setUp
+    run_export = Base.run_export
+    entries = Base.entries
+    archive_path = Base.archive_path
+    verify_paths = MoveRenameTests.verify_paths
+
+    def disk(self):
+        return {p.relative_to(self.root).as_posix(): checks.file_sha256(p)
+                for p in self.root.rglob('*') if p.is_file() and p.suffix in ('.f3d', '.step')}
+
+    def rerun(self, data, after, report_links=True):
+        before = self.disk()
+        with CaseInsensitiveDisk():
+            exporter, counts = self.run_export(data)
+        self.assertEqual(counts['exported'], 0)
+        self.assertEqual(counts['failed'], 0)
+        self.assertEqual(sorted(self.disk().values()), sorted(before.values()))
+        self.assertEqual(len(self.disk()), len(before))
+        for entry in exporter.manifest['entries']:
+            if entry['status'] == 'done':
+                for part in self.archive_path(entry).split('/'):
+                    self.assertNotIn('~', part)
+                    self.assertNotIn(' (2)', part)
+                self.assertTrue(entry['files'])
+        names = {p.rsplit('/', 1)[-1] for p in self.disk()}
+        for entry in exporter.manifest['entries']:
+            if entry['status'] == 'done':
+                self.assertIn(self.archive_path(entry).rsplit('/', 1)[-1], names)
+        self.assertNotIn('rename_pending', str(exporter.manifest))
+        self.assertNotIn('move_plan', str(exporter.manifest))
+        if report_links:
+            self.verify_paths(exporter)
+        else:
+            self.assertEqual(checks.check_folder(self.root)['failed_checks'], 0)
+        return exporter, counts
+
+    def test_design_renamed_only_in_case(self):
+        part = fake.File('bracket', 'part')
+        data = fake.data([part])
+        self.run_export(data)
+        part.name = 'Bracket'
+        exporter, _ = self.rerun(data, 'Bracket')
+        self.assertEqual(self.entries(exporter)['part']['name'], 'Bracket')
+        self.assertIn('/Bracket v', self.archive_path(self.entries(exporter)['part']))
+
+    def test_folder_renamed_only_in_case(self):
+        part = fake.File('Part', 'part')
+        folder = fake.folder('bracket', [part], identity='folder')
+        data = fake.data(folders=[folder])
+        self.run_export(data)
+        folder.name = 'Bracket'
+        exporter, _ = self.rerun(data, 'Bracket')
+        self.assertIn('/Bracket/', self.archive_path(self.entries(exporter)['part']))
+
+    def test_project_renamed_only_in_case(self):
+        part = fake.File('Part', 'part')
+        data = fake.data([part])
+        project = data.dataHubs.item(0).dataProjects.item(0)
+        project.name = 'bracket'
+        self.run_export(data)
+        project.name = 'Bracket'
+        exporter, _ = self.rerun(data, 'Bracket')
+        self.assertIn('/Bracket/', self.archive_path(self.entries(exporter)['part']))
+
+    def test_renamed_only_in_unicode_form(self):
+        part = fake.File('Caf\u00e9', 'part')
+        folder = fake.folder('Caf\u00e9', [fake.File('Other', 'other')], identity='folder')
+        data = fake.data([part], [folder])
+        self.run_export(data)
+        part.name = unicodedata.normalize('NFD', part.name)
+        folder.name = unicodedata.normalize('NFD', folder.name)
+        self.rerun(data, 'NFD', report_links=False)
+
+    def test_case_rename_interrupted_between_steps(self):
+        part = fake.File('Part', 'part')
+        folder = fake.folder('bracket', [part], identity='folder')
+        data = fake.data(folders=[folder])
+        self.run_export(data)
+        folder.name = 'Bracket'
+        part.name = 'Widget'
+        calls = []
+        real = os.rename
+
+        def interrupt(source, destination):
+            if calls:
+                raise KeyboardInterrupt()
+            calls.append(source)
+            return real(source, destination)
+
+        before = self.disk()
+        with CaseInsensitiveDisk() as disk:
+            disk.real['rename'] = interrupt
+            with self.assertRaises(KeyboardInterrupt):
+                self.run_export(data)
+        self.assertEqual(sorted(self.disk().values()), sorted(before.values()))
+        part.name = 'WIDGET'
+        self.rerun(data, 'resumed')
+
 
 # Keep the shared test case out of this module's discovery.
 del Base

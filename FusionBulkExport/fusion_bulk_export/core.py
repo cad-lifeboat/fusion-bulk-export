@@ -1071,6 +1071,9 @@ class Exporter:
         for entry in self.manifest['entries']:
             self.names.remember(entry)
             self.hold(entry)
+            # Files an interrupted move or rename already put at their new path are this entry's too.
+            self.hold(entry, [item['target'] for item in (entry.get('move_plan') or {}).get('files', [])]
+                      + list((entry.get('rename_pending') or {}).get('moves', {}).values()))
         self.saves = 0          # full manifest.json writes, for checking the cost
         self.unsaved = 0        # finished items only in the journal so far
         self.saved_at = time.monotonic()
@@ -1318,7 +1321,7 @@ class Exporter:
             paths = [info.get('path') for info in recorded_files(entry)]
         for path in paths:
             if path:
-                self.holders.setdefault(path, set()).add(str(entry.get('id')))
+                self.holders.setdefault(fold(path), set()).add(str(entry.get('id')))
 
     def free(self, location, name, file_id, owned=()):
         """Whether the item with this cloud id may write location/name: nothing is there, or what
@@ -1335,11 +1338,15 @@ class Exporter:
                 # Compare ownership in NFC too; leave the files themselves untouched.
                 aliases.setdefault(fold(existing_name), []).append(unicodedata.normalize('NFC', existing_name))
             self.disk_names[location] = aliases
-        for existing_name in self.disk_names[location].get(fold(name), ()):
+        spellings = self.disk_names[location].get(fold(name), ())
+        for existing_name in spellings:
             existing = location + '/' + existing_name if location else existing_name
-            if existing not in owned and str(file_id) not in self.holders.get(existing, ()):
+            if existing not in owned and str(file_id) not in self.holders.get(fold(existing), ()):
                 return False
-        if relative in owned or str(file_id) in self.holders.get(relative, ()):
+        if spellings:
+            # Every spelling on disk is its own: a rename in letter case only is that same file.
+            return True
+        if relative in owned or str(file_id) in self.holders.get(fold(relative), ()):
             return True
         return not os.path.lexists(long_path(self.root / relative))
 
@@ -2016,6 +2023,15 @@ class Exporter:
             self.record(entry)
             return False
 
+    def respell(self, old, new):
+        """Rename each part of the relative path old that differs from new (same name once case and
+        Unicode form are ignored) to new's spelling, outermost first."""
+        current = self.root
+        for before, after in zip(old.split('/'), new.split('/')):
+            if before != after and os.path.lexists(long_path(current / before)):
+                self.retry_move(os.rename, long_path(current / before), long_path(current / after))
+            current = current / after
+
     def follow_move(self, entry, hub, project, folders, file):
         """Journal destinations before moving unchanged files; retry partial moves safely."""
         plan = entry.get('move_plan')
@@ -2038,12 +2054,22 @@ class Exporter:
                 source, target = (self.root / item[k] for k in ('source', 'target'))
                 if source == target:
                     continue
+                folders = [item[k].rsplit('/', 1)[0] for k in ('source', 'target')]
+                if folders[0] != folders[1] and fold(folders[0]) == fold(folders[1]):
+                    # The folder moved only in letter case or Unicode form: on a disk that
+                    # ignores both it is the same folder, so rename it instead of copying.
+                    self.respell(*folders)
                 if os.path.lexists(long_path(source)):
                     # A hard link reserves the destination without ever overwriting a file.
                     if os.path.lexists(long_path(target)):
                         if not os.path.samefile(long_path(source), long_path(target)):
                             raise FileExistsError()
-                        self.retry_move(os.unlink, long_path(source))
+                        if fold(item['source']) == fold(item['target']):
+                            # One name on this disk (letter case or Unicode form only): never
+                            # unlink it, only spell it the new way.
+                            self.respell(item['source'], item['target'])
+                        else:
+                            self.retry_move(os.unlink, long_path(source))
                     else:
                         self.retry_move(os.makedirs, long_path(target.parent), exist_ok=True)
                         try:
