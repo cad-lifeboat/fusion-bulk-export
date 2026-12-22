@@ -312,6 +312,9 @@
     "reason": {
       "type": "string"
     },
+    "recent_first": {
+      "type": "boolean"
+    },
     "removed": {
       "type": "object",
       "properties": {

@@ -342,6 +342,7 @@ def collection(values):
         yield values.item(index)
 
 
+LISTING_REPORT_SECONDS = 3  # between progress reports inside one folder while everything is listed first
 LISTING_PAUSES = (0.5, 1, 2, 4)  # seconds before each new try of a listing Fusion failed to read
 
 
@@ -470,6 +471,8 @@ def walk(data, on_error=None, selection=None, visiting=None, prepare=None, name_
             for project in ordered(projects):
                 prepare(hub, project, FolderPath(), None)
         for project in projects:
+            if cancelled and cancelled():
+                return
             root = guarded([hub.name, project.name], lambda: [project.rootFolder])
             for folder in root:
                 for path, file in folders(hub, project, folder, FolderPath()):
@@ -937,6 +940,15 @@ def design_time(value, now=None):
     return seconds if EARLIEST_DATE <= seconds <= latest else None
 
 
+def date_modified(file):
+    """A cloud file's dateModified as Fusion gives it, or None when it cannot be read: a date alone
+    never stops a run."""
+    try:
+        return call('listing', getattr, file, 'dateModified', None)
+    except Exception:
+        return None
+
+
 LINKS_UNREADABLE = 'Links to other designs could not be read; the design itself was exported.'
 
 
@@ -1117,6 +1129,8 @@ class Exporter:
         self.retry_drawings = False
         self.electronics = False
         self.retry_electronics = False
+        # List everything first, then export the designs changed most recently first (newest_first).
+        self.recent_first = False
         self.other_files = True
         # Also write each design's STEP (the dialog's box, the job's "step"); set by run().
         self.step = True
@@ -1272,7 +1286,7 @@ class Exporter:
         """Give exported files the design's modified date, as a file browser shows it. Done
         before the files are recorded, so the recorded time (the fast check on resume) is this
         one. A bad date or a file system that refuses leaves the time of writing."""
-        when = design_time(getattr(file, 'dateModified', None))
+        when = design_time(date_modified(file))
         if when is None:
             return
         for path in paths:
@@ -1561,6 +1575,10 @@ class Exporter:
         visited until then, including the rest of the folder in which the limit was reached;
         its remaining designs, and every later folder, are left for the next run.
 
+        self.recent_first (off by default): list everything first, then export the designs changed
+        most recently first, whatever their folder, project, or hub, and the other files after them
+        (newest_first). With limit the run stops at the Nth design; other files are left for the next run.
+
         progress(state) is called while listing and before each item, with a dict:
         phase ('listing' or 'design') plus project and projects (position among the chosen projects),
         project_name, path (folder names), design (items found so far: designs and other files),
@@ -1646,6 +1664,8 @@ class Exporter:
         self.linked_copies = linked_copies_experiment() if linked_copies is None else link_recipe(linked_copies)
         self.run_info.update(other_files=self.other_files, step=self.step, archive=self.archive,
                              drawing_formats=list(self.drawing_formats))
+        if self.recent_first:
+            self.run_info['recent_first'] = True
         if not designs:
             self.run_info['designs'] = False
         if self.linked_copies:
@@ -1760,9 +1780,18 @@ class Exporter:
                     return (self.item_kind(file) == 'design'
                             and (str(hub.id), str(project.id), str(file.id)) in deferred)
 
+                def listing(stop=None):
+                    return walk(data, unreadable, None if selection.everything else selection,
+                                visiting, self.prepare_names, self.name_limit, stop)
+
+                if self.recent_first:
+                    # No deferring here: the order is by date only, so a design that was slow or
+                    # failed (perhaps offline) does not wait behind every older one.
+                    items = drawings_last(self.newest_first(listing, cancelled, state, report), self.electronics)
+                else:
+                    items = drawings_last(listing(), self.electronics, defer)
                 finishing = None  # the folder in which the limit was reached: only its other files go on
-                for hub, project, folders, file in drawings_last(walk(data, unreadable, None if selection.everything else selection,
-                                                        visiting, self.prepare_names, self.name_limit), self.electronics, defer):
+                for hub, project, folders, file in items:
                     if cancelled():
                         self.run_info.update(cancelled=True, canceled=True)
                         break
@@ -1852,6 +1881,9 @@ class Exporter:
                             rule, guard.rule.count, '?' if sample.get('rss') is None else sample['rss'] >> 20,
                             '?' if sample.get('available') is None else sample['available'] >> 20))
                         break
+                    if limit is not None and counts['exported'] >= limit and self.recent_first:
+                        self.run_info['limit_reached'] = True
+                        break  # the other files come after every design: left for the next run
                     if limit is not None and counts['exported'] >= limit and finishing is None:
                         # A small run on a large account need not list everything; the other files
                         # of this folder are still saved (they do not count toward the limit).
@@ -1887,6 +1919,49 @@ class Exporter:
                         raise  # with a stop reason, the folder is known to be unusable
                 self.log('run finished ' + json.dumps(counts))
         return counts
+
+    def newest_first(self, listing, cancelled, state, report):
+        """The items of listing(stop) (walk), all listed before the first is given out: the designs
+        changed most recently first, then everything else in the usual order. Designs with the same
+        date keep their usual order; those whose date cannot be read come after the dated ones.
+        state and report are the run's: each folder, and every LISTING_REPORT_SECONDS in a large
+        one, reports how many items were found. A Cancel while listing ends the run there."""
+        canceled = False
+
+        def stop():
+            nonlocal canceled
+            canceled = canceled or bool(cancelled())
+            return canceled
+
+        designs, others = [], []
+        state['listing_first'] = True
+        reported = self.clock()
+        for item in listing(stop):
+            if self.item_kind(item[3]) == 'design':
+                designs.append((design_time(date_modified(item[3])), item))
+            else:
+                others.append(item)
+            state['design'] += 1
+            if self.clock() - reported >= LISTING_REPORT_SECONDS:
+                report('listing')
+                reported = self.clock()
+        if stop():
+            self.run_info.update(cancelled=True, canceled=True)
+            return
+        report('listing')
+        del state['listing_first']
+        state.update(newest_first=True, designs_listed=len(designs), items_listed=len(designs) + len(others),
+                     folder_files=None)
+        self.log('newest first: %s listed, %d without a date'
+                 % (plural(len(designs), 'design'), sum(when is None for when, _ in designs)))
+        # Sorting is stable. The lists are emptied as the run goes on, so it lets go of each item.
+        designs.sort(key=lambda design: (design[0] is None, -(design[0] or 0)))
+        designs.reverse()
+        while designs:
+            yield designs.pop()[1]
+        others.reverse()
+        while others:
+            yield others.pop()
 
     def build_bundles(self, cancelled, progress):
         """The .f3z beside each assembly (f3z.Builder), once the run's exports are known;
@@ -2270,7 +2345,7 @@ class Exporter:
         previous_drawing = entry if kind in ('drawing', 'electronics') else None
         entry = {'key': key, 'kind': kind, 'hub': hub.name, 'project': project.name, 'path': list(folders),
                  'name': file.name, 'id': str(file.id), 'version': int(file.versionNumber),
-                 'date': file.dateModified, 'files': [], 'status': 'skipped', 'error': None,
+                 'date': date_modified(file), 'files': [], 'status': 'skipped', 'error': None,
                  'attempts': 0}
         # Fusion dateModified is a Unix timestamp, retained without conversion.
         owned = set()  # paths this item's earlier record held: it may write over them

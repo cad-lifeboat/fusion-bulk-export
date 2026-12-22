@@ -418,9 +418,10 @@ class ValidationTests(JobTestCase):
     def test_drawing_and_design_format_keys_reach_the_export_settings(self):
         job = jobs.validate(dict(protocol=1, id='j', requested=REQUESTED, output_dir=str(self.output),
                                  drawings=False, drawing_formats=['pdf'], retry_drawings=True,
-                                 design_formats=['stl', 'obj'], electronics=True, retry_electronics=True), 'j')
+                                 design_formats=['stl', 'obj'], electronics=True, retry_electronics=True,
+                                 recent_first=True), 'j')
         self.assertEqual([job.config[name] for name in jobs.SETTINGS],
-                         [False, ['pdf'], True, ['stl', 'obj'], True, True])
+                         [False, ['pdf'], True, ['stl', 'obj'], True, True, True])
         plain = jobs.validate(dict(protocol=1, id='j', requested=REQUESTED, output_dir=str(self.output)), 'j')
         self.assertFalse(any(name in plain.config for name in jobs.SETTINGS))  # autorun's defaults apply
         self.assertTrue({'drawings', 'design_formats', 'electronics'} <= set(jobs.FEATURES))
@@ -973,7 +974,7 @@ class ProtocolPromisesTests(JobTestCase):
             self.assertEqual(caught.exception.reason, 'invalid_job')
 
     def test_all_boolean_options_reject_nonbooleans(self):
-        for field in ('include_references', 'rebuilt_f3z', 'designs_only', 'memory_guard'):
+        for field in ('include_references', 'rebuilt_f3z', 'designs_only', 'memory_guard', 'recent_first'):
             with self.subTest(field=field), self.assertRaises(jobs.JobError):
                 self.valid(**{field: 1})
 

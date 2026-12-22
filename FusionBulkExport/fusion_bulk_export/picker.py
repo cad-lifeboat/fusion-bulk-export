@@ -48,7 +48,8 @@ F3Z_WHY = ("An assembly's .f3d holds only links to the designs inserted into it.
            'design it inserts, in one file. The .f3d files Fusion wrote are never changed; nothing in your Fusion '
            'account is touched.')
 # What happens to a design's older versions once its newest is saved (core.OLDER_VERSIONS): a
-# dropdown, Move first and the default. The note under it changes with the choice; like
+# dropdown, Move first and the default. The note under it changes with the choice, and is hidden
+# for Move, whose name says the same (its row is the newest-first box's; see DIALOG_SIZE); like
 # STEP_OFF_NOTE it stays one short line, since a longer one is cut off at the dialog's width.
 OLDER = 'Older versions of a design'
 OLDER_CHOICES = ((OLDER_MOVE, 'Move to the Older versions folder'), (OLDER_KEEP, 'Keep beside the newest'),
@@ -61,14 +62,19 @@ OLDER_WHY = ('When a design got a new version since the last export, what happen
 OLDER_NOTES = {OLDER_MOVE: 'Older versions move to the Older versions folder.',
                OLDER_KEEP: 'Older versions stay beside the newest.',
                OLDER_DELETE: 'Older versions are deleted once the newest is saved.'}
+# The order of the export (core.Exporter.newest_first), off by default.
+RECENT_FIRST = 'Newest designs first'
+RECENT_FIRST_WHY = ('Exports the designs changed most recently first, whatever their folder, project, or hub, then the '
+                    'other files. For when there may not be time for everything. The whole choice is listed '
+                    'before the first design is exported, which takes minutes on a large account.')
 SAVE_TO = 'Save to'
 BROWSE = 'Browse…'
 OLD_FUSION = ('Choosing projects or folders needs a newer Fusion (update Fusion to get it). '
               'This one can export everything.')
 # Dialog size in Fusion's units: wide enough for project names in the tree beside its boxes.
 # 880 high: on a screen 1080 points high every control is in view at first (the tree is last),
-# also the note shown while the STEP box is unchecked, the ones under the tool libraries and .f3z boxes
-# and the one under the older-versions choice (each row about 30 units: the controls above the tree
+# also the ones under the tool libraries and .f3z boxes, and either the note shown while the STEP box is
+# unchecked or the one under an older-versions choice other than Move (each row about 30 units: the controls above the tree
 # come to about 510, with the tree's 250 and the OK row below them).
 DIALOG_SIZE = (520, 880)
 DIALOG_MINIMUM = (380, 460)
@@ -230,6 +236,11 @@ class Picker:
         describe(self.older, OLDER_WHY, trace)
         self.older_note = inputs.addTextBoxCommandInput('fbx_older_note', '', OLDER_NOTES[chosen], 1, True)
         full_width(self.older_note, trace)
+        self.older_note.isVisible = chosen != OLDER_MOVE
+        # Off unless the user switched it on last time.
+        self.recent_box = inputs.addBoolValueInput('fbx_recent', RECENT_FIRST, True, '',
+                                                   remembered.get('recent_first') is True)
+        describe(self.recent_box, RECENT_FIRST_WHY, trace)
         self.mode = inputs.addDropDownCommandInput(
             'fbx_mode', 'Export', adsk.core.DropDownStyles.TextListDropDownStyle)
         self.mode.listItems.add(EVERYTHING, True, '')
@@ -298,6 +309,11 @@ class Picker:
     def f3z_bundles(self):
         """Whether an .f3z is built beside each assembly too (the checkbox)."""
         return bool(self.f3z_box.value)
+
+    @property
+    def recent_first(self):
+        """Whether the designs changed most recently are exported first (the checkbox)."""
+        return bool(self.recent_box.value)
 
     @property
     def design_formats(self):
@@ -382,6 +398,7 @@ class Picker:
             self.step_note.isVisible = not self.step
         elif changed_input.id == self.older.id:
             self.older_note.text = OLDER_NOTES[self.older_versions]
+            self.older_note.isVisible = self.older_versions != OLDER_MOVE
         elif changed_input.id == self.mode.id and self.tree is not None:
             self.show_mode()
             self.trace('mode choosing=%s' % self.choosing)
@@ -394,7 +411,7 @@ class Picker:
         settings.store(dict(output=self.output, mode=self.mode.selectedItem.name if self.mode.selectedItem
                             else EVERYTHING, design_formats=self.design_formats, drawings=self.drawings, electronics=self.electronics, drawing_formats=['dxf', 'dwg', 'pdf'], other_files=self.other_files, step=self.step,
                             older_versions=self.older_versions, tool_libraries=self.tool_libraries,
-                            f3z_bundles=self.f3z_bundles),
+                            f3z_bundles=self.f3z_bundles, recent_first=self.recent_first),
                        drop=('linked_copies', 'keep_latest_only'))
 
     def incoming(self, action, data):

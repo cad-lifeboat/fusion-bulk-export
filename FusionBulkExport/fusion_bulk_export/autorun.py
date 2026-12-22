@@ -50,6 +50,11 @@ Configuration (all paths absolute):
                                      already up to date and other files do not count); other
                                      files in the folders visited until then are saved, including
                                      the rest of the folder where the limit was reached
+   "recent_first": false,            optional; true: list everything first, then export the designs
+                                     changed most recently first, whatever their folder, project,
+                                     or hub, and the other files after all designs. With "limit":
+                                     the most recently changed designs not yet exported, and the
+                                     other files are left for the next run
    "hub_timeout_seconds": 600,       optional; wait for hubs after sign-in
    "memory_guard": false}            optional; false switches the memory guard off for this
                                      job (it stops a run only when Fusion itself holds too
@@ -82,8 +87,8 @@ import traceback
 import adsk
 import adsk.core
 
-from .core import (LINK_RECIPES, OLDER_MOVE, OLDER_VERSIONS, Exporter, FolderPath, Listing, Selection, atomic_write,
-                   collection, link_recipe, now, read_list, reference_facts, select_projects, walk)
+from .core import (LINK_RECIPES, LISTING_REPORT_SECONDS, OLDER_MOVE, OLDER_VERSIONS, Exporter, FolderPath, Listing,
+                   Selection, atomic_write, collection, link_recipe, now, read_list, reference_facts, select_projects, walk)
 from .fusion import FusionAdapter
 from .stalls import call
 from .names import long_path
@@ -215,6 +220,10 @@ def check_settings(config):
     if not isinstance(extra, list) or any(not isinstance(f, str) or f not in ('iges', 'sat', 'smt', 'stl', '3mf', 'obj', 'usd') for f in extra):
         raise ValueError('design_formats must contain iges,sat,smt,stl,3mf,obj,usd')
     selection.design_formats = list(dict.fromkeys(extra))
+    recent_first = config.get('recent_first', False)
+    if not isinstance(recent_first, bool):
+        raise ValueError('recent_first must be true or false')
+    selection.recent_first = recent_first
     selection.drawing_options = (drawings, list(dict.fromkeys(formats)), retry)
     return (mode, selection, limit, timeout, not designs_only, linked_copies, step, archive, older_versions,
             tool_libraries, f3z_bundles, memory_guard)
@@ -707,7 +716,8 @@ def run_settings(app, settings, beside, hooks=None):
         log.result.update(mode=mode, fusion_version=app.version, selection=selection.describe(), limit=limit,
                           other_files=other_files, step=step, archive=archive, older_versions=older_versions,
                           tool_libraries_choice=('only' if tool_libraries == TOOL_LIBRARIES_ONLY
-                                                 else 'on' if tool_libraries else 'off'), f3z_bundles=f3z_bundles)
+                                                 else 'on' if tool_libraries else 'off'), f3z_bundles=f3z_bundles,
+                          recent_first=getattr(selection, 'recent_first', False))
         log.write('autorun start ' + mode)
         if mode == 'diagnostics':
             report = diagnostics(app)
@@ -744,8 +754,17 @@ def run_settings(app, settings, beside, hooks=None):
         else:
             exporter = Exporter(output, FusionAdapter(app), error_callback=log.error)
             exporter.memory_guard = memory_guard
+            exporter.recent_first = getattr(selection, 'recent_first', False)
+            listed_at = None
 
             def progress(state):
+                nonlocal listed_at
+                if state['phase'] == 'listing' and state.get('listing_first'):  # everything is listed before a design
+                    current = time.monotonic()
+                    if listed_at is None or current - listed_at >= LISTING_REPORT_SECONDS:
+                        log.write('listing project %d/%d: %s' % (state['project'], state['projects'],
+                                                                 plural(state['design'], 'item')))
+                        listed_at = current
                 if state['phase'] == 'design':  # counts only: names stay out of the log
                     log.write('project %d/%d design %d' % (state['project'], state['projects'], state['design']))
                 hooks.progress(state)
