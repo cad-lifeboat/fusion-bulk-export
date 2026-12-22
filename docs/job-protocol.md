@@ -65,7 +65,7 @@ reads every `*.json` in `agents/` and picks an agent by its `exporter` and `feat
   "jobs_dir": "/Users/someone/.cad-export/jobs",
   "features": ["export", "inventory", "designs_by_id", "include_references", "hubs", "step", "step_only",
                "f3z_bundles", "tool_libraries", "older_versions", "cancel", "canceled", "drawings",
-               "design_formats", "electronics", "recent_first"]
+               "design_formats", "electronics", "recent_first", "cloud_versions"]
 }
 ```
 
@@ -224,6 +224,21 @@ Each electronics file gets an entry in `manifest.json` `entries` with `kind: "el
   skip it until a run sets `retry_electronics`.
 - Run counts, and the job status `counts` once one was exported, have `electronics` and
   `electronics_up_to_date`.
+
+#### Earlier versions
+
+An agent lists `cloud_versions` in `features` when it takes this key; an older agent refuses it with
+`invalid_job` ("Unknown field").
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `cloud_versions` | integer or `"all"` | `0` | Also export earlier versions of each design that are still in the account, into `Older versions/`: `0` none, `N` the N newest before the current one, `"all"` every one. |
+
+They come after everything else, once every design had its turn at its current version, and not at all in a job
+that was canceled, stopped, or reached `max_designs` before that; they count toward `max_designs`. One that fails
+is counted in `failed`, and the rest goes on. With them, `older_versions: "delete"` moves the files as `"move"` does. Each gets a manifest entry with `kind: "version"` (see
+[manifest-schema.md](manifest-schema.md#earlier-versions-from-the-account)). Run counts, and the job status
+`counts`, have `versions` and `versions_up_to_date` once there are any.
 
 ### Claiming, queuing, and running
 
@@ -460,6 +475,7 @@ minus reading `autorun.json`).
 | `memory_guard` | `memory_guard` | Exists. |
 | `drawings`, `drawing_formats`, `retry_drawings`, `design_formats` | the same names | The same meaning (see [Drawings and extra design formats](#drawings-and-extra-design-formats)). |
 | `electronics`, `retry_electronics` | the same names | The same meaning (see [Electronics](#electronics)). |
+| `cloud_versions` | `cloud_versions` | The same meaning (see [Earlier versions](#earlier-versions)). |
 | `hub_timeout_seconds` | `hub_timeout_seconds` | Exists. |
 | `.cancel` file | `STOP` in the output folder | **New** place; the export's `cancelled()` check looks at both. |
 | status file | `autorun.log` lines, `autorun-result.json` at the end | **New** (progress callback already gives every value). |
@@ -553,6 +569,7 @@ text can contain private names or paths; keep the result on the person's compute
 | `selection` / `limit` | Selection description and requested design limit. |
 | `other_files` / `step` / `archive` / `older_versions` | Effective file export choices. |
 | `recent_first` | Whether the most recently changed designs were exported first. |
+| `cloud_versions` / `versions_unlisted` | Earlier versions asked for (a number, or all), and how many designs' versions could not be listed. Absent when there are none. |
 | `tool_libraries_choice` / `f3z_bundles` | Tool library choice (on, off, or only) and bundle choice. |
 | `counts` | Mode-specific totals: inventory counts, diagnostic counts (per class and per text command), or export outcome counts. |
 | `hubs_matched` / `projects_matched` / `designs_listed` | Matched scope counts when that scope was requested. |

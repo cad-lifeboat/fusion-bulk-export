@@ -28,6 +28,8 @@ class ScreensTests(unittest.TestCase):
         self.assertEqual(screens.OLDER, picker.OLDER)
         self.assertEqual(('move', screens.OLDER_CHOICE), picker.OLDER_CHOICES[0])  # the default, first
         self.assertEqual(screens.RECENT_FIRST, picker.RECENT_FIRST)
+        self.assertEqual(screens.VERSIONS, picker.VERSIONS)
+        self.assertEqual((0, screens.VERSIONS_CHOICE), picker.VERSIONS_CHOICES[0])  # the default, first
         self.assertEqual(screens.DRAWINGS, 'Drawings (DXF, DWG, and PDF)')
         self.assertEqual(screens.CHOOSE, picker.CHOOSE)
         self.assertTrue(screens.VERSION.startswith('Fusion Bulk Export '))

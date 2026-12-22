@@ -22,6 +22,10 @@ Configuration (all paths absolute):
                                      default) into the "Older versions" folder (status "moved"),
                                      "keep" beside the newest, "delete" (status "removed"; never
                                      set it unless the person asks)
+   "cloud_versions": 0,              optional; earlier versions of each design still in the
+                                     account, exported after everything else into the "Older
+                                     versions" folder: 0 (the default) none, a number (that many
+                                     of the newest before the current one), or "all"
    "tool_libraries": true,           optional; the CAM tool libraries, saved first, one .json
                                      file each in "Tool libraries" (toollibs.py): true (the
                                      default), false (not saved), or "only" (only them: no
@@ -87,8 +91,8 @@ import traceback
 import adsk
 import adsk.core
 
-from .core import (LINK_RECIPES, LISTING_REPORT_SECONDS, OLDER_MOVE, OLDER_VERSIONS, Exporter, FileFacts,
-                   FolderPath, ItemsUnreadable, Listing, Place, Selection, atomic_write, collection,
+from .core import (CLOUD_OFF, LINK_RECIPES, LISTING_REPORT_SECONDS, OLDER_MOVE, OLDER_VERSIONS, Exporter, FileFacts,
+                   FolderPath, ItemsUnreadable, Listing, Place, Selection, atomic_write, collection, is_cloud_versions,
                    is_unfinished_upload, link_recipe, note_unreadable, now, read_item, read_list, readable,
                    reference_facts, select_projects, unreadable_items, walk)
 from .fusion import FusionAdapter
@@ -192,6 +196,9 @@ def check_settings(config):
     older_versions = config.get('older_versions', OLDER_MOVE)
     if not isinstance(older_versions, str) or older_versions not in OLDER_VERSIONS:
         raise ValueError('older_versions must be one of: ' + join_list(OLDER_VERSIONS, 'or'))
+    selection.cloud_versions = config.get('cloud_versions', CLOUD_OFF)
+    if not is_cloud_versions(selection.cloud_versions):
+        raise ValueError('cloud_versions must be a whole number from 0, or "all"')
     linked_copies = config.get('experiment_linked_copies')
     if linked_copies is not None and link_recipe(linked_copies) is None:
         raise ValueError('experiment_linked_copies must be one of: ' + join_list(sorted(LINK_RECIPES), 'or'))
@@ -768,6 +775,9 @@ def run_settings(app, settings, beside, hooks=None):
                           tool_libraries_choice=('only' if tool_libraries == TOOL_LIBRARIES_ONLY
                                                  else 'on' if tool_libraries else 'off'), f3z_bundles=f3z_bundles,
                           recent_first=getattr(selection, 'recent_first', False))
+        cloud_versions = getattr(selection, 'cloud_versions', CLOUD_OFF)
+        if cloud_versions != CLOUD_OFF:
+            log.result['cloud_versions'] = cloud_versions
         log.write('autorun start ' + mode)
         if mode == 'diagnostics':
             report = diagnostics(app)
@@ -829,7 +839,8 @@ def run_settings(app, settings, beside, hooks=None):
                     data, cancelled=cancelled, progress=progress, limit=limit,
                     selection=selection, other_files=other_files, linked_copies=linked_copies, step=step,
                     older_versions=older_versions, tool_libraries=bool(tool_libraries),
-                    designs=tool_libraries != TOOL_LIBRARIES_ONLY, f3z_bundles=f3z_bundles, archive=archive)
+                    designs=tool_libraries != TOOL_LIBRARIES_ONLY, f3z_bundles=f3z_bundles, archive=archive,
+                    cloud_versions=cloud_versions)
             finally:
                 try:
                     write_report(exporter)
@@ -858,6 +869,8 @@ def run_settings(app, settings, beside, hooks=None):
             for done in ('moved', 'removed'):
                 if info.get(done):
                     log.result[done] = info[done]
+            if info.get('versions_unlisted'):
+                log.result['versions_unlisted'] = info['versions_unlisted']
             if isinstance(info.get('tool_libraries'), dict):
                 tally = info['tool_libraries']
                 # Counts only (the locations' error texts can hold names): what the launcher prints.

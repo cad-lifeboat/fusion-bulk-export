@@ -7,7 +7,7 @@ import adsk
 import adsk.core
 
 from . import errors, report
-from .core import Exporter, older_versions_choice
+from .core import VERSION, Exporter, cloud_versions_choice, older_versions_choice
 from .fusion import FusionAdapter
 from .words import plural, live_step, slow_progress, uploads_waiting
 
@@ -99,6 +99,9 @@ def describe(state):
             text += '\n' + uploads_waiting(state['uploading'])
         if state.get('listing_first'):
             text += '\nThe export starts once everything is listed.'
+    elif state.get('kind') == VERSION:  # after every current version: how far through those designs
+        text = 'Earlier versions, design %d of %d: %s\n%s' % (
+            state['design'], state.get('designs') or 0, state['name'], where)
     elif state.get('newest_first'):
         design = state.get('kind') != 'file'
         text = '%s %d of %d: %s\n%s' % ('Newest first, design' if design else 'File', state['design'],
@@ -126,7 +129,7 @@ def bar(state):
     """(maximum, value) of the progress bar. Each project is one slice; within it the bar
     moves through the current folder when its file count is known, so a single-project
     export moves too."""
-    if state['phase'] == 'f3z':
+    if state['phase'] == 'f3z' or state.get('kind') == VERSION:
         return max(state.get('designs') or 1, 1), max(state['design'] - 1, 0)
     if state.get('newest_first'):  # projects take turns: the place among all listed items instead
         return max(state['items_listed'], 1), max(state['design'] - 1, 0)
@@ -172,7 +175,7 @@ def show_results(ui, data):
 
 def export(app, selection, output, show=None, other_files=True, drawings=None, linked_copies=None, step=None,
            older_versions=None, tool_libraries=None, f3z_bundles=None, retry_drawings=False, design_formats=None,
-           electronics=None, retry_electronics=False, recent_first=False):
+           electronics=None, retry_electronics=False, recent_first=False, cloud_versions=None):
     """Export into output with progress, then write the report and hand the summary to show
     (report.summary() data plus its plain "text"; the add-in shows it in the results dialog).
     other_files: also save the files that are not designs (the dialog's checkbox). step: also
@@ -186,12 +189,15 @@ def export(app, selection, output, show=None, other_files=True, drawings=None, l
     unless switched on). drawings (off by default) enables DXF, DWG, and PDF drawing export.
     electronics (off by default) enables the export of boards, schematics, and libraries.
     recent_first (off by default) lists everything first, then exports the designs changed most recently first.
+    cloud_versions: also export earlier versions of each design from the account, after everything
+    else: how many of the newest before the current one, or "all" (the dialog's "Earlier versions
+    in your account"); None takes the remembered choice (off unless switched on), as for step.
     linked_copies is ignored: the copies with linked parts are
     a testing-only experiment switched on in Fusion's environment (core.LINKED_COPIES_ENV), never
     from the dialog (both are still accepted from an entry file loaded before an update, until
     Fusion restarts the add-in)."""
     ui = app.userInterface
-    if design_formats is None or step is None or older_versions is None or tool_libraries is None or f3z_bundles is None:
+    if design_formats is None or step is None or older_versions is None or tool_libraries is None or f3z_bundles is None or cloud_versions is None:
         from . import settings
         remembered = settings.load()
         if design_formats is None:
@@ -204,6 +210,9 @@ def export(app, selection, output, show=None, other_files=True, drawings=None, l
             f3z_bundles = remembered.get('f3z_bundles') is True
         if older_versions is None:
             older_versions = remembered.get('older_versions')
+        if cloud_versions is None:
+            cloud_versions = remembered.get('cloud_versions')
+    cloud_versions = cloud_versions_choice(cloud_versions)
     older_versions = older_versions_choice(older_versions)
     if not has_hubs(app):
         raise errors.no_hubs()
@@ -228,7 +237,8 @@ def export(app, selection, output, show=None, other_files=True, drawings=None, l
         try:
             counts = exporter.run(app.data, updates.cancelled, updates.update, selection=selection, on_trouble=trouble,
                                   other_files=other_files, step=step, design_formats=design_formats or [], older_versions=older_versions,
-                                  tool_libraries=bool(tool_libraries), f3z_bundles=bool(f3z_bundles))
+                                  tool_libraries=bool(tool_libraries), f3z_bundles=bool(f3z_bundles),
+                                  cloud_versions=cloud_versions)
         except Exception as error:
             known = errors.friendly(error)
             if known is None:

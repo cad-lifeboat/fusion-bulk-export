@@ -309,7 +309,8 @@ class Execute(adsk.core.CommandEventHandler):
                                 older_versions=getattr(_picker, 'older_versions', None),
                                 tool_libraries=getattr(_picker, 'tool_libraries', None),
                                 f3z_bundles=getattr(_picker, 'f3z_bundles', None),
-                                recent_first=getattr(_picker, 'recent_first', False))
+                                recent_first=getattr(_picker, 'recent_first', False),
+                                cloud_versions=getattr(_picker, 'cloud_versions', None))
             finally:
                 _busy['by'] = None
         except Exception:

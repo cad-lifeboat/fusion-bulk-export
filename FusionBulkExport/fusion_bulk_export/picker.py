@@ -7,7 +7,7 @@ from pathlib import Path
 import adsk.core
 
 from . import settings
-from .core import OLDER_DELETE, OLDER_KEEP, OLDER_MOVE, Selection, collection, older_versions_choice
+from .core import CLOUD_ALL, CLOUD_OFF, OLDER_DELETE, OLDER_KEEP, OLDER_MOVE, Selection, collection, older_versions_choice
 from .names import long_path, output_root_problem
 from .words import plural
 
@@ -49,7 +49,7 @@ F3Z_WHY = ("An assembly's .f3d holds only links to the designs inserted into it.
            'account is touched.')
 # What happens to a design's older versions once its newest is saved (core.OLDER_VERSIONS): a
 # dropdown, Move first and the default. The note under it changes with the choice, and is hidden
-# for Move, whose name says the same (its row is the newest-first box's; see DIALOG_SIZE); like
+# for Move, whose name says the same (so the rows under it have room; see DIALOG_SIZE); like
 # STEP_OFF_NOTE it stays one short line, since a longer one is cut off at the dialog's width.
 OLDER = 'Older versions of a design'
 OLDER_CHOICES = ((OLDER_MOVE, 'Move to the Older versions folder'), (OLDER_KEEP, 'Keep beside the newest'),
@@ -67,6 +67,16 @@ RECENT_FIRST = 'Newest designs first'
 RECENT_FIRST_WHY = ('Exports the designs changed most recently first, whatever their folder, project, or hub, then the '
                     'other files. For when there may not be time for everything. The whole choice is listed '
                     'before the first design is exported, which takes minutes on a large account.')
+# Earlier versions still in the account (core.CLOUD_OFF, a number, or core.CLOUD_ALL): a dropdown
+# without a note under it, so every control is still in view at first (see DIALOG_SIZE).
+VERSIONS = 'Earlier versions in your account'
+VERSIONS_CHOICES = ((CLOUD_OFF, 'Leave out'), (1, 'Newest 1 of each design'), (3, 'Newest 3 of each design'),
+                    (5, 'Newest 5 of each design'), (10, 'Newest 10 of each design'), (CLOUD_ALL, 'All'))
+VERSIONS_WHY = ('Fusion keeps the earlier versions of a design in your account. Leave out (the default): only the '
+                'current version of each design is exported. Otherwise its earlier versions are exported too, newest '
+                'first, once every design is saved at its current version. They go into the "Older versions" '
+                'folder. Each one is opened in Fusion like a design of its own, so this can take many times longer. '
+                'With this on, older versions already in the folder are moved, never deleted.')
 SAVE_TO = 'Save to'
 BROWSE = 'Browse…'
 OLD_FUSION = ('Choosing projects or folders needs a newer Fusion (update Fusion to get it). '
@@ -74,9 +84,9 @@ OLD_FUSION = ('Choosing projects or folders needs a newer Fusion (update Fusion 
 # Dialog size in Fusion's units: wide enough for project names in the tree beside its boxes.
 # 880 high: on a screen 1080 points high every control is in view at first (the tree is last),
 # also the ones under the tool libraries and .f3z boxes (each row about 30 units: the controls above the tree
-# come to about 510, with the tree's 250 and the OK row below them). The note shown while the STEP box is
-# unchecked, or under an older-versions choice other than Move, takes a row more: the end of the tree is then
-# reached by scrolling.
+# come to about 540, with the tree's 250 and the OK row below them, so one more row still fits: the note shown
+# while the STEP box is unchecked, or the one under an older-versions choice other than Move). With both notes,
+# or the boxes to retry what closed Fusion, the end of the tree is reached by scrolling; all else stays in view.
 DIALOG_SIZE = (520, 880)
 DIALOG_MINIMUM = (380, 460)
 # The tree's height in Fusion's units, set explicitly on the HTML input when it is made and again
@@ -242,6 +252,15 @@ class Picker:
         self.recent_box = inputs.addBoolValueInput('fbx_recent', RECENT_FIRST, True, '',
                                                    remembered.get('recent_first') is True)
         describe(self.recent_box, RECENT_FIRST_WHY, trace)
+        # Left out unless the user chose otherwise last time.
+        kept = remembered.get('cloud_versions')
+        if isinstance(kept, bool) or kept not in [value for value, _ in VERSIONS_CHOICES]:
+            kept = CLOUD_OFF
+        self.versions = inputs.addDropDownCommandInput(
+            'fbx_versions', VERSIONS, adsk.core.DropDownStyles.TextListDropDownStyle)
+        for value, name in VERSIONS_CHOICES:
+            self.versions.listItems.add(name, value == kept, '')
+        describe(self.versions, VERSIONS_WHY, trace)
         self.mode = inputs.addDropDownCommandInput(
             'fbx_mode', 'Export', adsk.core.DropDownStyles.TextListDropDownStyle)
         self.mode.listItems.add(EVERYTHING, True, '')
@@ -333,6 +352,13 @@ class Picker:
         return next((value for value, name in OLDER_CHOICES if item is not None and name == item.name), OLDER_MOVE)
 
     @property
+    def cloud_versions(self):
+        """How many earlier versions of each design to export from the account: CLOUD_OFF, a number, or
+        CLOUD_ALL (the dropdown; nothing chosen is CLOUD_OFF)."""
+        item = self.versions.selectedItem
+        return next((value for value, name in VERSIONS_CHOICES if item is not None and name == item.name), CLOUD_OFF)
+
+    @property
     def drawings(self):
         return self.drawings_box.value
 
@@ -412,7 +438,8 @@ class Picker:
         settings.store(dict(output=self.output, mode=self.mode.selectedItem.name if self.mode.selectedItem
                             else EVERYTHING, design_formats=self.design_formats, drawings=self.drawings, electronics=self.electronics, drawing_formats=['dxf', 'dwg', 'pdf'], other_files=self.other_files, step=self.step,
                             older_versions=self.older_versions, tool_libraries=self.tool_libraries,
-                            f3z_bundles=self.f3z_bundles, recent_first=self.recent_first),
+                            f3z_bundles=self.f3z_bundles, recent_first=self.recent_first,
+                            cloud_versions=self.cloud_versions),
                        drop=('linked_copies', 'keep_latest_only'))
 
     def incoming(self, action, data):

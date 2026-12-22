@@ -444,6 +444,23 @@ class AutorunTests(unittest.TestCase):
         self.assertIs(result['step'], True)
         self.assertTrue(list(self.output.rglob('*.step')))
 
+    def test_a_job_exports_earlier_versions_from_the_account(self):
+        fake.earlier(self.files[0])
+        fake.earlier(self.files[1])
+        self.files[1].versions_error = 'Synthetic listing failure'
+        result = self.run_with(cloud_versions=1)
+        self.assertEqual((result['errors'], result['cloud_versions'], result['versions_unlisted']), ([], 1, 1))
+        self.assertEqual((result['counts']['exported'], result['counts']['versions']), (3, 1))
+        self.assertEqual(sorted(p.name for p in (self.output / 'Older versions').rglob('*.*')), ['A v2.f3d', 'A v2.step'])
+        self.files[1].versions_error = None
+        fake.earlier(self.files[3])
+        result = self.run_with(cloud_versions='all')
+        self.assertEqual((result['cloud_versions'], result['counts']['versions']), ('all', 5))
+        self.assertNotIn('versions_unlisted', result)
+        result = self.run_with()
+        self.assertNotIn('cloud_versions', result)
+        self.assertNotIn('versions', result['counts'])
+
     def test_a_jobs_choice_for_older_versions(self):
         older = self.output / 'Older versions'
         outside = lambda pattern: sorted(p.name for p in self.output.rglob(pattern) if older not in p.parents)

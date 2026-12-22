@@ -47,6 +47,8 @@ F3Z_NOTE = 'A single file with its inserted designs, beside the .f3d.'
 OLDER = 'Older versions of a design'
 OLDER_CHOICE = 'Move to the Older versions folder'  # the default
 RECENT_FIRST = 'Newest designs first'  # off by default
+VERSIONS = 'Earlier versions in your account'
+VERSIONS_CHOICE = 'Leave out'  # the default
 EXPORT_LABEL = 'Export'
 CHOOSE = 'Choose projects or folders'
 TREE_HINT = ('Check what to export. Checking a folder includes everything inside it. '
@@ -303,6 +305,11 @@ def dialog_svg():
     parts.append(text(x + 16, row + 12, RECENT_FIRST, 12, MUTED))
     parts.append(checkbox(cx, row + 2, 0))
     row += 26
+    parts.append(text(x + 16, row + 17, VERSIONS, 12, MUTED))
+    parts.append(f'<rect x="{cx}" y="{row}" width="{cw}" height="26" rx="3" fill="{FIELD}" stroke="{LINE}"/>')
+    parts.append(text(cx + 8, row + 17, VERSIONS_CHOICE, 12))
+    parts.append(caret(cx + cw - 14, row + 13, True))
+    row += 32
     parts.append(text(x + 16, row + 17, EXPORT_LABEL, 12, MUTED))
     parts.append(f'<rect x="{cx}" y="{row}" width="{cw}" height="26" rx="3" fill="{FIELD}" stroke="{LINE}"/>')
     parts.append(text(cx + 8, row + 17, CHOOSE, 12))
