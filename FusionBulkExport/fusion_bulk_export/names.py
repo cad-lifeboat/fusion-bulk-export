@@ -13,6 +13,7 @@
 """
 import hashlib
 import json
+from pathlib import Path
 import re
 import sys
 import unicodedata
@@ -243,6 +244,24 @@ def compact(segments, base, ending, root, heads, limit=WINDOWS_NAME_LIMIT):
         if length(parts, name) <= wanted:
             return parts, name
     return (parts, name) if length(parts, name) <= room else (segments, base)
+
+
+def older_path(root, relative, platform=None):
+    """Where in the Older versions folder a file with this relative path goes: under the same path,
+    or on Windows, when that is too long for Explorer (a file saved by an earlier version of this
+    add-in), in one folder for all its folders, as compact does. The file's own name is kept."""
+    root, whole = Path(root), OLDER_FOLDER + '/' + relative
+    if (sys.platform if platform is None else platform) != 'win32':
+        return root / whole
+    parts = relative.split('/')
+    room = WINDOWS_LIMIT - len(' (2)')
+    if len(parts) > 3 and windows_length(root / whole) > room:
+        folder = clean(parts[-2], 40) + '~' + tag('/'.join(parts[:-1]))
+        for size in (WINDOWS_NAME_LIMIT, 12):
+            short = '/'.join([OLDER_FOLDER] + [clean(part, size) for part in parts[:2]] + [folder, parts[-1]])
+            if windows_length(root / short) <= room:
+                return root / short
+    return root / whole
 
 
 def absolute_path(path, pathmodule=None):

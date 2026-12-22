@@ -22,7 +22,7 @@ from .journal import Journal, replay
 from .lock import FolderBusy, FolderLock  # noqa: F401 (FolderBusy: raised by run)
 from .names import (LINKED_SUFFIX, NAME_LIMIT, OLDER_FOLDER, TAG_ROOM, WINDOWS_LIMIT, WINDOWS_MOVE_ROOM,
                     WINDOWS_NAME_LIMIT, Names, absolute_path, clean, compact, design_suffixes, fold, long_path,
-                    output_root_problem, too_long, windows_length)
+                    older_path, output_root_problem, too_long, windows_length)
 from .power import inside_fusion, keep_awake
 from .staging import Staging
 from .stalls import StallMeter, call, watch_output
@@ -2100,6 +2100,22 @@ class Exporter:
                 self.retry_move(os.rename, long_path(current / before), long_path(current / after))
             current = current / after
 
+    def remove_emptied_folders(self, source):
+        """On Windows, after a file left the relative path source because it was too long for
+        Explorer: remove its folders that are empty now, up to its project's folder. Left there,
+        they would stop Explorer from copying or deleting the export folder. rmdir removes only
+        an empty folder; anything else in one keeps it."""
+        if self.platform != 'win32' or windows_length(self.root / source) <= WINDOWS_LIMIT:
+            return
+        parts = source.split('/')[:-1]
+        while len(parts) > 2:
+            try:
+                os.rmdir(long_path(self.root.joinpath(*parts)))
+            except OSError:
+                return
+            self.disk_names.pop('/'.join(parts), None)
+            parts.pop()
+
     def follow_move(self, entry, hub, project, folders, file):
         """Journal destinations before moving unchanged files; retry partial moves safely."""
         plan = entry.get('move_plan')
@@ -2160,6 +2176,8 @@ class Exporter:
             entry['relocate_error'] = type(error).__name__
             self.record(entry)
             return False
+        for source in {item['source'] for item in plan['files'] if item['source'] != item['target']}:
+            self.remove_emptied_folders(source)
         paths = {item['source']: item['target'] for item in plan['files']}
         for info in recorded_files(entry):
             info['path'] = paths.get(info['path'], info['path'])
@@ -2586,12 +2604,12 @@ class Exporter:
 
     def older_target(self, relative, info, recover=False):
         """(relative path in the Older versions folder, whether the file is there already) for a
-        recorded file: OLDER_FOLDER/<its relative path>, or with " (2)", " (3)"... before the
+        recorded file: OLDER_FOLDER/<its relative path> (shorter on Windows if need be: older_path), or with " (2)", " (3)"... before the
         extension when that name is taken by another file. A file there matching its recorded size
         and SHA-256 (or modified time without a hash) was moved before its record was saved
         only when recover is true (the original is missing). With an original still present,
         even an identical destination belongs to someone else and must stay untouched."""
-        base = self.root / OLDER_FOLDER / relative
+        base = older_path(self.root, relative, self.platform)
         candidate, number = base, 1
         while True:
             try:
@@ -2645,6 +2663,8 @@ class Exporter:
             dict(path=info.get('path'), moved_to=target, role=checks.file_role(info), bytes=info.get('bytes'),
                  sha256=info.get('sha256'))
             for info, target in gone)
+        for info, _ in gone:
+            self.remove_emptied_folders(info['path'])
         self.retire_older_bundles(entry, {info['path']: target for info, target in gone})
         entry['files'] = [info for info in entry.get('files') or [] if id(info) not in taken]
         if id(entry.get('thumbnail')) in taken:
@@ -2695,6 +2715,8 @@ class Exporter:
         taken = set(id(info) for info in gone)
         entry.setdefault('removed_files', []).extend(
             dict(path=info.get('path'), role=checks.file_role(info), bytes=info.get('bytes')) for info in gone)
+        for info in gone:
+            self.remove_emptied_folders(info['path'])
         self.retire_older_bundles(entry, {info['path']: None for info in gone})
         entry['files'] = [info for info in entry.get('files') or [] if id(info) not in taken]
         if id(entry.get('thumbnail')) in taken:

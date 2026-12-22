@@ -1,5 +1,6 @@
 """On Windows no file gets a path Explorer cannot open, copy, or unzip."""
 import json
+import os
 from pathlib import Path, PureWindowsPath
 import tempfile
 import unittest
@@ -74,7 +75,8 @@ class ExportTests(unittest.TestCase):
         use_virtual_time(self)
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
-        self.root = Path(temporary.name)
+        self.root = Path(temporary.name) / 'an export folder of an ordinary length, as people have'
+        self.root = self.root.with_name(self.root.name[:max(70 - len(temporary.name), 1)])
 
     def export(self, data, platform='win32', **options):
         exporter = Exporter(self.root, FusionAdapter(NS(documents=fake.Documents())))
@@ -219,6 +221,42 @@ class ExportTests(unittest.TestCase):
                 self.assertEqual((self.counts['exported'], self.counts['failed']), (0, 0))
                 self.assertEqual({identity: self.sums(identity) for identity in 'ab'}, before)
                 self.assert_short()
+
+    def test_folders_left_empty_are_removed_and_others_are_kept(self):
+        data, _ = self.two_long()
+        hub, project = self.paths('a')[0].split('/')[:2]
+        folder = (self.root / self.paths('b')[0]).parent
+        note = folder.parent / 'my note.txt'
+        with open(names.long_path(note), 'w') as stream:
+            stream.write('mine')
+        old = (self.root / self.paths('a')[0]).parents
+        self.export(data())
+        self.assertEqual(self.counts['moved'], 2)
+        self.assertFalse(os.path.lexists(names.long_path(folder)))  # empty: gone
+        with open(names.long_path(note)) as stream:                 # its parent holds a file: kept
+            self.assertEqual(stream.read(), 'mine')
+        self.assertFalse(os.path.lexists(names.long_path(old[0])))
+        self.assertTrue((self.root / hub / project).is_dir())
+
+    def test_a_new_version_of_a_long_design_moves_the_old_one_to_a_short_path(self):
+        for choice in ('move', 'delete'):
+            with self.subTest(choice=choice):
+                self.setUp()
+                account = lambda version: fake.data([], self.deep([fake.File('Part', 'a', version=version)], levels=7))
+                self.export(account(3), platform='linux')
+                old = self.sums('a')
+                self.manifest['entries'][0]['long_path'] = True
+                (self.root / 'manifest.json').write_text(json.dumps(self.manifest), encoding='utf-8')
+                self.export(account(4), older_versions=choice)
+                self.assertEqual((self.counts['exported'], self.counts['failed']), (1, 0))
+                self.assert_short()  # no long folder is left either
+                moved = [info for entry in self.manifest['entries'] for info in entry.get('moved_files', [])]
+                self.assertEqual(len(moved), 3 if choice == 'move' else 0)
+                for info in moved:
+                    self.assertRegex(info['moved_to'], '^Older versions/Hub/Project/Brackets~[0-9a-f]{4}/Part v3')
+                    self.assertEqual(file_sha256(self.root / info['moved_to']), info['sha256'])
+                    if info['role'] in old:
+                        self.assertEqual(info['sha256'], old[info['role']])
 
     def test_a_renamed_design_stays_short(self):
         self.export(fake.data([], self.deep([fake.File('Part', 'a')])))

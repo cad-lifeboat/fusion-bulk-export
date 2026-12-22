@@ -62,7 +62,7 @@ import zipfile
 from datetime import datetime, timezone
 
 from . import checks
-from .names import OLDER_FOLDER, long_path
+from .names import OLDER_FOLDER, long_path, older_path
 from .words import form, plural, join_list
 
 ROLE = 'f3z_bundle'
@@ -568,7 +568,7 @@ class Builder:
         else:
             name = dated_name(target.name, record.get('built'))
             base = target.with_name(name) if self.older_versions == 'keep' else (
-                self.root / OLDER_FOLDER / Path(record['path']).parent / name)
+                older_path(self.root, record['path'].rpartition('/')[0] + '/' + name))
             candidate, number = base, 1
             while os.path.lexists(long_path(candidate)):
                 number += 1
