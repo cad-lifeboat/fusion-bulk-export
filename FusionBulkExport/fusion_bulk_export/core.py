@@ -343,6 +343,7 @@ def collection(values):
         yield values.item(index)
 
 
+LISTING_REPORT_SECONDS = 3  # between progress reports inside one folder while everything is listed first
 LISTING_PAUSES = (0.5, 1, 2, 4)  # seconds before each new try of a listing Fusion failed to read
 
 
@@ -663,6 +664,8 @@ def walk(data, on_error=None, selection=None, visiting=None, prepare=None, name_
             for project in ordered(projects):
                 prepare(hub, project, FolderPath(), None)
         for project in projects:
+            if cancelled and cancelled():
+                return
             root = guarded([hub.name, project.name], lambda: [project.source.rootFolder]) or []
             for folder in root:
                 for path, file in folders(hub, project, folder, FolderPath()):
@@ -1322,6 +1325,8 @@ class Exporter:
         self.retry_drawings = False
         self.electronics = False
         self.retry_electronics = False
+        # List everything first, then export the designs changed most recently first (newest_first).
+        self.recent_first = False
         self.other_files = True
         # Also write each design's STEP (the dialog's box, the job's "step"); set by run().
         self.step = True
@@ -1767,6 +1772,10 @@ class Exporter:
         visited until then, including the rest of the folder in which the limit was reached;
         its remaining designs, and every later folder, are left for the next run.
 
+        self.recent_first (off by default): list everything first, then export the designs changed
+        most recently first, whatever their folder, project, or hub, and the other files after them
+        (newest_first). With limit the run stops at the Nth design; other files are left for the next run.
+
         progress(state) is called while listing and before each item, with a dict:
         phase ('listing' or 'design') plus project and projects (position among the chosen projects),
         project_name, path (folder names), design (items found so far: designs and other files),
@@ -1852,6 +1861,8 @@ class Exporter:
         self.linked_copies = linked_copies_experiment() if linked_copies is None else link_recipe(linked_copies)
         self.run_info.update(other_files=self.other_files, step=self.step, archive=self.archive,
                              drawing_formats=list(self.drawing_formats))
+        if self.recent_first:
+            self.run_info['recent_first'] = True
         if not designs:
             self.run_info['designs'] = False
         if self.linked_copies:
@@ -1991,9 +2002,20 @@ class Exporter:
                         self.adopt_uploads(old_uploads, hub, project, path, files, entries)
 
                 uploads = UploadWait(cancelled, waiting, settled, lambda: finishing is not None)
-                for hub, project, folders, file in drawings_last(walk(data, unreadable, None if selection.everything else selection,
-                                                        visiting, self.prepare_names, self.name_limit,
-                                                        lambda: uploads.canceled, uploads), self.electronics, defer):
+
+                def listing(stop=None):
+                    return walk(data, unreadable, None if selection.everything else selection,
+                                visiting, self.prepare_names, self.name_limit,
+                                lambda: uploads.canceled or (stop is not None and stop()), uploads)
+
+                if self.recent_first:
+                    # No deferring here: the order is by date only, so a design that was slow or
+                    # failed (perhaps offline) does not wait behind every older one.
+                    items = drawings_last(self.newest_first(listing, lambda: uploads.canceled or cancelled(), unreadable,
+                                                            state, report), self.electronics)
+                else:
+                    items = drawings_last(listing(), self.electronics, defer)
+                for hub, project, folders, file in items:
                     if cancelled():
                         self.run_info.update(cancelled=True, canceled=True)
                         break
@@ -2096,6 +2118,9 @@ class Exporter:
                             rule, guard.rule.count, '?' if sample.get('rss') is None else sample['rss'] >> 20,
                             '?' if sample.get('available') is None else sample['available'] >> 20))
                         break
+                    if limit is not None and counts['exported'] >= limit and self.recent_first:
+                        self.run_info['limit_reached'] = True
+                        break  # the other files come after every design: left for the next run
                     if limit is not None and counts['exported'] >= limit and finishing is None:
                         # A small run on a large account need not list everything; the other files
                         # of this folder are still saved (they do not count toward the limit).
@@ -2137,6 +2162,65 @@ class Exporter:
                         raise  # with a stop reason, the folder is known to be unusable
                 self.log('run finished ' + json.dumps(counts))
         return counts
+
+    def newest_first(self, listing, cancelled, unreadable, state, report):
+        """The items of listing(stop) (walk), all listed before the first is given out: the designs
+        changed most recently first, then everything else in the usual order. Designs with the same
+        date keep their usual order; those whose date cannot be read come after the dated ones.
+        state and report are the run's: each folder, and every LISTING_REPORT_SECONDS in a large
+        one, reports how many items were found. A Cancel while listing ends the run there. An item
+        that can no longer be read is left out by itself, as in walk: unreadable(where, error). An
+        error that ends the listing is raised only after everything listed until then was given
+        out, as in the usual order: it must not keep the rest from being saved."""
+        canceled, failed = False, None
+
+        def stop():
+            nonlocal canceled
+            canceled = canceled or bool(cancelled())
+            return canceled
+
+        designs, others = [], []
+        state['listing_first'] = True
+        reported = self.clock()
+        try:
+            for item in listing(stop):
+                hub, project, folders, file = item
+                try:
+                    facts = read_item(file, FileFacts)
+                except ItemsUnreadable as error:  # read when its folder was listed, but not now
+                    unreadable([hub.name, project.name] + folders, error)
+                    continue
+                if self.item_kind(facts) == 'design':
+                    # No upper limit: with a clock that is behind, the newest dates look like future ones.
+                    designs.append((design_time(date_modified(file), now=float('inf')), item))
+                else:
+                    others.append(item)
+                state['design'] += 1
+                if self.clock() - reported >= LISTING_REPORT_SECONDS:
+                    report('listing')
+                    reported = self.clock()
+        except Exception as error:
+            failed = error
+            self.log('newest first: the listing ended early: ' + (str(error) or type(error).__name__))
+        if stop():
+            self.run_info.update(cancelled=True, canceled=True)
+            return
+        report('listing')
+        del state['listing_first']
+        state.update(newest_first=True, designs_listed=len(designs), items_listed=len(designs) + len(others),
+                     folder_files=None)
+        self.log('newest first: %s listed, %d without a date'
+                 % (plural(len(designs), 'design'), sum(when is None for when, _ in designs)))
+        # Sorting is stable. The lists are emptied as the run goes on, so it lets go of each item.
+        designs.sort(key=lambda design: (design[0] is None, -(design[0] or 0)))
+        designs.reverse()
+        while designs:
+            yield designs.pop()[1]
+        others.reverse()
+        while others:
+            yield others.pop()
+        if failed is not None:
+            raise failed
 
     def build_bundles(self, cancelled, progress):
         """The .f3z beside each assembly (f3z.Builder), once the run's exports are known;

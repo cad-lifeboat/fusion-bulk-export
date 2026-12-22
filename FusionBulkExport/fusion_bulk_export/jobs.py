@@ -35,7 +35,7 @@ PROTOCOLS = (1,)
 AGENT = 'fusion-bulk-export'
 FEATURES = ('export', 'inventory', 'designs_by_id', 'include_references', 'hubs', 'step', 'step_only',
             'f3z_bundles', 'tool_libraries', 'older_versions', 'cancel', 'canceled', 'drawings',
-            'design_formats', 'electronics')
+            'design_formats', 'electronics', 'recent_first')
 FOLDER = '.cad-export'
 HEARTBEAT_SECONDS = 10      # the agent file's "updated" is rewritten this often
 STATUS_SECONDS = 10         # a running job's status is rewritten at least this often while listing
@@ -61,9 +61,10 @@ def status_counts(counts):
 FIELDS = ('protocol', 'id', 'requested', 'requester', 'action', 'output_dir', 'designs', 'include_references',
           'hubs', 'projects', 'folders', 'formats', 'rebuilt_f3z', 'older_versions', 'tool_libraries',
           'designs_only', 'max_designs', 'memory_guard', 'hub_timeout_seconds', 'drawings', 'drawing_formats',
-          'retry_drawings', 'design_formats', 'electronics', 'retry_electronics')
+          'retry_drawings', 'design_formats', 'electronics', 'retry_electronics', 'recent_first')
 # Passed to autorun.check_settings unchanged, which checks them as it does in autorun.json.
-SETTINGS = ('drawings', 'drawing_formats', 'retry_drawings', 'design_formats', 'electronics', 'retry_electronics')
+SETTINGS = ('drawings', 'drawing_formats', 'retry_drawings', 'design_formats', 'electronics', 'retry_electronics',
+            'recent_first')
 FORMATS = ('f3d', 'step')
 
 EXIT_DONE, EXIT_FAILED, EXIT_MEMORY, EXIT_INTERRUPTED, EXIT_CANCELLED = 0, 1, 75, 77, 130

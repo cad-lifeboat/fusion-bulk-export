@@ -190,6 +190,7 @@
         "archive": {"type": "boolean"},
         "other_files": {"type": "boolean"},
         "f3z_bundles": {"type": "boolean"},
+        "recent_first": {"type": "boolean", "description": "True when the run exported the most recently changed designs first."},
         "drawing_formats": {"type": "array", "items": {"enum": ["dxf", "dwg", "pdf"]}},
         "older_versions": {"enum": ["move", "keep", "delete"]},
         "drawings_stuck": {"type": "boolean", "description": "Drawing opening timed out; remaining drawings were skipped."},

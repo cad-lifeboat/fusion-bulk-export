@@ -6,6 +6,7 @@
                     [--folder ID:id=FOLDER_ID ...] [--limit N] [--designs-only] [--no-step]
                     [--older-versions {move,keep,delete}]
                     [--no-tool-libraries | --tool-libraries-only] [--f3z]
+                    [--recent-first]
                                                     export (rerun the same command to resume);
                                                     each design as .f3d and .step (.f3d only
                                                     with --no-step); other files (PDFs,
@@ -31,7 +32,10 @@
                                                     leaves them out; --tool-libraries-only
                                                     saves only them, no designs); --f3z
                                                     also builds an .f3z beside each
-                                                    assembly's .f3d at the end
+                                                    assembly's .f3d at the end;
+                                                    --recent-first lists everything
+                                                    first, then exports the designs
+                                                    changed most recently first
   autorun.py bundle OUTPUT [--older-versions {move,keep,delete}]
                                                     build an .f3z beside each assembly's
                                                     .f3d in a folder already exported,
@@ -451,7 +455,7 @@ def root_problem(output, name=None):
 
 def install(installed, output, mode, projects=None, limit=None, folders=None, designs_only=False, step=True,
             older_versions='move', tool_libraries=True, f3z_bundles=False, drawings=False, drawing_formats=None, retry_drawings=False, design_formats=None,
-            electronics=False, retry_electronics=False):
+            electronics=False, retry_electronics=False, recent_first=False):
     """Put the job in place (after updating the add-in when needed); True when the output folder
     was created for it."""
     created = make_output(output)
@@ -482,6 +486,8 @@ def install(installed, output, mode, projects=None, limit=None, folders=None, de
         config['electronics'] = True
     if retry_electronics:
         config['retry_electronics'] = True
+    if recent_first and mode == 'export':
+        config['recent_first'] = True  # the add-in's default is false
     if designs_only:
         config['designs_only'] = True
     if not step:
@@ -1212,7 +1218,8 @@ def _run_job(args, name, output, installed, restarting=False):
                       not getattr(args, 'no_step', False), getattr(args, 'older_versions', 'move'),
                       tool_libraries_choice(args), getattr(args, 'f3z', False), getattr(args, 'drawings', False) and not getattr(args, 'no_drawings', False),
                       getattr(args, 'drawing_formats', None), getattr(args, 'retry_drawings', False), getattr(args, 'formats', []),
-                      getattr(args, 'electronics', False), getattr(args, 'retry_electronics', False))
+                      getattr(args, 'electronics', False), getattr(args, 'retry_electronics', False),
+                      getattr(args, 'recent_first', False))
     try:
         status = send(args, name, output, installed, watching)
     except WaitTimeout:
@@ -1826,6 +1833,11 @@ def build_parser():
                                 'other files do not count). Other files are still saved in every folder '
                                 'visited up to then, including the rest of the folder where the Nth design '
                                 'was exported; later designs and folders are left for the next run')
+            p.add_argument('--recent-first', action='store_true',
+                           help='list everything first, then export the designs changed most recently first, '
+                                'whatever their folder, project, or hub, and the other files after them; with '
+                                '--limit N, the N most recently changed designs not yet exported (the other '
+                                'files are left for the next run)')
             p.add_argument('--designs-only', action='store_true',
                            help='skip other files (PDFs, uploads); by default they are saved too')
             p.add_argument('--no-step', action='store_true',
@@ -1922,7 +1934,7 @@ def main(argv=None):
     if getattr(args, 'tool_libraries_only', False):
         chosen = [flag for flag, value in (('--project', args.project), ('--folder', args.folder),
                                            ('--limit', args.limit), ('--designs-only', args.designs_only),
-                                           ('--f3z', args.f3z))
+                                           ('--f3z', args.f3z), ('--recent-first', args.recent_first))
                   if value]
         if chosen:
             parser.error('--tool-libraries-only exports no designs; leave out ' + join_list(chosen))

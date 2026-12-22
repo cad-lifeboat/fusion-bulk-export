@@ -97,6 +97,12 @@ def describe(state):
         text = '%s, listing: %s\n%s so far' % (head, where, plural(state['design'], 'item'))
         if state.get('uploading'):
             text += '\n' + uploads_waiting(state['uploading'])
+        if state.get('listing_first'):
+            text += '\nThe export starts once everything is listed.'
+    elif state.get('newest_first'):
+        design = state.get('kind') != 'file'
+        text = '%s %d of %d: %s\n%s' % ('Newest first, design' if design else 'File', state['design'],
+                                        state['designs_listed' if design else 'items_listed'], state['name'], where)
     else:
         what = 'file' if state.get('kind') == 'file' else 'design'
         text = '%s, %s %d: %s\n%s' % (head, what, state['design'], state['name'], where)
@@ -122,6 +128,8 @@ def bar(state):
     export moves too."""
     if state['phase'] == 'f3z':
         return max(state.get('designs') or 1, 1), max(state['design'] - 1, 0)
+    if state.get('newest_first'):  # projects take turns: the place among all listed items instead
+        return max(state['items_listed'], 1), max(state['design'] - 1, 0)
     projects = max(state['projects'], 1)
     done = 0.0
     files = state.get('folder_files')
@@ -164,7 +172,7 @@ def show_results(ui, data):
 
 def export(app, selection, output, show=None, other_files=True, drawings=None, linked_copies=None, step=None,
            older_versions=None, tool_libraries=None, f3z_bundles=None, retry_drawings=False, design_formats=None,
-           electronics=None, retry_electronics=False):
+           electronics=None, retry_electronics=False, recent_first=False):
     """Export into output with progress, then write the report and hand the summary to show
     (report.summary() data plus its plain "text"; the add-in shows it in the results dialog).
     other_files: also save the files that are not designs (the dialog's checkbox). step: also
@@ -177,6 +185,7 @@ def export(app, selection, output, show=None, other_files=True, drawings=None, l
     (the dialog's "Also build .f3z for assemblies", f3z.py); None takes the remembered choice (off
     unless switched on). drawings (off by default) enables DXF, DWG, and PDF drawing export.
     electronics (off by default) enables the export of boards, schematics, and libraries.
+    recent_first (off by default) lists everything first, then exports the designs changed most recently first.
     linked_copies is ignored: the copies with linked parts are
     a testing-only experiment switched on in Fusion's environment (core.LINKED_COPIES_ENV), never
     from the dialog (both are still accepted from an entry file loaded before an update, until
@@ -215,6 +224,7 @@ def export(app, selection, output, show=None, other_files=True, drawings=None, l
         exporter.drawings = drawings is True
         exporter.retry_electronics = retry_electronics
         exporter.electronics = electronics is True
+        exporter.recent_first = recent_first is True
         try:
             counts = exporter.run(app.data, updates.cancelled, updates.update, selection=selection, on_trouble=trouble,
                                   other_files=other_files, step=step, design_formats=design_formats or [], older_versions=older_versions,

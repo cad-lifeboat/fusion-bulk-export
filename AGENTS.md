@@ -97,6 +97,11 @@ Below, `python3` means `py` on Windows and `OUT` is the output folder.
      `FUSION_BULK_EXPORT_MEMORY_GUARD=off` set. Do not use `--restart-fusion=force` unless the
      person agrees: it ends a Fusion that will not quit within 60 s, losing anything unsaved in it.
    - Otherwise: `python3 scripts/autorun.py export OUT`.
+   - The person may lose access before everything is saved: add `--recent-first`. It lists the whole
+     selection first (minutes on a large account; `autorun.log` shows the item count, and `stop`
+     works), then exports the designs changed most recently first, across folders, projects, and
+     hubs, and the other files after all designs. Rerun the same command to carry on in that order.
+     With `--limit N` it exports the N most recently changed designs not yet exported and no other files.
    - Only part of the account: `--project ID` for whole projects, `--folder ID:Folder/Sub`
      or `--folder ID:id=FOLDER_ID` (ids from `folder_ids` in `inventory.json`) for single
      folders with their subfolders; both repeat. `--designs-only` leaves out the other files.

@@ -802,7 +802,7 @@ class UItests(UIBase):
         command.execute.handlers[0].notify(None)
         self.assertEqual(json.loads(self.settings.read_text(encoding='utf-8')),
                          dict(output=self.temp.name, mode='Choose projects or folders', design_formats=[], drawings=False, electronics=False, drawing_formats=['dxf', 'dwg', 'pdf'], other_files=True, step=True,
-                              older_versions='move', tool_libraries=True, f3z_bundles=False))
+                              older_versions='move', tool_libraries=True, f3z_bundles=False, recent_first=False))
         inputs = self.open_dialog().commandInputs
         self.assertEqual(inputs.find('fbx_mode').selectedItem.name, 'Choose projects or folders')
         self.assertTrue(inputs.find('fbx_tree').isVisible)
@@ -889,7 +889,7 @@ class UItests(UIBase):
         self.assertIn('nothing in your Fusion account is touched', dropdown.tooltip)
         self.assertIn('cannot be undone', dropdown.tooltip)
         self.assertEqual((note.text, note.isVisible, note.isFullWidth),
-                         ('Older versions move to the Older versions folder.', True, True))
+                         ('Older versions move to the Older versions folder.', False, True))  # hidden: the choice's name says it
         # Each note is one short line: no longer than the STEP note, which fits the dialog's width.
         for text in picker.OLDER_NOTES.values():
             self.assertLessEqual(len(text), len(picker.STEP_OFF_NOTE))
@@ -1154,7 +1154,7 @@ class FriendlyErrorTests(UIBase):
         order = [control.id for control in inputs.added]
         self.assertEqual(order, ['fbx_version', 'fbx_browse', 'fbx_folder', 'fbx_note', 'fbx_step', 'fbx_step_note', 'fbx_design_formats',
                                  'fbx_files', 'fbx_drawings', 'fbx_retry_drawings', 'fbx_electronics', 'fbx_retry_electronics', 'fbx_tools', 'fbx_tools_note', 'fbx_f3z', 'fbx_f3z_note', 'fbx_older',
-                                 'fbx_older_note', 'fbx_mode',
+                                 'fbx_older_note', 'fbx_recent', 'fbx_mode',
                                  'fbx_tip', 'fbx_summary', 'fbx_tree'])
 
     def test_long_output_folder_is_shown_with_its_middle_cut(self):
@@ -1364,7 +1364,7 @@ class TreeLayoutContractTests(UIBase):
         self.choose(command)
         shown = [control.id for control in command.commandInputs.added if control.isVisible]
         self.assertEqual(shown, ['fbx_version', 'fbx_browse', 'fbx_folder', 'fbx_note', 'fbx_step', 'fbx_design_formats', 'fbx_files', 'fbx_drawings',
-                                 'fbx_electronics', 'fbx_tools', 'fbx_tools_note', 'fbx_f3z', 'fbx_f3z_note', 'fbx_older', 'fbx_older_note',
+                                 'fbx_electronics', 'fbx_tools', 'fbx_tools_note', 'fbx_f3z', 'fbx_f3z_note', 'fbx_older', 'fbx_recent',
                                  'fbx_mode', 'fbx_summary', 'fbx_tree'])
         _width, height = picker.DIALOG_SIZE
         self.assertLessEqual(height, 1080 - 200)  # menu bar, dock or taskbar, title bar, margins
@@ -1373,6 +1373,31 @@ class TreeLayoutContractTests(UIBase):
         # shows too.
         self.assertLessEqual((len(shown) + 1) * 30 + picker.TREE_MIN_HEIGHT + 60, height)
         self.assertLessEqual(picker.DIALOG_MINIMUM[1], height)
+
+    def test_newest_designs_first_is_off_by_default_remembered_and_reaches_the_export(self):
+        old = fake.File('Old', 'old')
+        old.dateModified -= 86400
+        self.app.data = fake.data([old, fake.File('New', 'new')])
+        for wanted in (False, True):
+            command = self.open_dialog()
+            box = command.commandInputs.find('fbx_recent')
+            self.assertEqual((box.name, box.value), ('Newest designs first', False))
+            box.value = wanted
+            command.execute.handlers[0].notify(None)
+            self.assertIs(json.loads(self.settings.read_text(encoding='utf-8'))['recent_first'], wanted)
+        manifest = json.loads((Path(self.temp.name) / 'manifest.json').read_text(encoding='utf-8'))
+        self.assertEqual([run.get('recent_first', False) for run in manifest['runs']], [False, True])
+        self.assertTrue(self.open_dialog().commandInputs.find('fbx_recent').value)
+
+    def test_the_older_versions_note_shows_only_for_a_choice_other_than_move(self):
+        command = self.open_dialog()
+        inputs = command.commandInputs
+        dropdown, note = inputs.find('fbx_older'), inputs.find('fbx_older_note')
+        for index, shown in ((0, False), (1, True), (2, True), (0, False)):
+            for position, item in enumerate(dropdown.listItems):
+                item.isSelected = position == index
+            self.change(command, dropdown)
+            self.assertIs(note.isVisible, shown)
 
 
 class ResultsSwitchTests(UIBase):

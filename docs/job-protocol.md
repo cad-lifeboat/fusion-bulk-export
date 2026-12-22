@@ -65,7 +65,7 @@ reads every `*.json` in `agents/` and picks an agent by its `exporter` and `feat
   "jobs_dir": "/Users/someone/.cad-export/jobs",
   "features": ["export", "inventory", "designs_by_id", "include_references", "hubs", "step", "step_only",
                "f3z_bundles", "tool_libraries", "older_versions", "cancel", "canceled", "drawings",
-               "design_formats", "electronics"]
+               "design_formats", "electronics", "recent_first"]
 }
 ```
 
@@ -139,6 +139,7 @@ never changes, renames or deletes it.
 | `tool_libraries` | boolean or `"only"` | `true` with `designs: "all"`, `false` with a design list | Also save the person's CAM tool libraries; `"only"`: only them (only with `"all"`). |
 | `designs_only` | boolean | `false` | Leave out other files (PDFs, uploads). Implied by a design list. |
 | `max_designs` | integer ≥ 1 | none | Stop after exporting this many designs (those already up to date do not count). |
+| `recent_first` | boolean | `false` | List everything first, then export the designs changed most recently first, whatever their folder, project, or hub, and the other files after all designs. With `max_designs`: the most recently changed designs not yet exported; the other files are left for a later job. An agent that takes it lists `recent_first` in `features`. |
 | `memory_guard` | boolean | `true` | `false` switches off the stop when Fusion holds too much memory. |
 | `hub_timeout_seconds` | number | `600` | How long to wait for the account's hubs after sign-in: greater than 0, at most 86400 seconds. |
 | `x-*` | any | | Fields starting with `x-` are the requester's own; ignored. |
@@ -455,6 +456,7 @@ minus reading `autorun.json`).
 | `tool_libraries` | `tool_libraries` | Exists; a design list defaults it to `false`. |
 | `designs_only` | `designs_only` | Exists. |
 | `max_designs` | `limit` | Renamed. |
+| `recent_first` | `recent_first` | The same meaning. |
 | `memory_guard` | `memory_guard` | Exists. |
 | `drawings`, `drawing_formats`, `retry_drawings`, `design_formats` | the same names | The same meaning (see [Drawings and extra design formats](#drawings-and-extra-design-formats)). |
 | `electronics`, `retry_electronics` | the same names | The same meaning (see [Electronics](#electronics)). |
@@ -550,6 +552,7 @@ text can contain private names or paths; keep the result on the person's compute
 | `busy` | True when a toolbar export prevented this run from starting. |
 | `selection` / `limit` | Selection description and requested design limit. |
 | `other_files` / `step` / `archive` / `older_versions` | Effective file export choices. |
+| `recent_first` | Whether the most recently changed designs were exported first. |
 | `tool_libraries_choice` / `f3z_bundles` | Tool library choice (on, off, or only) and bundle choice. |
 | `counts` | Mode-specific totals: inventory counts, diagnostic counts (per class and per text command), or export outcome counts. |
 | `hubs_matched` / `projects_matched` / `designs_listed` | Matched scope counts when that scope was requested. |

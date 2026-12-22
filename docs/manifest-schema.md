@@ -298,6 +298,7 @@ One object per run, appended at its start. Stable fields:
 | `selection` | string | What was asked for (`everything`, or a description). |
 | `step`, `other_files`, `f3z_bundles` | boolean | The run's options. |
 | `drawing_formats` | array of string | The drawing formats the run chose (`dxf`, `dwg`, `pdf`). The summary names these. Absent in older runs: read it as all three. The extra design formats of a run (`--formats`) are not recorded in `runs[]`; read each design's `files`, `unavailable_formats`, and `format_errors`. |
+| `recent_first` | boolean | `true`: the run listed everything first and exported the designs changed most recently first. Absent otherwise. |
 | `archive` | boolean | The run wrote `.f3d` files (`false`: STEP only). New; absent in older runs (read as `true`). |
 | `older_versions` | string | `move`, `keep` or `delete`. |
 | `limit_reached` | boolean | The run stopped at its design limit. |
@@ -565,6 +566,7 @@ are required on bundles as on file records. The narrative above explains stable 
 | `archive` | boolean | optional | See archive in the narrative above or its referenced object table. |
 | `other_files` | boolean | optional | See other_files in the narrative above or its referenced object table. |
 | `f3z_bundles` | boolean | optional | See f3z_bundles in the narrative above or its referenced object table. |
+| `recent_first` | boolean | optional | True when the run exported the most recently changed designs first. |
 | `drawing_formats` | array | optional | See drawing_formats in the narrative above or its referenced object table. |
 | `older_versions` | enum | optional | See older_versions in the narrative above or its referenced object table. |
 | `drawings_stuck` | boolean | optional | Drawing opening timed out; remaining drawings were skipped. |
