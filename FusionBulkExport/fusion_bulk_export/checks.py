@@ -853,7 +853,10 @@ def _check_manifest(root, manifest, strict, show):
             totals['other_files'] += 1
             line = 'other file, ' + plural(len(files), 'file')
         else:
-            totals['designs'] += 1
+            if entry.get('kind') == 'version':  # an earlier version of a design: its files are the same kind
+                totals['versions'] = totals.get('versions', 0) + 1
+            else:
+                totals['designs'] += 1
             archive = next((root / f['path'] for f in files if file_role(f) == 'archive'), None)
             step = next((root / f['path'] for f in files if file_role(f) == 'step'), None)
             for linked in [root / f['path'] for f in files if file_role(f) == 'archive_with_linked_parts']:

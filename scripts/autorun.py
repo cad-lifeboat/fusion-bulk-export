@@ -4,7 +4,7 @@
   autorun.py inventory OUTPUT                       list everything, open nothing
   autorun.py export OUTPUT [--project ID ...] [--folder ID:Folder/Sub ...]
                     [--folder ID:id=FOLDER_ID ...] [--limit N] [--designs-only] [--no-step]
-                    [--older-versions {move,keep,delete}]
+                    [--older-versions {move,keep,delete}] [--cloud-versions {N,all}]
                     [--no-tool-libraries | --tool-libraries-only] [--f3z]
                                                     export (rerun the same command to resume);
                                                     each design as .f3d and .step (.f3d only
@@ -31,7 +31,10 @@
                                                     leaves them out; --tool-libraries-only
                                                     saves only them, no designs); --f3z
                                                     also builds an .f3z beside each
-                                                    assembly's .f3d at the end
+                                                    assembly's .f3d at the end;
+                                                    --cloud-versions also exports earlier
+                                                    versions of each design from your account
+                                                    into "Older versions", after all the rest
   autorun.py bundle OUTPUT [--older-versions {move,keep,delete}]
                                                     build an .f3z beside each assembly's
                                                     .f3d in a folder already exported,
@@ -451,7 +454,7 @@ def root_problem(output, name=None):
 
 def install(installed, output, mode, projects=None, limit=None, folders=None, designs_only=False, step=True,
             older_versions='move', tool_libraries=True, f3z_bundles=False, drawings=False, drawing_formats=None, retry_drawings=False, design_formats=None,
-            electronics=False, retry_electronics=False):
+            electronics=False, retry_electronics=False, cloud_versions=None):
     """Put the job in place (after updating the add-in when needed); True when the output folder
     was created for it."""
     created = make_output(output)
@@ -488,6 +491,8 @@ def install(installed, output, mode, projects=None, limit=None, folders=None, de
         config['step'] = False
     if older_versions != 'move':
         config['older_versions'] = older_versions  # the add-in's default is "move"
+    if cloud_versions:
+        config['cloud_versions'] = cloud_versions  # the add-in's default is 0 (none)
     if tool_libraries is not True and mode == 'export':
         config['tool_libraries'] = tool_libraries  # false, or "only"; the add-in's default is true
     if f3z_bundles and mode == 'export':
@@ -590,7 +595,8 @@ def count_line(counts, drawing_formats=None):
                    ("; %s can't be exported by an add-in (electronics)" % plural(unsupported, 'file')
                     if unsupported else ''))) + ('; Exported %s (%s).' % (plural(counts['drawings'], 'drawing'), package_module('report').drawing_formats_text(drawing_formats))
                                 if counts.get('drawings') else '') + ('; %d designs moved' % counts['moved'] if counts.get('moved') else '') + (
-                '; Exported %s.' % plural(counts['electronics'], 'electronics file') if counts.get('electronics') else '')
+                '; Exported %s.' % plural(counts['electronics'], 'electronics file') if counts.get('electronics') else '') + (
+                '; Exported %s.' % plural(counts['versions'], 'earlier version') if counts.get('versions') else '')
     if not counts:
         return 'No totals recorded for the last export.'
     return 'Last export: ' + join_list([
@@ -640,6 +646,7 @@ def status_run_facts(run, facts):
     facts['counts'] = numbers(run.get('counts') or {},
         ('moved', 'exported', 'up_to_date', 'renamed', 'files', 'files_up_to_date', 'skipped', 'failed',
          'unsupported', 'drawings', 'drawings_up_to_date', 'electronics', 'electronics_up_to_date',
+         'versions', 'versions_up_to_date',
          'done'))
     facts.update(numbers(run, ('found', 'bytes', 'free_bytes', 'low_memory', 'low_space', 'step', 'archive')))
     facts['canceled'] = int(bool(run.get('canceled', run.get('cancelled'))))
@@ -741,7 +748,7 @@ def summary(output, facts=None):
         status_run_facts(report, facts)
         counts = dict(report.get('counts') or {})
         if (output / 'manifest.json').is_file():
-            counts = {key: value for key, value in counts.items() if key not in ('drawings', 'electronics')}
+            counts = {key: value for key, value in counts.items() if key not in ('drawings', 'electronics', 'versions')}
         lines.append(count_line(counts, report.get('drawing_formats')))
         if report.get('stopped_code') == 'memory':
             lines.append('Stopped by itself (memory): Fusion is using a lot of memory. Restart Fusion, then run '
@@ -816,7 +823,7 @@ def summary(output, facts=None):
         # The result file may not exist yet after a stop or interrupted first run.
         if not result.is_file():
             lines.append(count_line({key: value for key, value in (latest.get('counts') or {}).items()
-                                     if key not in ('drawings', 'electronics')}, latest.get('drawing_formats')))
+                                     if key not in ('drawings', 'electronics', 'versions')}, latest.get('drawing_formats')))
             if latest.get('stopped_code'):
                 lines.append(stop_line(latest['stopped_code']))
             if 'discovery_errors' in latest:
@@ -863,7 +870,7 @@ def summary(output, facts=None):
         size = sum(f.get('bytes', 0) for e in entries if e.get('status') == 'done' for f in e.get('files', []))
         facts['bytes'] = size
         for label, kind in (('Manifest', None), ('Designs', 'design'), ('Drawings', 'drawing'),
-                            ('Electronics', 'electronics'), ('Other files', 'file')):
+                            ('Electronics', 'electronics'), ('Earlier versions', 'version'), ('Other files', 'file')):
             chosen = [e for e in entries if kind is None or (e.get('kind') or 'design') == kind]
             if kind is not None and not chosen:
                 continue
@@ -873,7 +880,7 @@ def summary(output, facts=None):
                 if state not in ('done', 'failed', 'skipped', 'unsupported', 'crashed', 'moved', 'removed'):
                     state = 'unknown'
                 statuses[state] = statuses.get(state, 0) + 1
-            facts['groups'][{None: 'manifest', 'design': 'designs', 'drawing': 'drawings', 'electronics': 'electronics', 'file': 'files'}[kind]] = dict(entries=len(chosen), **{key: statuses.get(key, 0) for key in ('done', 'failed', 'skipped', 'unsupported', 'crashed', 'moved', 'removed')})
+            facts['groups'][{None: 'manifest', 'design': 'designs', 'drawing': 'drawings', 'electronics': 'electronics', 'version': 'versions', 'file': 'files'}[kind]] = dict(entries=len(chosen), **{key: statuses.get(key, 0) for key in ('done', 'failed', 'skipped', 'unsupported', 'crashed', 'moved', 'removed')})
             if kind is not None:
                 tally = words().join_list(['%d %s' % (statuses[key], {'done': 'saved', 'unsupported': 'not supported'}.get(key, key))
                                             for key in sorted(statuses)])
@@ -897,6 +904,9 @@ def summary(output, facts=None):
         if boards or run_counts.get('electronics') or run_counts.get('electronics_up_to_date'):
             lines.append('Electronics this run: %d exported, %d up to date' % (
                 run_counts.get('electronics', 0), run_counts.get('electronics_up_to_date', 0)))
+        if run_counts.get('versions') or run_counts.get('versions_up_to_date'):
+            lines.append('Earlier versions this run: %d exported, %d up to date' % (
+                run_counts.get('versions', 0), run_counts.get('versions_up_to_date', 0)))
         problems = sum(1 for e in entries if (e.get('kind') or 'design') == 'design' and e.get('status') == 'done'
                        and (e.get('format_errors') or e.get('unavailable_formats')))
         facts['format_problems'] = problems
@@ -1194,7 +1204,8 @@ def _run_job(args, name, output, installed, restarting=False):
                       not getattr(args, 'no_step', False), getattr(args, 'older_versions', 'move'),
                       tool_libraries_choice(args), getattr(args, 'f3z', False), getattr(args, 'drawings', False) and not getattr(args, 'no_drawings', False),
                       getattr(args, 'drawing_formats', None), getattr(args, 'retry_drawings', False), getattr(args, 'formats', []),
-                      getattr(args, 'electronics', False), getattr(args, 'retry_electronics', False))
+                      getattr(args, 'electronics', False), getattr(args, 'retry_electronics', False),
+                      **({'cloud_versions': args.cloud_versions} if getattr(args, 'cloud_versions', None) else {}))
     try:
         status = send(args, name, output, installed, watching)
     except WaitTimeout:
@@ -1341,12 +1352,13 @@ def orphan_helpers(listing):
 
 
 def done_designs(output):
-    """How many designs the folder's manifest (with its journal) holds as exported."""
+    """How many designs the folder's manifest (with its journal) holds as exported; an earlier version
+    exported from the account is as much work for Fusion as a design, so it counts as one."""
     try:
         entries = package_checks().read_manifest(output).get('entries', [])
     except (OSError, ValueError):
         return 0
-    return sum(1 for e in entries if (e.get('kind') or 'design') == 'design' and e.get('status') == 'done')
+    return sum(1 for e in entries if (e.get('kind') or 'design') in ('design', 'version') and e.get('status') == 'done')
 
 
 def read_result(output):
@@ -1767,6 +1779,15 @@ to your home folder. Use the absolute path to this script from any current folde
 (python3 on macOS, py on Windows). OUTPUT must not be an existing file."""
 
 
+def cloud_versions(text):
+    """--cloud-versions: "all", or a whole number from 1."""
+    if text.strip().lower() == 'all':
+        return 'all'
+    if text.strip().isdigit() and int(text) > 0:
+        return int(text)
+    raise argparse.ArgumentTypeError('must be a whole number from 1, or all')
+
+
 def build_parser():
     """Build the command-line parser without running a command."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -1816,6 +1837,11 @@ def build_parser():
                                 'they were exported; entries stay in the manifest): move (the default) puts them '
                                 'in the "Older versions" folder at the top of OUTPUT, keep leaves them beside the '
                                 'newest, delete deletes them (cannot be undone)')
+            p.add_argument('--cloud-versions', type=cloud_versions, metavar='{N,all}',
+                           help='also export earlier versions of each design that are still in your account: the N '
+                                'newest before the current one, or all. They are exported after every design has its '
+                                'current version, into the "Older versions" folder. Off by default. Each one takes as '
+                                'long as a design. With --limit they count as designs')
             p.add_argument('--restart-fusion', nargs='?', const='polite', choices=('polite', 'force'),
                            metavar='force',
                            help='closes and reopens Fusion by itself after a memory stop or crash, then carries on; '
@@ -1901,7 +1927,7 @@ def main(argv=None):
     if getattr(args, 'tool_libraries_only', False):
         chosen = [flag for flag, value in (('--project', args.project), ('--folder', args.folder),
                                            ('--limit', args.limit), ('--designs-only', args.designs_only),
-                                           ('--f3z', args.f3z))
+                                           ('--f3z', args.f3z), ('--cloud-versions', args.cloud_versions))
                   if value]
         if chosen:
             parser.error('--tool-libraries-only exports no designs; leave out ' + join_list(chosen))

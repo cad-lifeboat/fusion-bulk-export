@@ -72,6 +72,12 @@
         },
         "moved": {
           "type": "integer"
+        },
+        "versions": {
+          "type": "integer"
+        },
+        "versions_up_to_date": {
+          "type": "integer"
         }
       },
       "required": [],
@@ -510,6 +516,15 @@
         "off",
         "only"
       ]
+    },
+    "cloud_versions": {
+      "type": [
+        "integer",
+        "string"
+      ]
+    },
+    "versions_unlisted": {
+      "type": "integer"
     }
   },
   "required": [

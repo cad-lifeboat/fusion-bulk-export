@@ -102,8 +102,8 @@ exported (`v3`, then `v4`); older versions stay in the list with status `done` (
 
 | Field | Type | Stable | Meaning |
 |---|---|---|---|
-| `key` | string | yes | Unique within the manifest. A JSON-encoded array `[hub id, project id, item id, version]`. Treat it as opaque. |
-| `kind` | string | yes | `"design"` (a Fusion design, `.f3d`), `"drawing"` (a Fusion drawing: DXF, DWG, and PDF files, see [drawings](#drawings-and-extra-design-formats)) `"electronics"` (an electronics file exported on request: EAGLE files, PDF, and STEP, see [electronics](#electronics)) or `"file"` (anything else: PDF, image, upload, and electronics when the Electronics option is off). Entries from version 0.2 may lack it: read as `"design"`. |
+| `key` | string | yes | Unique within the manifest. A JSON-encoded array `[hub id, project id, item id, version]`, with `"version"` added at the end for an entry of kind `version`. Treat it as opaque. |
+| `kind` | string | yes | `"design"` (a Fusion design, `.f3d`), `"drawing"` (a Fusion drawing: DXF, DWG, and PDF files, see [drawings](#drawings-and-extra-design-formats)) `"electronics"` (an electronics file exported on request: EAGLE files, PDF, and STEP, see [electronics](#electronics)), `"version"` (an earlier version of a design, exported on request: see [earlier versions](#earlier-versions-from-the-account)), or `"file"` (anything else: PDF, image, upload, and electronics when the Electronics option is off). Entries from version 0.2 may lack it: read as `"design"`. |
 | `id` | string | yes | The item's cloud id. For a design this is its **lineage URN** (`urn:adsk.wipprod:dm.lineage:...`): the same for all its versions. |
 | `version` | integer | yes | The version number exported (`3` for v3). |
 | `name` | string | yes | The item's name in Fusion. |
@@ -113,7 +113,7 @@ exported (`v3`, then `v4`); older versions stay in the list with status `done` (
 | `date` | integer | yes | When the version was saved in Fusion: Fusion's `dateModified`, **seconds since 1970-01-01 UTC**. Readers should tolerate a non-integer (an unreadable date is kept as Fusion gave it). |
 | `status` | string | yes | See [status values](#status-values). |
 | `error` | string or null | yes | Why the item is `failed`, `crashed`, `skipped`, or `unsupported`; `null` when `done`. |
-| `files` | array | yes | Files written for this item: see [files](#files). Empty unless `status` is `done` (or partly, `moved`/`removed`). |
+| `files` | array | yes | Files written for this item: see [files](#files). Empty unless `status` is `done` (or partly, `moved`/`removed`; a `failed` entry of kind `version` keeps the files an earlier run saved). |
 | `thumbnail` | object | yes | The design's thumbnail, same shape as a `files[]` item with role `thumbnail`. Optional. |
 | `step` | string | yes | Absent when the STEP was written. `"off"`: the run did not ask for STEP. `"failed"`: Fusion could not write it (`step_error` says why); the `.f3d` is still there. |
 | `archive` | string | yes | Absent when the `.f3d` was written. `"off"`: the run asked for STEP only (a job's `formats: ["step"]`): `files` hold the STEP and no `archive`. (New; never `"off"` together with `step`.) |
@@ -293,13 +293,14 @@ One object per run, appended at its start. Stable fields:
 | `stopped_code` | string or null | Why it stopped by itself: `failing` (5 designs in a row failed), `disk_full`, `output_missing`, `output_unwritable`, `memory`, `account_changed`. `null`: it did not. |
 | `stopped_reason` | string or null | The same in plain words. |
 | `error` | string | Present when the run ended with an unexpected error. |
-| `counts` | object | `exported`, `drawings`, `up_to_date`, `drawings_up_to_date`, `electronics`, `electronics_up_to_date`, `files`, `files_up_to_date`, `skipped`, `unsupported`, `failed` (and internal `linked_copies`). Present once the run ended. |
+| `counts` | object | `exported`, `drawings`, `up_to_date`, `drawings_up_to_date`, `electronics`, `electronics_up_to_date`, `versions`, `versions_up_to_date`, `files`, `files_up_to_date`, `skipped`, `unsupported`, `failed` (and internal `linked_copies`). Present once the run ended. |
 | `found` | integer | Items found in the run. |
 | `selection` | string | What was asked for (`everything`, or a description). |
 | `step`, `other_files`, `f3z_bundles` | boolean | The run's options. |
 | `drawing_formats` | array of string | The drawing formats the run chose (`dxf`, `dwg`, `pdf`). The summary names these. Absent in older runs: read it as all three. The extra design formats of a run (`--formats`) are not recorded in `runs[]`; read each design's `files`, `unavailable_formats`, and `format_errors`. |
 | `archive` | boolean | The run wrote `.f3d` files (`false`: STEP only). New; absent in older runs (read as `true`). |
 | `older_versions` | string | `move`, `keep` or `delete`. |
+| `cloud_versions` | integer or string | Earlier versions asked for: how many of the newest before the current one, or `all`. Absent when none were. |
 | `limit_reached` | boolean | The run stopped at its design limit. |
 | `discovery_errors` | array | Folders that could not be read: `{path, error}`. |
 
@@ -566,6 +567,8 @@ are required on bundles as on file records. The narrative above explains stable 
 | `f3z_bundles` | boolean | optional | See f3z_bundles in the narrative above or its referenced object table. |
 | `drawing_formats` | array | optional | See drawing_formats in the narrative above or its referenced object table. |
 | `older_versions` | enum | optional | See older_versions in the narrative above or its referenced object table. |
+| `cloud_versions` | integer or string | optional | Earlier versions asked for: a number, or all; absent when none were. |
+| `versions_unlisted` | integer | optional | Designs whose earlier versions could not be listed. |
 | `drawings_stuck` | boolean | optional | Drawing opening timed out; remaining drawings were skipped. |
 | `electronics_stuck` | boolean | optional | Electronics opening timed out; remaining electronics were skipped. |
 | `limit_reached` | boolean | optional | See limit_reached in the narrative above or its referenced object table. |
@@ -738,6 +741,8 @@ are required on bundles as on file records. The narrative above explains stable 
 | `drawings_up_to_date` | integer | optional | Drawings already exported. |
 | `electronics` | integer | optional | Electronics files exported this run. |
 | `electronics_up_to_date` | integer | optional | Electronics files already exported. |
+| `versions` | integer | optional | Earlier versions exported this run. |
+| `versions_up_to_date` | integer | optional | Earlier versions already in the folder. |
 | `exported` | integer | optional | See exported in the narrative above or its referenced object table. |
 | `moved` | integer | optional | Unchanged designs relocated without export. |
 | `up_to_date` | integer | optional | See up_to_date in the narrative above or its referenced object table. |
@@ -777,6 +782,19 @@ that decides the result: when Fusion will not write it the entry is `failed` and
 run. A `pdf` or `step` Fusion would not write is recorded in `format_errors` and the entry is still
 `done`. On a Fusion without the electronics API the entry is `unsupported`. A `crashed` electronics file
 is skipped until explicitly retried.
+
+## Earlier versions from the account
+
+Off by default. With `cloud_versions` (a number, or `all`) a run also exports earlier versions of each design
+that the account still holds, newest first, once every design had its turn at its current version. Each is an
+entry of kind `version` with the same `id` as the design and its own `version` and `date`. Its `files` (roles
+`archive` and `step`) are at `Older versions/<the design's own path>/<name> v<N>.f3d` and `.step`; " (2)" follows
+`v<N>` when another file has that name. There is no thumbnail, no other format, and no `references`.
+
+These entries have status `done`, `failed`, or `skipped`, never `moved` or `removed`: `older_versions` is about
+the files of a design's current version once a newer one is exported, and never touches them. A version that is in
+the folder already, exported while it was the current one, gets no entry of kind `version`.
+They stay where they were saved when the design is moved or renamed later.
 
 `counts.moved` counts unchanged designs relocated without exporting again.
 `move_plan` journals destination facts and source/target paths before moving;

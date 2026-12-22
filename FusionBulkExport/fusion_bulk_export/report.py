@@ -18,7 +18,7 @@ from . import toollibs
 from .checks import bundle_info, entry_step, file_role, inserted_designs, inserted_note
 from .core import (disk_full, ARCHIVE_NOT_REQUESTED, ARCHIVE_OFF, ARCHIVE_OFF_NOTE, LEGACY_NATIVE_REASON,
                    LINKS_UNREADABLE, LOW_MEMORY_NOTE, MOVED, OLDER_FOLDER, REMOVED, STEP_FAILED,
-                   STEP_OFF, STEP_NOT_REQUESTED, STEP_OFF_NOTE, was_canceled)
+                   STEP_OFF, STEP_NOT_REQUESTED, STEP_OFF_NOTE, VERSION, was_canceled)
 from .names import long_path
 from .words import form, plural, join_list, step_line, stall_line, slow_steps
 
@@ -127,7 +127,7 @@ def items(manifest, run_info=None, assemblies=None):
         picture = (entry.get('thumbnail') or next((f for f in entry.get('files', []) if f.get('role') == 'thumbnail'), {})).get('path') if status == 'done' else None
         links = entry.get('references')
         bundle = bundle_info(entry)
-        result.append(dict(status=status, kind=entry.get('kind') if entry.get('kind') in ('file', 'drawing', 'electronics') else 'design',
+        result.append(dict(status=status, kind=entry.get('kind') if entry.get('kind') in ('file', 'drawing', 'electronics', VERSION) else 'design',
                            position=position, path=[str(part) for part in entry.get('path') or []],
                            bundle=bundle['path'] if bundle else '',
                            hub=entry.get('hub') or '', project=entry.get('project') or '',
@@ -381,7 +381,7 @@ def table_html(rows, heading, column):
             files += (' ' if files else '') + '<span class="muted">%s</span>' % esc(STEP_NOT_REQUESTED)
         if row.get('archive_off'):
             files += (' ' if files else '') + '<span class="muted">%s</span>' % esc(ARCHIVE_NOT_REQUESTED)
-        version = ' v%s' % row['version'] if row['version'] is not None and row['kind'] == 'design' else ''
+        version = ' v%s' % row['version'] if row['version'] is not None and row['kind'] in ('design', VERSION) else ''
         name = ('Drawing: ' if row['kind'] == 'drawing' else '') + esc(row['name'] + version)
         if row['kind'] == 'file' and row['version'] is not None:
             name += ' <span class="muted">(version %s)</span>' % esc(str(row['version']))
@@ -430,7 +430,7 @@ def file_links(row):
     roles = row.get('roles') or [None] * len(row['files'])
     links = []
     for path, role in zip(row['files'], roles):
-        label = (ROLE_LABEL[role] if row['kind'] in ('design', 'drawing', 'electronics') and role in ROLE_LABEL
+        label = (ROLE_LABEL[role] if row['kind'] in ('design', 'drawing', 'electronics', VERSION) and role in ROLE_LABEL
                  else path.rsplit('.', 1)[-1].upper() if '.' in path.rsplit('/', 1)[-1] else 'File')
         links.append('<a href="%s" aria-label="%s">%s</a>' % (
             esc(link(path)), esc('%s: %s' % (row['name'], label)), esc(label)))
@@ -570,7 +570,8 @@ def render_html(manifest, run_info, counts):
     for note in data['notes']:
         if note not in opening and not (unreadable and note == folder_note):
             out.append('<p class="muted">%s</p>' % esc(note))
-    designs = [row for row in rows if row['kind'] not in ('file', 'drawing', 'electronics')]
+    designs = [row for row in rows if row['kind'] not in ('file', 'drawing', 'electronics', VERSION)]
+    versions = [row for row in rows if row['kind'] == VERSION]
     drawings = [row for row in rows if row['kind'] == 'drawing']
     electronics = [row for row in rows if row['kind'] == 'electronics']
     others = [row for row in rows if row['kind'] == 'file']
@@ -580,6 +581,9 @@ def render_html(manifest, run_info, counts):
     line = ('In this folder: %s exported, %d failed, %d skipped%s'
             % (plural(totals.get('done', 0), 'design'), totals.get('failed', 0), totals.get('skipped', 0),
                ', %s not read' % plural(totals['unreadable'], 'folder') if totals.get('unreadable') else ''))
+    if versions:
+        saved = sum(1 for row in versions if row['status'] == 'done')
+        line += '; %s saved, %d not saved' % (plural(saved, 'earlier version'), len(versions) - saved)
     if others:
         saved = sum(1 for row in others if row['status'] == 'done')
         unsupported = sum(1 for row in others if row['status'] == 'unsupported')
@@ -617,6 +621,8 @@ def render_html(manifest, run_info, counts):
     out += designs_html(designs, drawings)
     if electronics:
         out += table_html(electronics, 'Electronics', 'Electronics file')
+    if versions:
+        out += table_html(versions, 'Earlier versions from your account', 'Design')
     if others:
         out += table_html(others, 'Other files', 'File')
     out += tool_libraries_html(manifest, run_info)
@@ -936,7 +942,8 @@ def failures(manifest, run_info=None, rows=None):
     for row in rows:
         if row['status'] not in ('failed', 'unreadable'):
             break
-        name = row['name'] if row['status'] == 'failed' else ' / '.join(
+        shown = row['name'] + (' v%s' % row['version'] if row['kind'] == VERSION else '')
+        name = shown if row['status'] == 'failed' else ' / '.join(
             part for part in (row['project'], row['folder']) if part)
         found.append(dict(name=name, reason=row['reason'] or 'unknown reason'))
     return found
@@ -1019,8 +1026,11 @@ def summary(counts, run_info, manifest, output, page=None, *, item_rows=None, as
         rows.append(['Drawings exported (%s)' % drawing_formats_text(run_info.get('drawing_formats')), counts['drawings']])
     if counts.get('electronics'):
         rows.append(['Electronics files exported', counts['electronics']])
+    if counts.get('versions'):
+        rows.append(['Earlier versions exported', counts['versions']])
     for label, value in (('Moved', counts.get('moved', 0)),
                          ('Already up to date', counts.get('up_to_date', 0)),
+                         ('Earlier versions up to date', counts.get('versions_up_to_date', 0)),
                          ('Other files saved', counts.get('files', 0)),
                          ('Other files up to date', counts.get('files_up_to_date', 0)),
                          ('Skipped', counts.get('skipped', 0)),
@@ -1037,6 +1047,9 @@ def summary(counts, run_info, manifest, output, page=None, *, item_rows=None, as
     off = drawings_off_count(manifest)
     if off:
         notes.append('%s not exported (drawing export is off).' % plural(off, 'drawing'))
+    unlisted = run_info.get('versions_unlisted')
+    if unlisted:
+        notes.append('The earlier versions of %s could not be listed; run again to retry.' % plural(unlisted, 'design'))
     if was_canceled(run_info):
         notes.append('Run again to carry on where it stopped.')
     if run_info.get('stopped_code'):

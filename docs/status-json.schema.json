@@ -190,6 +190,14 @@
         "moved": {
           "type": "integer",
           "minimum": 0
+        },
+        "versions": {
+          "type": "number",
+          "minimum": 0
+        },
+        "versions_up_to_date": {
+          "type": "number",
+          "minimum": 0
         }
       },
       "additionalProperties": false
@@ -604,6 +612,44 @@
           "additionalProperties": false
         },
         "files": {
+          "type": "object",
+          "properties": {
+            "entries": {
+              "type": "number",
+              "minimum": 0
+            },
+            "done": {
+              "type": "number",
+              "minimum": 0
+            },
+            "failed": {
+              "type": "number",
+              "minimum": 0
+            },
+            "skipped": {
+              "type": "number",
+              "minimum": 0
+            },
+            "unsupported": {
+              "type": "number",
+              "minimum": 0
+            },
+            "crashed": {
+              "type": "number",
+              "minimum": 0
+            },
+            "moved": {
+              "type": "number",
+              "minimum": 0
+            },
+            "removed": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false
+        },
+        "versions": {
           "type": "object",
           "properties": {
             "entries": {

@@ -1,0 +1,1 @@
+- New option to also export earlier versions of each design that are still in your account: **Earlier versions in your account** in the dialog, `--cloud-versions` with a number or `all` on the command line, and `cloud_versions` in a job. Off by default. They are exported once every design has its current version, into the `Older versions` folder.

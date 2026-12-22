@@ -802,7 +802,7 @@ class UItests(UIBase):
         command.execute.handlers[0].notify(None)
         self.assertEqual(json.loads(self.settings.read_text(encoding='utf-8')),
                          dict(output=self.temp.name, mode='Choose projects or folders', design_formats=[], drawings=False, electronics=False, drawing_formats=['dxf', 'dwg', 'pdf'], other_files=True, step=True,
-                              older_versions='move', tool_libraries=True, f3z_bundles=False))
+                              older_versions='move', tool_libraries=True, f3z_bundles=False, cloud_versions=0))
         inputs = self.open_dialog().commandInputs
         self.assertEqual(inputs.find('fbx_mode').selectedItem.name, 'Choose projects or folders')
         self.assertTrue(inputs.find('fbx_tree').isVisible)
@@ -922,6 +922,32 @@ class UItests(UIBase):
         self.assertEqual(sorted(p.name for p in root.rglob('Part v[56].*')),
                          ['Part v6.f3d', 'Part v6.png', 'Part v6.step'])
         self.assertIn('Deleted 1 older version (3 files).', self.results()[1]['notes'])
+
+    def test_earlier_versions_are_left_out_unless_chosen_and_remembered(self):
+        from fusion_bulk_export import picker
+        part = fake.File('Part', 'part', version=5)
+        fake.earlier(part)
+        self.app.data = fake.data([part])
+        root = Path(self.temp.name)
+        command = self.open_dialog()
+        control = command.commandInputs.find('fbx_versions')
+        self.assertEqual([item.name for item in control.listItems], [name for _, name in picker.VERSIONS_CHOICES])
+        self.assertEqual(control.selectedItem.name, 'Leave out')
+        command.execute.handlers[0].notify(None)
+        self.assertFalse((root / 'Older versions').exists())
+        command = self.open_dialog()
+        for item in command.commandInputs.find('fbx_versions').listItems:
+            item.isSelected = item.name == 'Newest 3 of each design'
+        command.execute.handlers[0].notify(None)
+        self.assertEqual(sorted(p.name for p in (root / 'Older versions').rglob('*.f3d')),
+                         ['Part v2.f3d', 'Part v3.f3d', 'Part v4.f3d'])
+        self.assertEqual(json.loads(self.settings.read_text(encoding='utf-8'))['cloud_versions'], 3)
+        self.assertEqual(self.open_dialog().commandInputs.find('fbx_versions').selectedItem.name,
+                         'Newest 3 of each design')
+        for value in (True, False, 4, 'some', None):
+            with self.subTest(value=value):
+                self.settings.write_text(json.dumps(dict(output=self.temp.name, cloud_versions=value)))
+                self.assertEqual(self.open_dialog().commandInputs.find('fbx_versions').selectedItem.name, 'Leave out')
 
     def test_an_old_or_unknown_remembered_older_versions_value_means_move(self):
         for remembered in (dict(keep_latest_only=True), dict(keep_latest_only=False), dict(older_versions='trash'),
@@ -1154,7 +1180,7 @@ class FriendlyErrorTests(UIBase):
         order = [control.id for control in inputs.added]
         self.assertEqual(order, ['fbx_version', 'fbx_browse', 'fbx_folder', 'fbx_note', 'fbx_step', 'fbx_step_note', 'fbx_design_formats',
                                  'fbx_files', 'fbx_drawings', 'fbx_retry_drawings', 'fbx_electronics', 'fbx_retry_electronics', 'fbx_tools', 'fbx_tools_note', 'fbx_f3z', 'fbx_f3z_note', 'fbx_older',
-                                 'fbx_older_note', 'fbx_mode',
+                                 'fbx_older_note', 'fbx_versions', 'fbx_mode',
                                  'fbx_tip', 'fbx_summary', 'fbx_tree'])
 
     def test_long_output_folder_is_shown_with_its_middle_cut(self):
@@ -1365,13 +1391,13 @@ class TreeLayoutContractTests(UIBase):
         shown = [control.id for control in command.commandInputs.added if control.isVisible]
         self.assertEqual(shown, ['fbx_version', 'fbx_browse', 'fbx_folder', 'fbx_note', 'fbx_step', 'fbx_design_formats', 'fbx_files', 'fbx_drawings',
                                  'fbx_electronics', 'fbx_tools', 'fbx_tools_note', 'fbx_f3z', 'fbx_f3z_note', 'fbx_older', 'fbx_older_note',
-                                 'fbx_mode', 'fbx_summary', 'fbx_tree'])
+                                 'fbx_versions', 'fbx_mode', 'fbx_summary', 'fbx_tree'])
         _width, height = picker.DIALOG_SIZE
         self.assertLessEqual(height, 1080 - 200)  # menu bar, dock or taskbar, title bar, margins
         # Rows above the tree at about 30 units each, the OK/Cancel row about 60: the tree's
         # minimum still fits in the first size, also with the STEP box unchecked, when its note
-        # shows too.
-        self.assertLessEqual((len(shown) + 1) * 30 + picker.TREE_MIN_HEIGHT + 60, height)
+        # shows too (one row more; the tree is in shown, but is no row).
+        self.assertLessEqual((len(shown) - 1 + 1) * 30 + picker.TREE_MIN_HEIGHT + 60, height)
         self.assertLessEqual(picker.DIALOG_MINIMUM[1], height)
 
 

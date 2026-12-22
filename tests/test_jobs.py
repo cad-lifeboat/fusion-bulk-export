@@ -418,9 +418,10 @@ class ValidationTests(JobTestCase):
     def test_drawing_and_design_format_keys_reach_the_export_settings(self):
         job = jobs.validate(dict(protocol=1, id='j', requested=REQUESTED, output_dir=str(self.output),
                                  drawings=False, drawing_formats=['pdf'], retry_drawings=True,
-                                 design_formats=['stl', 'obj'], electronics=True, retry_electronics=True), 'j')
+                                 design_formats=['stl', 'obj'], electronics=True, retry_electronics=True,
+                                 cloud_versions=2), 'j')
         self.assertEqual([job.config[name] for name in jobs.SETTINGS],
-                         [False, ['pdf'], True, ['stl', 'obj'], True, True])
+                         [False, ['pdf'], True, ['stl', 'obj'], True, True, 2])
         plain = jobs.validate(dict(protocol=1, id='j', requested=REQUESTED, output_dir=str(self.output)), 'j')
         self.assertFalse(any(name in plain.config for name in jobs.SETTINGS))  # autorun's defaults apply
         self.assertTrue({'drawings', 'design_formats', 'electronics'} <= set(jobs.FEATURES))
@@ -641,6 +642,22 @@ class RunTests(JobTestCase):
         self.assertEqual(status['inventory'], str(self.output / 'inventory.json'))
         self.assertEqual(status['message'], 'Listed 2 hubs, 3 projects, 9 files (8 designs).')
         self.assertTrue(all(file.calls == 0 for file in self.files.values()))
+
+    def test_a_job_with_earlier_versions_counts_them_in_its_status(self):
+        fake.earlier(self.files['a'])
+        messages = []
+        original = self.service.update
+
+        def update(status):
+            messages.append(status['message'])
+            return original(status)
+        with patch.object(self.service, 'update', update):
+            self.submit(designs=['a'], cloud_versions='all')
+            self.handle()
+        status = self.status()
+        self.assertEqual((status['state'], status['counts']['exported'], status['counts']['versions']), ('done', 1, 2))
+        self.assertIn('2 earlier versions exported', status['message'])
+        self.assertIn('Exporting earlier versions (design 1 of 1).', messages)
 
     def test_queued_job_cancelled_or_withdrawn_never_runs(self):
         self.busy['by'] = 'button'

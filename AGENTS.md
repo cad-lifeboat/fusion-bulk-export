@@ -119,6 +119,11 @@ Below, `python3` means `py` on Windows and `OUT` is the output folder.
      Export `.f3z`). For a folder already exported: `python3 scripts/autorun.py bundle OUT`
      (no Fusion; Python 3.14 or newer also adds the links' neutronRole). The `.f3d` files are
      never changed.
+     `--cloud-versions N` (or `all`) also exports the N newest earlier versions of each design that
+     are still in the account, into `Older versions`, once every design has its current version. Off
+     by default; pass it only when the person asks, and tell them each version takes as long as a
+     design. First run without it, so everything current is safe; then the same command with it.
+     Report `status`'s "Earlier versions" lines as counts only.
      Drawings are off by default. `--drawings` exports them after the designs, as DXF, DWG,
     and PDF. Fusion may show an Autodesk error report after a drawing; tell the person their
      files are complete and they can close it. Each drawing opens in a Fusion tab

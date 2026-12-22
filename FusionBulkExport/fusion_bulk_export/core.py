@@ -1,5 +1,5 @@
 """Portable traversal, naming and resumable export orchestration."""
-from collections import Counter
+from collections import Counter, deque
 from contextlib import nullcontext
 import errno
 import gc
@@ -288,6 +288,8 @@ def count_key(entry, status):
         return 'drawings' if status == 'done' else 'drawings_up_to_date'
     if entry is not None and entry.get('kind') == 'electronics' and status in ('done', 'verified'):
         return 'electronics' if status == 'done' else 'electronics_up_to_date'
+    if entry is not None and entry.get('kind') == VERSION and status in ('done', 'verified'):
+        return 'versions' if status == 'done' else 'versions_up_to_date'
     return COUNT_OF_STATUS.get(status, 'skipped')
 
 
@@ -300,7 +302,8 @@ def new_counts():
     without the electronics API; see UNSUPPORTED), neither a failure nor the user's choice; failed: will be tried again on the next run; linked_copies:
     designs exported this run that also got their experimental copy with linked parts (also in
     exported; always 0 unless LINKED_COPIES_ENV is on). drawings and electronics (and their
-    "_up_to_date" counts) appear only once one was exported."""
+    "_up_to_date" counts) appear only once one was exported; so do versions and
+    versions_up_to_date, the earlier versions read from the account (CLOUD_ALL)."""
     return dict((key, 0) for key in COUNT_KEYS)
 
 
@@ -830,6 +833,26 @@ def older_versions_choice(value):
     return value if isinstance(value, str) and value in OLDER_VERSIONS else OLDER_MOVE
 
 
+# Earlier versions still in the account (the dialog's "Earlier versions in your account", the job's
+# "cloud_versions"; Exporter.export_cloud_versions): CLOUD_OFF (the default), how many of the newest
+# before the current one, or CLOUD_ALL. Each is an entry of its own kind, VERSION, with its files in
+# the "Older versions" folder. Everything that handles a design's current version, or moves or
+# deletes the older versions of an earlier export, looks at kind "design" only, so never at these.
+CLOUD_OFF, CLOUD_ALL = 0, 'all'
+VERSION = 'version'
+DESIGN_KINDS = ('design', VERSION)  # what is written as an .f3d and a STEP
+
+
+def is_cloud_versions(value):
+    """Whether value is a valid number of earlier versions: CLOUD_ALL, or a whole number from 0."""
+    return value == CLOUD_ALL or (isinstance(value, int) and not isinstance(value, bool) and value >= 0)
+
+
+def cloud_versions_choice(value):
+    """value when it is valid (is_cloud_versions); anything else is CLOUD_OFF, the default."""
+    return value if is_cloud_versions(value) else CLOUD_OFF
+
+
 def numbered(path, number):
     """path with " (number)" before its extension: "Part v3 (2).step"."""
     stem, extension = os.path.splitext(path.name)
@@ -1129,6 +1152,9 @@ class Exporter:
         # What happens to each design's older versions once its newest is in the folder
         # (OLDER_VERSIONS; the dialog's choice, the job's "older_versions"); set by run().
         self.older_versions = OLDER_MOVE
+        # How many earlier versions of each design to export from the account, after every current
+        # one (CLOUD_OFF, a number, or CLOUD_ALL; the job's "cloud_versions"); set by run().
+        self.cloud_versions = CLOUD_OFF
         self._older_index = None
         self._versions_by_id = None
         self._older_resolved = {}
@@ -1233,9 +1259,9 @@ class Exporter:
             return False
         if entry.get('status') != 'done' or not complete(entry):
             return False
-        if self.step and entry.get('kind', 'design') == 'design' and not has_step(entry):
+        if self.step and entry.get('kind', 'design') in DESIGN_KINDS and not has_step(entry):
             return False  # its STEP is wanted now (not requested then, or Fusion would not write it)
-        if self.archive and entry.get('kind', 'design') == 'design' and not has_archive(entry):
+        if self.archive and entry.get('kind', 'design') in DESIGN_KINDS and not has_archive(entry):
             return False  # its .f3d is wanted now (only its STEP was requested then)
         copy = entry.get('linked_copy') or {}
         if self.linked_copies and copy.get('retry'):
@@ -1544,7 +1570,8 @@ class Exporter:
 
     def run(self, data, cancelled=lambda: False, progress=lambda state: None, limit=None, selection=None,
             on_trouble=None, other_files=True, linked_copies=None, step=True, older_versions=OLDER_MOVE,
-            tool_libraries=False, designs=True, f3z_bundles=False, archive=True, design_formats=None):
+            tool_libraries=False, designs=True, f3z_bundles=False, archive=True, design_formats=None,
+            cloud_versions=CLOUD_OFF):
         if design_formats is not None:
             self.design_formats = list(design_formats)
         """Export as designs are found: each folder is listed, its designs exported, then the next.
@@ -1596,6 +1623,11 @@ class Exporter:
         OLDER_KEEP leaves them where they are. See tidy_older_versions for exactly which files.
         Only OLDER_DELETE ever deletes a file the export saved.
 
+        cloud_versions: also export earlier versions of each design that are still in the account:
+        CLOUD_OFF (the default), the N newest before the current one, or CLOUD_ALL. Only once every
+        design of the selection had its turn at its current version; not at all in a run that was
+        canceled, stopped, or reached its limit before that. See export_cloud_versions.
+
         linked_copies: testing only, off by default. None reads LINKED_COPIES_ENV from this
         process's environment; a recipe name or a job's value (link_recipe) switches it on, False
         off. When on, a design with linked components also gets an experimental second archive
@@ -1615,6 +1647,7 @@ class Exporter:
         if not archive and not step:
             raise ValueError('Each design needs its .f3d, its STEP, or both formats.')
         self.archive = bool(archive)
+        self.cloud_versions = cloud_versions_choice(cloud_versions)
         lock = FolderLock(self.root)
         lock.acquire()
         try:
@@ -1646,6 +1679,8 @@ class Exporter:
         self.linked_copies = linked_copies_experiment() if linked_copies is None else link_recipe(linked_copies)
         self.run_info.update(other_files=self.other_files, step=self.step, archive=self.archive,
                              drawing_formats=list(self.drawing_formats))
+        if self.cloud_versions != CLOUD_OFF:
+            self.run_info['cloud_versions'] = self.cloud_versions
         if not designs:
             self.run_info['designs'] = False
         if self.linked_copies:
@@ -1760,6 +1795,23 @@ class Exporter:
                     return (self.item_kind(file) == 'design'
                             and (str(hub.id), str(project.id), str(file.id)) in deferred)
 
+                def memory_stop(sample):
+                    """The Trouble that ends the run when Fusion holds too much memory, or None."""
+                    rule = guard.check(tracker.start, sample) if sample is not None else None
+                    if guard.low_memory and not self.run_info.get('low_memory'):
+                        self.run_info['low_memory'] = True
+                        self.log('low memory: the computer is under memory pressure, Fusion is not the cause')
+                    if rule is None:
+                        return None
+                    # Between items, like a Cancel: everything so far is saved; a run after
+                    # restarting Fusion carries on from here.
+                    self.run_info.update(stopped_reason=MEMORY_REASON, stopped_code='memory', memory_rule=rule)
+                    self.log('stopped: memory (%s rule, %d checks in a row), Fusion %s MB, available %s MB' % (
+                        rule, guard.rule.count, '?' if sample.get('rss') is None else sample['rss'] >> 20,
+                        '?' if sample.get('available') is None else sample['available'] >> 20))
+                    return Trouble('memory', MEMORY_REASON)
+
+                earlier = deque()  # designs with earlier versions, for after every current one
                 finishing = None  # the folder in which the limit was reached: only its other files go on
                 for hub, project, folders, file in drawings_last(walk(data, unreadable, None if selection.everything else selection,
                                                         visiting, self.prepare_names, self.name_limit), self.electronics, defer):
@@ -1786,9 +1838,9 @@ class Exporter:
                         self.run_info.update(cancelled=True, canceled=True)
                         break
                     began = self.clock()
-                    earlier = entries.get(self.item_key(hub, project, file))
-                    failed_before = earlier is not None and earlier.get('status') == 'failed'
-                    previous_entry = dict(earlier) if earlier is not None else None
+                    known = entries.get(self.item_key(hub, project, file))
+                    failed_before = known is not None and known.get('status') == 'failed'
+                    previous_entry = dict(known) if known is not None else None
                     try:
                         status = self.export_one(hub, project, folders, file, entries, counts)
                         problem = None
@@ -1839,24 +1891,42 @@ class Exporter:
                             self.run_info.update(stopped_reason=problem.reason, stopped_code=problem.code)
                             break
                         failing = []
-                    rule = guard.check(tracker.start, sample) if sample is not None else None
-                    if guard.low_memory and not self.run_info.get('low_memory'):
-                        self.run_info['low_memory'] = True
-                        self.log('low memory: the computer is under memory pressure, Fusion is not the cause')
-                    if rule is not None:
-                        # Between items, like a Cancel: everything so far is saved; a run after
-                        # restarting Fusion carries on from here.
-                        stopping = Trouble('memory', MEMORY_REASON)
-                        self.run_info.update(stopped_reason=MEMORY_REASON, stopped_code='memory', memory_rule=rule)
-                        self.log('stopped: memory (%s rule, %d checks in a row), Fusion %s MB, available %s MB' % (
-                            rule, guard.rule.count, '?' if sample.get('rss') is None else sample['rss'] >> 20,
-                            '?' if sample.get('available') is None else sample['available'] >> 20))
+                    stopping = memory_stop(sample)
+                    if stopping is not None:
                         break
+                    if (self.cloud_versions != CLOUD_OFF and self.item_kind(file) == 'design'
+                            and int(file.versionNumber) > 1):
+                        earlier.append((hub, project, folders, file))
                     if limit is not None and counts['exported'] >= limit and finishing is None:
                         # A small run on a large account need not list everything; the other files
                         # of this folder are still saved (they do not count toward the limit).
                         finishing = (str(hub.id), str(project.id), list(folders))
                         self.run_info['limit_reached'] = True
+                if (earlier and stopping is None and not self.run_info['cancelled']
+                        and not self.run_info.get('limit_reached')):
+                    # Everything about the current versions comes first, their .f3z included: a run
+                    # cut off among the earlier versions then lacks nothing else.
+                    link_paths(self.manifest)
+                    if self.run_info.get('f3z_bundles'):
+                        self.build_bundles(cancelled, progress)
+                    self.save()
+                    to_export = None  # the time left was about the current versions
+                    total = len(earlier)
+
+                    def show(item, name, number):
+                        place(*item[:3])
+                        for key in ('step', 'step_started'):
+                            state.pop(key, None)
+                        self.show_step({})
+                        state.update(design_started=self.clock(), step_seconds={}, design=number, designs=total,
+                                     name=name, id=str(item[3].id), folder_files=None, folder_item=0, kind=VERSION)
+                        report('version')
+
+                    def after():
+                        self.collect()
+                        return memory_stop(tracker.update(timing['designs'] + counts.get('versions', 0)))
+
+                    stopping = self.export_cloud_versions(earlier, counts, cancelled, limit, on_trouble, show, after)
             except Exception as error:
                 self.run_info['error'] = str(error)
                 raise
@@ -1869,7 +1939,7 @@ class Exporter:
                 self.staging.clean()
                 link_paths(self.manifest)  # every link to its exported file, now that the run's exports are known
                 if (self.run_info.get('f3z_bundles') and stopping is None and not self.run_info.get('cancelled')
-                        and 'error' not in self.run_info):
+                        and 'error' not in self.run_info and 'f3z' not in self.run_info):
                     self.build_bundles(cancelled, progress)
                 self.log_assemblies()
                 if stall_meter is not None:
@@ -1887,6 +1957,202 @@ class Exporter:
                         raise  # with a stop reason, the folder is known to be unusable
                 self.log('run finished ' + json.dumps(counts))
         return counts
+
+    def export_cloud_versions(self, designs, counts, cancelled, limit, on_trouble, show, after):
+        """Export the earlier versions the account still holds (self.cloud_versions of them, newest
+        first) of designs, a deque of (hub, project, folders, current DataFile) that is emptied on
+        the way. Returns the Trouble that ends the run, or None.
+
+        Called once every current version had its turn. A version that fails is a failed item and
+        the next one follows, however many fail in a row: only a problem with the output folder or
+        Fusion's memory ends the run. A design whose versions cannot be listed is counted in
+        run_info['versions_unlisted'] and tried again on the next run. limit: the run's limit,
+        which the versions exported count toward."""
+        self.forget_positions()
+        saved = {}  # (cloud id, version) -> the entries that may hold it
+        for entry in self.manifest['entries']:
+            if entry.get('kind', 'design') in DESIGN_KINDS:
+                saved.setdefault((str(entry.get('id')), entry.get('version')), []).append(entry)
+        # Earlier versions get their .f3d and STEP only.
+        formats, copies = self.design_formats, self.linked_copies
+        self.design_formats, self.linked_copies = [], None
+        total, number = len(designs), 0
+        try:
+            while designs:
+                item = designs.popleft()
+                number += 1
+                current = item[3]
+                if cancelled():
+                    self.run_info.update(cancelled=True, canceled=True)
+                    return None
+                show(item, current.name, number)
+                try:
+                    files = self.wanted_versions(current, saved, counts)
+                except Exception as error:
+                    self.run_info['versions_unlisted'] = self.run_info.get('versions_unlisted', 0) + 1
+                    self.log('could not list the versions of %s: %s' % (
+                        self.item_key(*item[:2], current), str(error) or type(error).__name__))
+                    continue
+                for version, file in files:
+                    if limit is not None and counts['exported'] + counts.get('versions', 0) >= limit:
+                        self.run_info['limit_reached'] = True
+                        return None
+                    if cancelled():
+                        self.run_info.update(cancelled=True, canceled=True)
+                        return None
+                    show(item, '%s v%d' % (current.name, version), number)
+                    problem = None
+                    try:
+                        self.export_version(item, file, version, saved, counts)
+                    except DesignCanceled:
+                        self.run_info.update(cancelled=True, canceled=True)
+                        return None
+                    except Trouble as error:
+                        problem = error.with_traceback(None)
+                    except OSError as error:  # writing the manifest or log
+                        problem = self.trouble(error)
+                        if problem is None:
+                            raise
+                    if problem is not None:
+                        last = problem.error or ''
+                        self.log('trouble: ' + problem.reason + ' ' + last)
+                        if not on_trouble or on_trouble(problem.reason, last) != 'retry':
+                            self.run_info.update(stopped_reason=problem.reason, stopped_code=problem.code)
+                            return problem
+                    stopping = after()
+                    if stopping is not None:
+                        return stopping
+            return None
+        finally:
+            self.design_formats, self.linked_copies = formats, copies
+
+    def wanted_versions(self, current, saved, counts):
+        """[(number, DataFile), ...]: the earlier versions of a design still to export, newest
+        first; the others wanted are counted as up to date. The account is asked for the list
+        (DataFile.versions) only when one of the numbers just below the current one is not in the
+        folder: with all of those there, they are the newest there can be."""
+        newest, identity = int(current.versionNumber), str(current.id)
+        amount = newest - 1 if self.cloud_versions == CLOUD_ALL else min(self.cloud_versions, newest - 1)
+        known = {}
+
+        def there(number):
+            if number not in known:
+                known[number] = self.version_saved(saved.get((identity, number)) or ())
+            return known[number]
+
+        numbers = list(range(newest - 1, newest - 1 - amount, -1))
+        files = {}
+        if not all(there(number) for number in numbers):
+            for file in call('listing', lambda: read_list(lambda: collection(current.versions))):
+                number = int(file.versionNumber)
+                if number < newest:
+                    files.setdefault(number, file)
+            numbers = sorted(files, reverse=True)[:amount]
+        missing = [(number, files[number]) for number in numbers if not there(number)]
+        if len(numbers) > len(missing):
+            counts['versions_up_to_date'] = counts.get('versions_up_to_date', 0) + len(numbers) - len(missing)
+        return missing
+
+    def version_saved(self, entries):
+        """Whether one of entries (all of one version of one design) has its files in the folder:
+        exported from the account, or exported while it was the current version and since kept, or
+        moved to the Older versions folder."""
+        for entry in entries:
+            if entry.get('status') == MOVED:
+                # Size only: moved files are never checked again, and hashing them all on every
+                # run would cost more than the run itself.
+                roles = set()
+                for info in entry.get('moved_files') or []:
+                    try:
+                        if info.get('moved_to') and (os.stat(long_path(self.root / info['moved_to'])).st_size
+                                                     == info.get('bytes')):
+                            roles.add(checks.file_role(info))
+                    except OSError:
+                        pass
+                if (not self.archive or ROLE_ARCHIVE in roles) and (not self.step or ROLE_STEP in roles):
+                    return True
+            elif self.valid(entry):
+                if self.refreshed:
+                    self.record(entry)
+                return True
+        return False
+
+    def export_version(self, item, file, version, saved, counts):
+        """Export one earlier version (file: its DataFile) of a design; its entry has kind VERSION.
+        Raises Trouble when the run must stop."""
+        hub, project, folders, current = item
+        began = self.clock()
+        held = saved.setdefault((str(current.id), version), [])
+        old = next((entry for entry in held if entry.get('kind') == VERSION), None)
+        # The key of a design's own entry, and what it is: the same version may also have been
+        # exported while it was the current one.
+        key = old['key'] if old is not None else json.dumps(
+            [str(hub.id), str(project.id), str(current.id), version, VERSION])
+        entry = dict(key=key, kind=VERSION, hub=hub.name, project=project.name, path=list(folders),
+                     name=current.name, id=str(current.id), version=version, date=getattr(file, 'dateModified', None),
+                     files=list(old.get('files') or []) if old is not None else [], status='skipped', error=None,
+                     attempts=0)
+        before = list(entry['files'])
+        owned = {info['path'] for info in before if info.get('path')}
+        self.log('exporting ' + key)
+        stem = []
+
+        def destination():
+            if not stem:  # once: the second attempt writes over the first
+                stem.append(self.version_destination(item, version, owned))
+            return stem[0]
+        trouble = self.export_design(hub, project, folders, file, entry, key, owned,
+                                     any(checks.file_role(info) == ROLE_ARCHIVE for info in before), destination)
+        if entry['status'] != 'done':
+            # What an attempt left at names that were free goes; files of an earlier run stay recorded.
+            for path in (str(stem[0]) + suffix for suffix in ('.f3d', '.step')) if stem else ():
+                if Path(path).relative_to(self.root).as_posix() not in owned:
+                    try:
+                        os.unlink(long_path(path))
+                    except OSError:
+                        pass
+            entry['files'] = before
+        took = self.clock() - began
+        if took > SLOW_SECONDS:
+            entry['slow_seconds'] = int(round(took))
+            entry['step_seconds'] = {name: round(seconds, 1) for name, seconds in self.phases.items()}
+            self.run_info['slow'] = self.run_info.get('slow', 0) + 1
+        self.log('timing %s %s' % (key, self.phases.line()))
+        self.phases.clear()
+        self.log(entry['status'] + ' ' + key)
+        if old is not None:
+            self.replace_entry(old, entry)
+            held.remove(old)
+        else:
+            self.manifest['entries'].append(entry)
+            self.forget_positions()
+        held.append(entry)
+        count = count_key(entry, entry['status'])
+        counts[count] = counts.get(count, 0) + 1
+        if trouble is not None:
+            raise trouble
+        self.record(entry)
+
+    def version_destination(self, item, version, owned):
+        """The stem (path without extension) of an earlier version: the current version's own, with
+        its number, inside the Older versions folder; with " (2)", " (3)"... when a file is there
+        already that is not this item's. With files from an earlier run (owned), theirs."""
+        if owned:
+            return Path(os.path.splitext(str(self.root / min(owned)))[0])
+        hub, project, folders, current = item
+        ending = ' v%d' % int(current.versionNumber)
+        for short in (False, True):
+            path = self.destination(hub, project, folders, current, short=short)[0].relative_to(self.root)
+            base = self.root / OLDER_FOLDER / path.parent / (path.name[:-len(ending)] + ' v%d' % version)
+            if too_long(str(base) + ' (99).step', self.platform):
+                continue
+            os.makedirs(long_path(base.parent), exist_ok=True)
+            stem, number = base, 1
+            while any(os.path.lexists(long_path(str(stem) + suffix)) for suffix in ('.f3d', '.step')):
+                number += 1
+                stem = base.with_name('%s (%d)' % (base.name, number))
+            return stem
+        raise ValueError('The export path is too long even when shortened; choose a shorter output folder.')
 
     def build_bundles(self, cancelled, progress):
         """The .f3z beside each assembly (f3z.Builder), once the run's exports are known;
@@ -2766,7 +3032,7 @@ class Exporter:
             entry.update(references_unreadable=True, references_error=problems[0])
             self.log('could not read the links of ' + entry['key'] + ': ' + problems[0])
 
-    def export_design(self, hub, project, folders, file, entry, key, owned=(), had_archive=False):
+    def export_design(self, hub, project, folders, file, entry, key, owned=(), had_archive=False, place=None):
         """Write a design's .f3d and (when self.step) its STEP (two attempts); the Trouble that stops the
         run, or None. A STEP Fusion would not write leaves the .f3d done, with a warning. Without
         self.archive only the STEP is written (and must be: else the design failed), unless
@@ -2775,13 +3041,19 @@ class Exporter:
         A design with links (see links()) that fails to open or export gets the plain reason
         link_reason() in error, and Fusion's own message in fusion_error: the usual cause is a
         linked design that was deleted, moved, or cannot be read. The export is attempted as
-        for any design; only the reason differs."""
+        for any design; only the reason differs.
+
+        place() gives the stem of an earlier version (export_version), instead of destination().
+        Its links are not recorded: an earlier version is no part of the link map."""
         phases = self.phases
         phases.start()
         begin = getattr(self.adapter, 'begin_step', None)
         if begin is not None:
             begin('references')
-        self.links(file, entry)
+        if place is None:
+            self.links(file, entry)
+        else:
+            entry['has_references'] = reference_facts(file)['has_references']
         phases.lap('references')
         self.design_archive = bool(self.archive or had_archive)
         for attempt in range(2):
@@ -2792,8 +3064,11 @@ class Exporter:
                          'up_axis', 'up_axis_error'):
                 entry.pop(fact, None)  # an earlier attempt's (or run's)
             try:
-                stem, facts = self.destination(hub, project, folders, file, owned=owned)
-                entry.update(facts)
+                if place is None:
+                    stem, facts = self.destination(hub, project, folders, file, owned=owned)
+                    entry.update(facts)
+                else:
+                    stem = place()
                 written = self.export_checked(file, stem, entry)
                 roles = [(path, design_role(path)) for path in written]
                 archives = [path for path, role in roles if role == ROLE_ARCHIVE]
@@ -2918,7 +3193,8 @@ class Exporter:
         self.adapter.design_formats = self.design_formats
         before = cloud_state(file)
         try:
-            return kept + self.adapter.export(file, stem)
+            write = self.adapter.export_version if entry.get('kind') == VERSION else self.adapter.export
+            return kept + write(file, stem)
         finally:
             details = getattr(self.adapter, 'details', None) or {}
             if details.get('links_broken'):

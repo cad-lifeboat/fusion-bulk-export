@@ -18,6 +18,8 @@ counts holds result run counts, falling back to the last manifest run.
 counts.moved counts designs moved this run (relocated without exporting again; they also count in up_to_date).
 move_errors counts design entries with relocate_error or rename_error, once per entry,
 including older versions; error text is omitted.
+counts.versions and counts.versions_up_to_date count earlier versions from the account; groups.versions
+counts their entries.
 renamed counts up-to-date designs whose exported files followed a changed name;
 these designs also count in up_to_date, with no export.
 groups counts manifest entries by kind and status, including journal entries.
