@@ -97,16 +97,30 @@ def friendly(error):
     return None
 
 
-# A path (from a separator or drive letter up to a quote or the end of the line) and quoted
-# text: either may hold user, hub, project, or design names.
-PATH = re.compile(r'(?:\b[A-Za-z]:)?[\\/][^\'"\n]*')
+# A path (from a separator or drive letter to the end of the line) and quoted text: either may
+# hold user, hub, project, or design names. A path runs to the end of the line, quotes included,
+# because a stray apostrophe in a name would otherwise end it early. A separator right after a
+# word (an unquoted name such as Some Name/part.f3d) means the name before it is part of the path
+# and may hold spaces: everything from the start of that clause (after ": " or a new line) goes.
+PATH = re.compile(r'(?:\b[A-Za-z]:)?[\\/][^\n]*')
 QUOTED = re.compile(r"'[^'\n]*'|\"[^\"\n]*\"")
 OWN_CODE = ('fusion_bulk_export', 'FusionBulkExport.py')
+AFTER_NAME = re.compile(r'[^\s(\[=,;<>]$')
+
+
+def mask_line(line):
+    found = PATH.search(line)
+    if found is None:
+        return line
+    start = found.start()
+    if start and AFTER_NAME.search(line[:start]) and not line[:start].endswith('<...>'):
+        start = line.rfind(': ', 0, start) + 2 if line.rfind(': ', 0, start) >= 0 else 0
+    return line[:start] + '<path>'
 
 
 def mask(text):
     """text without paths or quoted parts (they become <path> and <...>)."""
-    return PATH.sub('<path>', QUOTED.sub('<...>', str(text)))
+    return '\n'.join(mask_line(line) for line in QUOTED.sub('<...>', str(text)).split('\n'))
 
 
 def message_of(error):
