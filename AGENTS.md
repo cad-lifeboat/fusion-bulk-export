@@ -75,6 +75,7 @@ Below, `python3` means `py` on Windows and `OUT` is the output folder.
    and trailing whitespace). Moved or deleted older versions are not checked. Check diagnostics omit
    private paths unless `--names` is given. NOTE lines (a STEP missing bodies) are not failures;
    failed exports make this command exit 1.
+   `check OUT --json` gives the same counts as one JSON object (`docs/check-json.md`), useful for reporting counts.
    Check reports a missing-files count; report the count only. Run the export again to restore missing files.
 8. **The rest.**
    - **Hundreds of designs or more: one project at a time.** Tell the person, then run

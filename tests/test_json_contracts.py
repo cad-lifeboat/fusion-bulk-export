@@ -45,6 +45,14 @@ class JsonContractTests(unittest.TestCase):
                     self.assertTrue({'moved', 'renamed'} <= written, 'Needs a moves fixture')
                     self.assertTrue(any(v.get('move_errors') for v in self.samples['status']))
 
+    def test_status_and_check_docs_link_each_other(self):
+        status = (ROOT / "docs" / "status-json.md").read_text(encoding="utf-8")
+        check = (ROOT / "docs" / "check-json.md").read_text(encoding="utf-8")
+        self.assertIn("(check-json.md)", status)
+        self.assertIn("(status-json.md)", check)
+        self.assertIn("## Which one to use", status)
+        self.assertIn("## Which one to use", check)
+
     def test_job_status_json(self):
         self.check_contract('job-status', 'job-status.schema.json')
 
