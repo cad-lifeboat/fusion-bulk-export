@@ -1,0 +1,1 @@
+- `bundle --json` prints the .f3z counts (built, already up to date, not built, and why as fixed codes) as one JSON object with no names or paths; see `docs/bundle-json.md`.

@@ -1518,36 +1518,68 @@ def assemblies_line(manifest):
     return 'Note: ' + note if note else None
 
 
-def bundle(output, older_versions='move'):
+def bundle(output, older_versions='move', facts=None):
     """Build an .f3z beside each assembly's .f3d in an export folder, without Fusion (f3z.py):
     counts only. 0 when done (also when some could not be built: the report says why), 1 when
-    the folder cannot be used now."""
+    the folder cannot be used now. A dict passed as facts is filled with the counts for --json
+    (error: a fixed code when the folder cannot be used)."""
     f3z = package_module('f3z')
     lock = package_module('lock')
     if not (output / 'manifest.json').is_file():
         print('Nothing to bundle: no manifest.json in ' + str(output)
               + '. Run export into this folder before building bundles.')
+        if facts is not None:
+            facts['error'] = 'no_export_record'
         return 1
     try:
         with check_progress('bundle') as completed:
             def assembly_done():
                 completed[0] += 1
-            tally = f3z.bundle_folder(output, older_versions, completed=assembly_done)
+            reasons = {}
+            tally = f3z.bundle_folder(output, older_versions, completed=assembly_done, reasons=reasons)
     except KeyboardInterrupt:
         print('Stopped. The finished .f3z files are kept; run it again for the rest.', flush=True)
+        if facts is not None:
+            facts['error'] = 'interrupted'
         return INTERRUPTED
     except lock.FolderBusy:
         print('Another export is using this folder; run this again once it has finished.')
+        if facts is not None:
+            facts['error'] = 'folder_busy'
         return 1
     except (OSError, ValueError) as error:
         print('Could not build the .f3z files: %s' % (getattr(error, 'strerror', None) or type(error).__name__))
+        if facts is not None:
+            facts['error'] = 'unknown_manifest' if isinstance(error, ValueError) else 'not_writable'
         return 1
+    if facts is not None:
+        facts.update(tally, reasons=reasons, previous_moved=tally.get('moved', 0), previous_kept=tally.get('kept', 0),
+                     previous_replaced=tally.get('removed', 0))
     for line in f3z.tally_lines(tally):
         print(line)
     if not tally.get('assemblies'):
         print('No assemblies with inserted designs in this folder: nothing to build.')
     print('The .f3d files Fusion wrote are unchanged. Report: ' + str(output / 'index.html'))
     return 0
+
+
+BUNDLE_JSON_KEYS = ('assemblies', 'built', 'up_to_date', 'not_built', 'without_roles',
+                    'previous_moved', 'previous_kept', 'previous_replaced')
+
+
+def bundle_json(output, older_versions='move'):
+    """bundle --json: one object of counts on stdout (also for an error); the text lines are left out."""
+    facts = {}
+    with contextlib.redirect_stdout(io.StringIO()):
+        code = bundle(output, older_versions, facts)
+    result = dict((key, facts.get(key, 0)) for key in BUNDLE_JSON_KEYS)
+    result['stopped'] = bool(facts.get('cancelled'))
+    reasons = facts.get('reasons') or {}
+    result['reasons'] = dict((key, reasons[key]) for key in sorted(reasons))
+    result['error'] = facts.get('error')
+    result['exit_code'] = code
+    print(json.dumps(result, sort_keys=True, allow_nan=False))
+    return code
 
 
 def reset(installed):
@@ -1754,6 +1786,8 @@ def build_parser():
             p.add_argument('--strict', action='store_true',
                            help='count a STEP file missing bodies as a problem, not a note')
         if command == 'bundle':
+            p.add_argument('--json', action='store_true',
+                           help='print counts only as one JSON object (no names or paths)')
             p.add_argument('--older-versions', choices=('move', 'keep', 'delete'), default='move',
                            help='what happens to an .f3z built earlier that is replaced because a design in it '
                                 'changed (only if unchanged since it was built): move (the default) to the "Older '
@@ -1850,6 +1884,8 @@ def main(argv=None):
             return check_json(check_output(args.output), args.strict)
         return check(check_output(args.output), args.names, args.strict)
     if args.command == 'bundle':
+        if args.json:
+            return bundle_json(check_output(args.output), args.older_versions)
         return bundle(check_output(args.output), args.older_versions)
     if args.command == 'stop':
         output = check_output(args.output)
