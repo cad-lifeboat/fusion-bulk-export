@@ -191,7 +191,9 @@ Below, `python3` means `py` on Windows and `OUT` is the output folder.
   export (another Fusion, or a job). Wait for it; do not delete the lock while it runs.
 - **Folders that could not be read** (counted in `status` as `discovery_errors`): a
   project or folder the account cannot open (permissions, deleted, offline). They are
-  skipped; report how many, not which.
+  skipped; report how many, not which. A folder with single files Fusion could not read
+  counts too; `unreadable_items` ("Unreadable items: N") says how many were left out. Then the
+  export is not complete: run it again to try them, and report the counts.
 - **Not supported** ("N files can't be exported by an add-in (electronics)"):
   electronics while `--electronics` is off (or on a Fusion from before May 2026) and other
   Fusion-only types that an add-in cannot export (safely).

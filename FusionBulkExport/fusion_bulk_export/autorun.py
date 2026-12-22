@@ -82,8 +82,9 @@ import traceback
 import adsk
 import adsk.core
 
-from .core import (LINK_RECIPES, OLDER_MOVE, OLDER_VERSIONS, Exporter, FolderPath, Listing, Selection, atomic_write,
-                   collection, link_recipe, now, read_list, reference_facts, select_projects, walk)
+from .core import (LINK_RECIPES, OLDER_MOVE, OLDER_VERSIONS, Exporter, FileFacts, FolderPath, ItemsUnreadable,
+                   Listing, Place, Selection, atomic_write, collection, link_recipe, note_unreadable, now,
+                   read_item, read_list, readable, reference_facts, select_projects, unreadable_items, walk)
 from .fusion import FusionAdapter
 from .stalls import call
 from .names import long_path
@@ -224,6 +225,19 @@ TOOL_LIBRARIES_ONLY = 'only'  # the job's "tool_libraries": only them, no design
 FIND_LOG_EVERY = 50  # folders listed between progress lines while a folder id is looked for
 
 
+def passed_over(error):
+    """readable()'s on_error while a chosen project or folder is looked for: an item that cannot be
+    read cannot be matched. When the chosen one is not found, the search says so; an unreadable
+    item inside what was chosen is reported by the walk."""
+
+
+def projects_by_id(data):
+    """{project id: project} of every hub."""
+    return {identity: project for hub in read_list(lambda: collection(data.dataHubs))
+            for project, identity in readable(read_list(lambda: collection(hub.dataProjects)),
+                                              lambda project: str(project.id), passed_over)}
+
+
 def find_folder(folder, identity, path=(), listed=None):
     """The path below folder to the subfolder with this id, or None: a segment per folder,
     {"id": ..., "name": ...} where the folder has an id (so the path picks exactly that folder,
@@ -241,10 +255,9 @@ def find_folder(folder, identity, path=(), listed=None):
         adsk.doEvents()
         if listed is not None:
             listed(count)
-        for child in children:
-            child_id = getattr(child, 'id', None)
-            segment = child.name if child_id is None else dict(id=str(child_id), name=child.name)
-            if child_id is not None and str(child_id) == identity:
+        for child, place in readable(children, Place, passed_over):
+            segment = place.name if place.id is None else dict(id=str(place.id), name=place.name)
+            if place.id is not None and str(place.id) == identity:
                 return where + [segment]
             queue.append((child, where + [segment]))
     return None
@@ -259,8 +272,7 @@ def validate_folder_names(data, selection):
     wanted = getattr(selection, 'folder_names', None) or {}
     if not wanted:
         return
-    projects = {str(p.id): p for h in read_list(lambda: collection(data.dataHubs))
-                for p in read_list(lambda: collection(h.dataProjects))}
+    projects = projects_by_id(data)
     children = {}
     for project_id, paths in wanted.items():
         if project_id not in projects:
@@ -274,7 +286,8 @@ def validate_folder_names(data, selection):
                     if key not in children:
                         children[key] = (parent, read_list(lambda: collection(parent.dataFolders)))
                         adsk.doEvents()
-                    matches.extend(child for child in children[key][1] if child.name == segment)
+                    matches.extend(child for child, name in readable(children[key][1], lambda child: child.name,
+                                                                     passed_over) if name == segment)
                 if not matches:
                     raise NotFound('A requested folder path was not found; use inventory to check its current name or id')
                 parents = matches
@@ -287,8 +300,7 @@ def resolve_folder_ids(data, selection, log=None):
     wanted = getattr(selection, 'folder_ids', None) or {}
     if not wanted:
         return
-    projects = {str(project.id): project for hub in read_list(lambda: collection(data.dataHubs))
-                for project in read_list(lambda: collection(hub.dataProjects))}
+    projects = projects_by_id(data)
     for project_id, identities in wanted.items():
         if project_id not in projects:
             raise NotFound('Project %s was not found' % project_id)
@@ -316,7 +328,8 @@ def select_hubs(data, hubs):
     """Data view holding only the hubs with these ids (all their projects); NotFound when one is
     not in the account."""
     wanted = [str(hub) for hub in hubs]
-    present = set(str(hub.id) for hub in read_list(lambda: collection(data.dataHubs)))
+    present = {identity for _, identity in readable(read_list(lambda: collection(data.dataHubs)),
+                                                    lambda hub: str(hub.id), passed_over)}
     missing = [hub for hub in wanted if hub not in present]
     if missing:
         raise NotFound('%d of %d hub ids were not found' % (len(missing), len(wanted)))
@@ -390,12 +403,25 @@ def design_list(data, identities, include_references=True, log=None):
     include_references also every design they link to (DataFile.childReferences, recursively, each
     once, at its current version). Returns (view, number of designs). NotFound when a listed id is
     not in the account; a linked design that cannot be found is left out (the assembly records
-    the link, with no exported file)."""
+    the link, with no exported file). A design Fusion finds but cannot place (its id, project, or
+    folders cannot be read) is left out too: the view's left_out counts them for the walk to report."""
     requested = [str(identity) for identity in identities]
     queue = list(requested)
     seen, missing, unreadable, linked_missing = set(), [], 0, 0
     hubs = {}  # hub id -> (hub, {project id: (project, root _Folder)})
+    unplaced = []
     count = 0
+
+    def placed(file):
+        identity = str(file.id)
+        hub, project, path = place_of(data, file)
+        hub_id, project_id = str(hub.id), str(project.id)
+        known = hubs.get(hub_id) or (Place(hub), {})
+        if project_id not in known[1]:
+            known[1][project_id] = (Place(project), _Folder())
+        hubs[hub_id] = known
+        return identity, hub_id, project_id, path
+
     while queue:
         identity = queue.pop(0)
         if identity in seen:
@@ -409,10 +435,13 @@ def design_list(data, identities, include_references=True, log=None):
             else:
                 linked_missing += 1
             continue
-        seen.add(str(file.id))
-        hub, project, path = place_of(data, file)
-        projects = hubs.setdefault(str(hub.id), (hub, {}))[1]
-        folder = projects.setdefault(str(project.id), (project, _Folder()))[1]
+        try:
+            file_id, hub_id, project_id, path = read_item(file, placed)
+        except ItemsUnreadable as error:
+            unplaced.append(error)
+            continue
+        seen.add(file_id)
+        folder = hubs[hub_id][1][project_id][1]
         for name, folder_id in zip(path, path.ids):
             folder = folder.children.setdefault(folder_id or ('name:' + name), _Folder(name, folder_id))
         folder.files.append(file)
@@ -440,6 +469,7 @@ def design_list(data, identities, include_references=True, log=None):
         views.append(hub_view)
     view = _View()
     view.dataHubs = Listing(views)
+    view.left_out = [([], ItemsUnreadable(str(unplaced[0]), len(unplaced)))] if unplaced else []
     return view, count
 
 
@@ -507,7 +537,7 @@ def inventory(data, log, stop=lambda: False, output=None):
         return stopped
 
     def unreadable(where, error):
-        errors.append(dict(path=where, error=str(error)))
+        note_unreadable(errors, where, error)
 
     def summary():
         # Keep counts as files arrive instead of rescanning every earlier project at
@@ -515,15 +545,18 @@ def inventory(data, log, stop=lambda: False, output=None):
         return dict(schema_id=INVENTORY_SCHEMA_ID, hubs=hubs, unreadable=errors, stopped=stopped,
                     counts=dict(counts, hubs=len(hubs), unreadable=len(errors)))
 
-    hub_list = read_list(lambda: collection(data.dataHubs))
-    for hub_number, hub in enumerate(hub_list, 1):
+    for where, error in getattr(data, 'left_out', None) or []:
+        unreadable(where, error)
+    hub_list = readable(read_list(lambda: collection(data.dataHubs)), Place, lambda error: unreadable([], error))
+    for hub_number, (_, hub) in enumerate(hub_list, 1):
         h = hubs.setdefault(str(hub.id), dict(name=hub.name, projects={}))
         try:
-            projects = read_list(lambda: collection(hub.dataProjects))
+            projects = read_list(lambda: collection(hub.source.dataProjects))
         except Exception as error:
             unreadable([hub.name], error)
             continue
-        for project_number, project in enumerate(projects, 1):
+        projects = readable(projects, Place, lambda error: unreadable([hub.name], error))
+        for project_number, (_, project) in enumerate(projects, 1):
             if cancelled():
                 break
             project_id = str(project.id)
@@ -538,9 +571,14 @@ def inventory(data, log, stop=lambda: False, output=None):
             file_count = 0
             view = _one_project(hub, project)
             for _, _, path, file in walk(view, unreadable, cancelled=cancelled):
-                item = dict(id=str(file.id), name=file.name, path=path, folder_ids=path.ids,
-                            extension=file.fileExtension, version=int(file.versionNumber))
-                if str(file.fileExtension).lower() == 'f3d':
+                try:
+                    facts = read_item(file, FileFacts)
+                except ItemsUnreadable as error:
+                    unreadable([hub.name, project.name] + path, error)
+                    continue
+                item = dict(id=str(facts.id), name=facts.name, path=path, folder_ids=path.ids,
+                            extension=str(facts.fileExtension or ''), version=int(facts.versionNumber))
+                if item['extension'].lower() == 'f3d':
                     problems = []
                     item.update(reference_facts(file, problems))  # properties of the file in hand: nothing is listed
                     if problems:
@@ -568,7 +606,7 @@ def inventory(data, log, stop=lambda: False, output=None):
 
 
 def _one_project(hub, project):
-    """Data view holding just this project, without listing the hub's projects again."""
+    """Data view holding just this project (both Places), without listing the hub's projects again."""
     hub_view = type('HubView', (), {})()
     hub_view.id, hub_view.name, hub_view.dataProjects = hub.id, hub.name, Listing([project])
     view = type('DataView', (), {})()
@@ -740,6 +778,7 @@ def run_settings(app, settings, beside, hooks=None):
             listing = inventory(data, log, stop=cancelled, output=output)
             log.result['counts'] = listing['counts']
             log.result['discovery_errors'] = len(listing['unreadable'])
+            log.result['unreadable_items'] = unreadable_items(listing['unreadable'])
             log.result['cancelled'] = log.result['canceled'] = bool(listing.get('stopped'))
         else:
             exporter = Exporter(output, FusionAdapter(app), error_callback=log.error)
@@ -771,6 +810,7 @@ def run_settings(app, settings, beside, hooks=None):
                               stopped_reason=info.get('stopped_reason'), stopped_code=info.get('stopped_code'),
                               low_space=info.get('low_space'), free_bytes=info.get('free_bytes'),
                               discovery_errors=len(info['discovery_errors']),
+                              unreadable_items=unreadable_items(info['discovery_errors']),
                               bytes=sum(f['bytes'] for e in exporter.manifest['entries']
                                         if e['status'] == 'done' for f in e['files']),
                               memory=info.get('memory'), gc=info.get('gc'), memory_rule=info.get('memory_rule'),

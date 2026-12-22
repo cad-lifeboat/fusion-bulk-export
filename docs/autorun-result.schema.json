@@ -83,6 +83,10 @@
     "discovery_errors": {
       "type": "integer"
     },
+    "unreadable_items": {
+      "type": "integer",
+      "minimum": 0
+    },
     "drawing_formats": {
       "type": [
         "array",

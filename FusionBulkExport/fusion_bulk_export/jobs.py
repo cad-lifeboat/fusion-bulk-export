@@ -70,6 +70,8 @@ EXIT_DONE, EXIT_FAILED, EXIT_MEMORY, EXIT_INTERRUPTED, EXIT_CANCELLED = 0, 1, 75
 WAITING = 'Waiting: another export is running in Fusion.'
 QUEUED = 'Queued.'
 # The plain line of each reason a job failed (counts and error types only: never a name or a path).
+# Added to a finished job's message when its result has discovery_errors.
+NOT_COMPLETE = 'Not complete: some folders or items could not be read; submit the job again to try them.'
 MESSAGES = {
     'folder_busy': 'Another export is using the output folder; submit the job again later.',
     'output_unusable': 'Fusion cannot create or write the output folder; use another folder.',
@@ -771,6 +773,8 @@ class Service:
             else:
                 message = self.done_message(counts, result)
                 progress['total'] = hooks.total if hooks.total is not None else found
+            if result.get('discovery_errors'):
+                message += ' ' + NOT_COMPLETE
         if inventory:
             listing = output / 'inventory.json'
             status['inventory'] = str(listing) if state == 'done' and os.path.isfile(long_path(listing)) else None
