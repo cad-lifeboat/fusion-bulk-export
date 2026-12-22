@@ -70,8 +70,11 @@ These hold for everything the exporter writes. A manifest can still be edited by
 must reject any path that breaks them rather than follow it.
 
 Within one folder the exporter never gives two items names that differ only in letter case or
-Unicode normalization (macOS and Windows treat those as the same file). A path may be 260 characters
-or longer (`long_path: true` on its entry); on Windows open it with the `\\?\` prefix.
+Unicode normalization (macOS and Windows treat those as the same file). On Windows, a file
+whose full path would be too long for Explorer is saved as `<hub>/<project>/<last folder>~1a2b/<name>`,
+with names cut if needed: read an item's Fusion folder from its `hub`, `project`, and `path` fields,
+never from its file's path. In a very long export folder a path can still be 260 characters or longer
+(`long_path: true` on its entry); on Windows open it with the `\\?\` prefix.
 
 The top of the export folder holds the hub folders, plus these reserved names that are never a
 hub: `Older versions/`, `Tool libraries/`, `manifest.json`, `manifest.journal`, `index.html`,

@@ -13,6 +13,7 @@
 """
 import hashlib
 import json
+from pathlib import Path
 import re
 import sys
 import unicodedata
@@ -42,6 +43,13 @@ WINDOWS_LIMIT = 259     # characters in a full path without the long-path prefix
 # longer root leaves too little room for even the shortened layout, and Windows' own tools stop
 # being able to open the folder.
 OUTPUT_ROOT_LIMIT = 200
+# Explorer and most Windows programs cannot open, copy, or unzip a file whose full path is over
+# WINDOWS_LIMIT. A new file's path is therefore kept shorter (compact): in the output folder with
+# room to be moved into "Older versions" later ("Older versions/", " (2)"), and in itself short
+# enough to be copied or unzipped into another folder with a path of up to 58 characters.
+WINDOWS_MOVE_ROOM = len(OLDER_FOLDER + '/') + len(' (2)')
+WINDOWS_RELATIVE_LIMIT = 200
+TAG_ROOM = len('~1a2b')
 WINDOWS_LONG_LIMIT = 32000
 MAC_LIMIT = 1023        # bytes in a full path on macOS
 OTHER_LIMIT = 4095
@@ -201,6 +209,59 @@ class Names:
         self.bases['/'.join(parts), 'file:' + str(entry['id'])] = entry['base']
         for name in entry_names(entry):
             taken.setdefault(fold(name), 'file:' + str(entry['id']))
+
+
+def compact(segments, base, ending, root, heads, limit=WINDOWS_NAME_LIMIT):
+    """(segments, base) for a file on Windows: as given while its path is short enough, else with
+    fewer and shorter folder names. segments: [(cleaned name, identity), ...] from root down;
+    ending: characters kept free after base; heads: how many leading folders always stay (hub,
+    project).
+
+    The folders after them become one, "<last folder's name>~1a2b", with a tag from that folder's
+    identity: the files of one folder that need it stay together, and two folders of one name stay
+    apart. Then the names themselves are cut. The manifest and the report keep the full names. As
+    given when nothing is short enough (a very long output folder); such files are reported."""
+    room = WINDOWS_LIMIT - windows_length(root) - 1
+    ending += TAG_ROOM
+
+    def length(parts, name):
+        return windows_length('/'.join([part for part, _ in parts] + [name])) + ending
+
+    def cut(name, identity, size):
+        short = clean(name, size)
+        return short, identity if short == name else 'short:' + identity
+
+    wanted = min(room - WINDOWS_MOVE_ROOM, WINDOWS_RELATIVE_LIMIT)
+    if length(segments, base) <= wanted:
+        return segments, base
+    parts, name = segments, base
+    for head, tail, stem in ((limit, 40, limit), (24, 24, 40), (12, 12, 24), (12, 8, 12)):
+        parts = [cut(part, identity, head) for part, identity in segments[:heads]]
+        if len(segments) > heads:
+            last, identity = segments[-1]
+            parts.append((clean(last, tail) + '~' + tag(identity), 'short:' + identity))
+        name = clean(base, stem)
+        if length(parts, name) <= wanted:
+            return parts, name
+    return (parts, name) if length(parts, name) <= room else (segments, base)
+
+
+def older_path(root, relative, platform=None):
+    """Where in the Older versions folder a file with this relative path goes: under the same path,
+    or on Windows, when that is too long for Explorer (a file saved by an earlier version of this
+    add-in), in one folder for all its folders, as compact does. The file's own name is kept."""
+    root, whole = Path(root), OLDER_FOLDER + '/' + relative
+    if (sys.platform if platform is None else platform) != 'win32':
+        return root / whole
+    parts = relative.split('/')
+    room = WINDOWS_LIMIT - len(' (2)')
+    if len(parts) > 3 and windows_length(root / whole) > room:
+        folder = clean(parts[-2], 40) + '~' + tag('/'.join(parts[:-1]))
+        for size in (WINDOWS_NAME_LIMIT, 12):
+            short = '/'.join([OLDER_FOLDER] + [clean(part, size) for part in parts[:2]] + [folder, parts[-1]])
+            if windows_length(root / short) <= room:
+                return root / short
+    return root / whole
 
 
 def absolute_path(path, pathmodule=None):

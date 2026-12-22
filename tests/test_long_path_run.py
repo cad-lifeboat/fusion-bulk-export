@@ -24,6 +24,12 @@ class Extended(str):
     """Stand-in for Windows' extended path prefix, usable on Linux."""
 
 
+class LongPaths(Exporter):
+    """Keeps every folder on Windows too, as where nothing shorter fits (a very long output folder)."""
+    def placed(self, hub, project, folders, base, suffixes):
+        return self.segments(hub, project, folders), base
+
+
 class Links(HTMLParser):
     def __init__(self):
         super().__init__()
@@ -71,19 +77,19 @@ class LongPathRunTests(unittest.TestCase):
                         stack.enter_context(patch.object(module, 'long_path', lambda path, real=module.long_path: Extended(real(path))))
                 for module, attribute in ((os, 'stat'), (builtins, 'open'), (io, 'open')):
                     stack.enter_context(patch.object(module, attribute, guard(getattr(module, attribute))))
-                exporter = Exporter(root, adapter)
+                exporter = LongPaths(root, adapter)
                 counts = exporter.run(data, step=False)
                 self.assertEqual(counts['exported'], 2)
                 paths = [info['path'] for entry in exporter.manifest['entries'] for info in entry['files']]
                 self.assertTrue(all(len(str(root / path)) > 260 for path in paths))
-                exporter = Exporter(root, adapter)
+                exporter = LongPaths(root, adapter)
                 counts = exporter.run(data, f3z_bundles=True)
                 self.assertIn('archive', adapter.keep_roles)
                 self.assertEqual(exporter.run_info['f3z']['built'], 1)
                 self.assertEqual(f3z.bundle_folder(root)['up_to_date'], 1)
                 self.assertEqual(checks.check_folder(root)['failed_checks'], 0)
                 assembly.versionNumber += 1
-                exporter = Exporter(root, adapter)
+                exporter = LongPaths(root, adapter)
                 exporter.run(data, f3z_bundles=True)
                 moved = [info for entry in exporter.manifest['entries'] for info in entry.get('moved_files', [])]
                 self.assertTrue(moved)

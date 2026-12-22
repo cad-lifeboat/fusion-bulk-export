@@ -239,8 +239,10 @@ Below, `python3` means `py` on Windows and `OUT` is the output folder.
   `inventory.json` has `has_references` and `references_out_of_date` per design.
   **"Warning: N designs whose links to other designs could not be read; they were exported all the same"** is a warning: Fusion raised on reading
   them, and the design was exported anyway; report the count.
-- **Windows paths 260 characters or more**: the result says how many items have one; they are
-  saved, but Explorer may not open them. A shorter OUT (such as `C:\FusionExport`) avoids it.
+- **Windows paths 260 characters or more**: Explorer cannot open these, so a file that would
+  get such a path is saved in one folder for all its folders, `<hub>/<project>/<last folder>~1a2b`;
+  `OUT/index.html` and the manifest's `path` give its full Fusion folder. If the result still says
+  that items have such a path, OUT is too long: a shorter one (such as `C:\FusionExport`) avoids it.
   OUT itself may be at most 200 characters on Windows; a longer one is refused in one line.
 - **"N designs could not be moved or renamed (a file in the way or in use); the next run tries again"**:
   report the count only. Have the person close programs using those files and check for
