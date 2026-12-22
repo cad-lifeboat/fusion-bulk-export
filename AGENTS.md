@@ -192,6 +192,9 @@ Below, `python3` means `py` on Windows and `OUT` is the output folder.
 - **Folders that could not be read** (counted in `status` as `discovery_errors`): a
   project or folder the account cannot open (permissions, deleted, offline). They are
   skipped; report how many, not which.
+- **"N designs were still being uploaded by Fusion and were left out."**: the person saved them
+  just before the export. It waits up to 60 seconds in all, then leaves them out. Report the
+  count, and run the same export again when Fusion has finished uploading.
 - **Not supported** ("N files can't be exported by an add-in (electronics)"):
   electronics while `--electronics` is off (or on a Fusion from before May 2026) and other
   Fusion-only types that an add-in cannot export (safely).

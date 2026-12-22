@@ -9,7 +9,7 @@ import adsk.core
 from . import errors, report
 from .core import Exporter, older_versions_choice
 from .fusion import FusionAdapter
-from .words import plural, live_step, slow_progress
+from .words import plural, live_step, slow_progress, uploads_waiting
 
 
 def open_exporter(output, adapter):
@@ -95,6 +95,8 @@ def describe(state):
     head = 'Project %d of %d' % (state['project'], state['projects'])
     if state['phase'] == 'listing':
         text = '%s, listing: %s\n%s so far' % (head, where, plural(state['design'], 'item'))
+        if state.get('uploading'):
+            text += '\n' + uploads_waiting(state['uploading'])
     else:
         what = 'file' if state.get('kind') == 'file' else 'design'
         text = '%s, %s %d: %s\n%s' % (head, what, state['design'], state['name'], where)

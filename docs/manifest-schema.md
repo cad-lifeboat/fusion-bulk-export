@@ -218,7 +218,7 @@ Fusion's `DataFile.childReferences` lists them:
 
 | Field | Type | Stable | Meaning |
 |---|---|---|---|
-| `id` | string | yes | The linked design's lineage URN (matches that design's entry `id`). |
+| `id` | string or null | yes | The linked design's lineage URN (matches that design's entry `id`). `null`: Fusion was still uploading the linked design; the next run reads the link again. |
 | `name` | string | yes | The linked design's name. |
 | `version` | integer | yes | The version of it this design uses. Absent when Fusion did not give it (folders exported before 0.3.5 recorded none until their next run). |
 | `path` | string or null | yes | Relative path of the linked design's **newest exported** `.f3d` in this folder (role `archive` of its newest `done` entry); `null` when it is not exported here. Recomputed at the end of every run. Never a path in `Older versions/`. |
@@ -302,6 +302,7 @@ One object per run, appended at its start. Stable fields:
 | `older_versions` | string | `move`, `keep` or `delete`. |
 | `limit_reached` | boolean | The run stopped at its design limit. |
 | `discovery_errors` | array | Folders that could not be read: `{path, error}`. |
+| `unfinished_uploads` | integer | Designs left out because Fusion was still uploading them; they have no entry. Absent when there were none. |
 
 Everything else in `runs[]` (`memory`, `gc`, `free_bytes`, `low_space`, `low_memory`,
 `journal_replayed`, `moved`, `removed`, `f3z`, `tool_libraries`, `slow`, `documents_*`, ...) is
@@ -325,7 +326,7 @@ An export folder is complete and settled when all of these hold:
    [job-protocol.md, export.lock](job-protocol.md#exportlock).
 2. `manifest.journal` is absent or empty.
 3. The last item of `runs` has `finished` set, `stopped_code: null`, no `error`,
-   `limit_reached` absent, and `canceled: false` (`cancelled: false` in runs up to 0.4.2).
+   `limit_reached` and `unfinished_uploads` absent, and `canceled: false` (`cancelled: false` in runs up to 0.4.2).
 4. For the newest version of every design (`kind: "design"`), `status` is `done`; no entry the
    reader cares about has `status: "failed"`.
 
@@ -569,6 +570,7 @@ are required on bundles as on file records. The narrative above explains stable 
 | `drawings_stuck` | boolean | optional | Drawing opening timed out; remaining drawings were skipped. |
 | `electronics_stuck` | boolean | optional | Electronics opening timed out; remaining electronics were skipped. |
 | `limit_reached` | boolean | optional | See limit_reached in the narrative above or its referenced object table. |
+| `unfinished_uploads` | integer | optional | Designs left out because Fusion was still uploading them. |
 | `discovery_errors` | array | optional | See discovery_errors in the narrative above or its referenced object table. |
 | `upgraded_schema` | integer | optional | Previous layout schema upgraded by this run. |
 | `designs` | boolean | optional | False for tool-library-only runs. |

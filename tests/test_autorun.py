@@ -69,7 +69,7 @@ class AutorunTests(unittest.TestCase):
         from fusion_bulk_export import errors, report, results
 
         original = core.Exporter.run
-        outcomes = ['finished', 'up_to_date', 'canceled', 'limited', 'failed',
+        outcomes = ['finished', 'up_to_date', 'uploading', 'canceled', 'limited', 'failed',
                     'unreadable', 'error', 'inventory', 'diagnostics', 'invalid', 'busy', *errors.NEXT_STEP]
         for outcome in outcomes:
             with self.subTest(outcome=outcome):
@@ -81,6 +81,8 @@ class AutorunTests(unittest.TestCase):
                     # Exercise the real serializers with every terminal run state.
                     info['discovery_errors'] = [dict(path='', error='unreadable')]
                     info['tool_libraries'] = dict(unreadable=[dict(location='', error='unreadable')])
+                    if outcome == 'uploading':
+                        info['unfinished_uploads'] = 1
                     if outcome == 'canceled':
                         info.update(canceled=True, cancelled=True)
                     elif outcome in errors.NEXT_STEP:
@@ -165,7 +167,7 @@ class AutorunTests(unittest.TestCase):
         self.assertNotIn('seconds_per_step', result)
         self.assertEqual(result['discovery_errors'], 0)
         self.assertEqual(result['counts'], dict(hubs=1, projects=2, files=4, designs=3, links_out_of_date=0,
-                                                links_unreadable=0, unreadable=0))
+                                                links_unreadable=0, unfinished_uploads=0, unreadable=0))
         listing = json.loads((self.output / 'inventory.json').read_text(encoding='utf-8'))
         self.assertEqual(list(listing)[0], 'schema_id')  # first, as in manifest.json
         self.assertEqual(listing['schema_id'], 'cad-export-inventory/1')

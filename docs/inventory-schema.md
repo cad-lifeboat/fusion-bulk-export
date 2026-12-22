@@ -100,7 +100,8 @@ One object per file in the account (its current version only; older versions are
 
 | Field | Type | Stable | Meaning |
 |---|---|---|---|
-| `id` | string | yes | The file's cloud id (`DataFile.id`). For a design this is its **lineage URN** (`urn:adsk.wipprod:dm.lineage:...`): the same for all its versions, the same as `manifest.json` `entries[].id`, and what a job's `designs` list takes. |
+| `id` | string or null | yes | The file's cloud id (`DataFile.id`); `null` while Fusion is still uploading the file (it has no lasting id yet). For a design this is its **lineage URN** (`urn:adsk.wipprod:dm.lineage:...`): the same for all its versions, the same as `manifest.json` `entries[].id`, and what a job's `designs` list takes. |
+| `unfinished_upload` | boolean | yes | Present (always `true`) only while Fusion is still uploading the file; list again when it has finished. |
 | `name` | string | yes | The file's name as Fusion lists it (a design's without `.f3d`). |
 | `path` | array of strings | yes | Folder names from the project root down to the file's folder (`[]` for the root). Names in Fusion, not names on disk. |
 | `folder_ids` | array of strings or null | yes | The id of each folder in `path`, in the same order (so the same length); `null` where Fusion gives a folder no id. The last one is the file's own folder: use it as `folder` in a job's `folders` (`{"project": project id, "folder": folder id}`) or with `--folder ID:id=FOLDER_ID` on the command line. `[]` for the root. |
@@ -143,6 +144,7 @@ nonnegative integers.
 | `designs` | integer | Of those, files with extension `f3d` (any case). |
 | `links_out_of_date` | integer | Designs with `references_out_of_date: true`. |
 | `links_unreadable` | integer | Designs with `references_unreadable: true`. |
+| `unfinished_uploads` | integer | Files with `unfinished_upload: true`. Absent in listings of older versions. |
 | `unreadable` | integer | Items in `unreadable`. |
 
 The same counts are in `autorun-result.json` `counts`. The job's status `message` gives

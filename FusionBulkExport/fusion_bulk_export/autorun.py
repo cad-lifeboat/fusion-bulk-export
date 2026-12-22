@@ -83,7 +83,7 @@ import adsk
 import adsk.core
 
 from .core import (LINK_RECIPES, OLDER_MOVE, OLDER_VERSIONS, Exporter, FolderPath, Listing, Selection, atomic_write,
-                   collection, link_recipe, now, read_list, reference_facts, select_projects, walk)
+                   collection, is_unfinished_upload, link_recipe, now, read_list, reference_facts, select_projects, walk)
 from .fusion import FusionAdapter
 from .stalls import call
 from .names import long_path
@@ -395,13 +395,16 @@ def design_list(data, identities, include_references=True, log=None):
     queue = list(requested)
     seen, missing, unreadable, linked_missing = set(), [], 0, 0
     hubs = {}  # hub id -> (hub, {project id: (project, root _Folder)})
-    count = 0
+    count = unfinished = 0
     while queue:
         identity = queue.pop(0)
         if identity in seen:
             continue
         seen.add(identity)
         adsk.doEvents()
+        if is_unfinished_upload(identity) and identity not in requested:
+            unfinished += 1  # a linked design still being uploaded: left out, and counted by the export
+            continue
         file = find_design(data, identity)
         if file is None:
             if identity in requested:
@@ -440,6 +443,7 @@ def design_list(data, identities, include_references=True, log=None):
         views.append(hub_view)
     view = _View()
     view.dataHubs = Listing(views)
+    view.unfinished_uploads = unfinished
     return view, count
 
 
@@ -487,13 +491,15 @@ def inventory(data, log, stop=lambda: False, output=None):
     progress_at = time.monotonic()
     progress_context = None
     file_count = 0
-    counts = dict(projects=0, files=0, designs=0, links_out_of_date=0, links_unreadable=0)
+    counts = dict(projects=0, files=0, designs=0, links_out_of_date=0, links_unreadable=0,
+                  unfinished_uploads=0)
 
     def count_file(item, delta=1):
         counts['files'] += delta
         counts['designs'] += delta * (item['extension'].lower() == 'f3d')
         counts['links_out_of_date'] += delta * bool(item.get('references_out_of_date'))
         counts['links_unreadable'] += delta * bool(item.get('references_unreadable'))
+        counts['unfinished_uploads'] += delta * bool(item.get('unfinished_upload'))
 
     def cancelled():
         nonlocal stopped, progress_at
@@ -538,8 +544,12 @@ def inventory(data, log, stop=lambda: False, output=None):
             file_count = 0
             view = _one_project(hub, project)
             for _, _, path, file in walk(view, unreadable, cancelled=cancelled):
-                item = dict(id=str(file.id), name=file.name, path=path, folder_ids=path.ids,
+                identity = str(file.id)
+                unfinished = is_unfinished_upload(identity)
+                item = dict(id=None if unfinished else identity, name=file.name, path=path, folder_ids=path.ids,
                             extension=file.fileExtension, version=int(file.versionNumber))
+                if unfinished:
+                    item['unfinished_upload'] = True
                 if str(file.fileExtension).lower() == 'f3d':
                     problems = []
                     item.update(reference_facts(file, problems))  # properties of the file in hand: nothing is listed
@@ -561,9 +571,10 @@ def inventory(data, log, stop=lambda: False, output=None):
     if output is not None:
         atomic_write(output / 'inventory.json', listing)
     counts = listing['counts']
-    log.write('inventory: %s, %s, %s, %s, %d unreadable'
+    log.write('inventory: %s, %s, %s, %s, %d unreadable%s'
               % (plural(counts['hubs'], 'hub'), plural(counts['projects'], 'project'), plural(counts['files'], 'file'),
-                 plural(counts['designs'], 'design'), counts['unreadable']))
+                 plural(counts['designs'], 'design'), counts['unreadable'],
+                 ', %d still being uploaded' % counts['unfinished_uploads'] if counts['unfinished_uploads'] else ''))
     return listing
 
 
@@ -775,6 +786,8 @@ def run_settings(app, settings, beside, hooks=None):
                                         if e['status'] == 'done' for f in e['files']),
                               memory=info.get('memory'), gc=info.get('gc'), memory_rule=info.get('memory_rule'),
                               memory_guard=info.get('memory_guard', 'on'), low_memory=bool(info.get('low_memory')))
+            if info.get('unfinished_uploads'):
+                log.result['unfinished_uploads'] = info['unfinished_uploads']
             if info.get('step_designs', 0) > 0:
                 log.result['seconds_per_step'] = {
                     step: round(seconds / info['step_designs'], 1)

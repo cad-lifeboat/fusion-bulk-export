@@ -77,7 +77,8 @@ class InventoryTests(unittest.TestCase):
             [fake.folder('Outer', identity='outer', folders=[
                 fake.folder('Inner', files=[
                     fake.File(identity='drawing', extension='f2d'),
-                    fake.File(identity='upload', extension='pdf')])]), broken])
+                    fake.File(identity='upload', extension='pdf'),
+                    fake.File(identity='C:/Users/someone/_Part.f3d')])]), broken])
         data.dataHubs.items.extend([
             NS(id='empty', name='Empty', dataProjects=fake.Collection()),
             NS(id='lost', name='Unavailable', dataProjects=None)])
@@ -127,6 +128,7 @@ class InventoryTests(unittest.TestCase):
             'counts': [result['counts']],
         }
         types = {'string': lambda v: isinstance(v, str),
+                 'string or null': lambda v: v is None or isinstance(v, str),
                  'object': lambda v: isinstance(v, dict),
                  'array': lambda v: isinstance(v, list),
                  'boolean': lambda v: type(v) is bool,

@@ -5,6 +5,7 @@ import errno
 import gc
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -363,6 +364,72 @@ def read_list(read):
     return list(read())
 
 
+def is_unfinished_upload(identity):
+    """Whether a cloud file's id is not its lasting one yet: while Fusion is still uploading a file
+    that was just saved, DataFile.id is the path of a file in Fusion's local cache (it holds the
+    person's user name). Such an id must never be recorded, and is another one after the upload."""
+    text = str(identity)
+    return ('/' in text or '\\' in text) and not text.startswith('urn:')
+
+
+UPLOAD_CHECK_SECONDS = 5   # between two listings of a folder that holds an unfinished upload
+UPLOAD_WAIT_SECONDS = 60   # waited in one run in total, over all folders
+UPLOAD_SLICE_SECONDS = 0.25  # how often Stop is looked at meanwhile
+
+
+class UploadWait:
+    """What a run does about files Fusion is still uploading (is_unfinished_upload): their folder
+    is listed again until they have their lasting id or the run's waiting time is used up; those
+    still unfinished are left out and counted, never named.
+
+    waiting(count) is told how many are waited for (0: no longer). settled(hub, project, path,
+    files) gets each folder's files with a lasting id before anything is done with them.
+    over() is true once the run wants no more folders (its limit is reached)."""
+    def __init__(self, cancelled, waiting, settled, over):
+        self.cancelled, self.waiting, self.settled, self.over = cancelled, waiting, settled, over
+        self.left = UPLOAD_WAIT_SECONDS
+        self.left_out = 0
+        self.canceled = False
+
+    def pause(self):
+        """Wait until the next listing; False when the person stopped the run."""
+        began = time.monotonic()
+        length = min(UPLOAD_CHECK_SECONDS, self.left)
+        for _ in range(math.ceil(length / UPLOAD_SLICE_SECONDS)):
+            let_fusion_work()
+            if self.cancelled():
+                self.canceled = True
+                return False
+            time.sleep(UPLOAD_SLICE_SECONDS)
+        self.left -= max(length, time.monotonic() - began)
+        return True
+
+    def files(self, hub, project, path, files, read):
+        """files without those still being uploaded, after waiting for them; read() lists the
+        folder again."""
+        unfinished = sum(is_unfinished_upload(file.id) for file in files)
+        over = bool(unfinished) and self.over()
+        if unfinished and not over and self.left > 0 and not self.canceled:
+            while unfinished and self.left > 0:
+                self.waiting(unfinished)
+                if not self.pause():
+                    break
+                began = time.monotonic()
+                try:
+                    files = call('listing', lambda: list(read()))
+                except Exception:
+                    pass  # Fusion can fail to list a folder during an upload: asked again after the next pause
+                self.left -= time.monotonic() - began
+                unfinished = sum(is_unfinished_upload(file.id) for file in files)
+            self.waiting(0)
+        if unfinished:
+            files = [file for file in files if not is_unfinished_upload(file.id)]
+            if not over:
+                self.left_out += unfinished
+        self.settled(hub, project, path, files)
+        return files
+
+
 def let_fusion_work():
     try:
         import adsk
@@ -383,12 +450,16 @@ class FolderPath(list):
         return FolderPath(list(self) + [folder.name], self.ids + [None if identity is None else str(identity)])
 
 
-def walk(data, on_error=None, selection=None, visiting=None, prepare=None, name_limit=NAME_LIMIT, cancelled=None):
+def walk(data, on_error=None, selection=None, visiting=None, prepare=None, name_limit=NAME_LIMIT, cancelled=None,
+         uploads=None):
     """Yield (hub, project, path, file) for files in every hub, project, and folder (including
     project roots). path is a FolderPath: a list of folder names that also carries their ids.
 
     With on_error enabled, any project or folder that cannot be read is reported as
     on_error(where, error) and skipped instead of stopping the walk.
+
+    uploads (an UploadWait) keeps files Fusion is still uploading out; without it they are
+    yielded like any other, with a local path as id.
     """
     def ordered(items):
         # Reserve colliding cleaned names consistently, leaving unrelated names in place.
@@ -429,6 +500,8 @@ def walk(data, on_error=None, selection=None, visiting=None, prepare=None, name_
                 visiting(hub, project, path, folder)
             if selection is None or selection.keeps(hub, project, path):
                 files = guarded(where, lambda: collection(folder.dataFiles))
+                if uploads is not None:
+                    files = uploads.files(hub, project, path, files, lambda: collection(folder.dataFiles))
                 if prepare:
                     for file in ordered(files):
                         prepare(hub, project, path, file)
@@ -1652,6 +1725,7 @@ class Exporter:
             self.run_info['experiment_linked_copies'] = self.linked_copies
             self.log('experiment: copies with linked parts on, recipe ' + self.linked_copies)
         counts = new_counts()
+        left_out = getattr(data, 'unfinished_uploads', 0)  # by a list of design ids (autorun.design_list)
         selection = selection or Selection()
         self.run_info['selection'] = selection.describe()
         if not selection.everything:
@@ -1761,8 +1835,25 @@ class Exporter:
                             and (str(hub.id), str(project.id), str(file.id)) in deferred)
 
                 finishing = None  # the folder in which the limit was reached: only its other files go on
+
+                def waiting(count):
+                    if count and state.get('uploading') != count:
+                        self.log('waiting for unfinished uploads: %d' % count)
+                    state['uploading'] = count
+                    if count:
+                        report('listing')
+
+                old_uploads = [entry for entry in self.manifest['entries']
+                               if (entry.get('kind') or 'design') == 'design' and is_unfinished_upload(entry.get('id'))]
+
+                def settled(hub, project, path, files):
+                    if old_uploads:
+                        self.adopt_uploads(old_uploads, hub, project, path, files, entries)
+
+                uploads = UploadWait(cancelled, waiting, settled, lambda: finishing is not None)
                 for hub, project, folders, file in drawings_last(walk(data, unreadable, None if selection.everything else selection,
-                                                        visiting, self.prepare_names, self.name_limit), self.electronics, defer):
+                                                        visiting, self.prepare_names, self.name_limit,
+                                                        lambda: uploads.canceled, uploads), self.electronics, defer):
                     if cancelled():
                         self.run_info.update(cancelled=True, canceled=True)
                         break
@@ -1857,6 +1948,9 @@ class Exporter:
                         # of this folder are still saved (they do not count toward the limit).
                         finishing = (str(hub.id), str(project.id), list(folders))
                         self.run_info['limit_reached'] = True
+                left_out += uploads.left_out
+                if uploads.canceled:
+                    self.run_info.update(cancelled=True, canceled=True)
             except Exception as error:
                 self.run_info['error'] = str(error)
                 raise
@@ -1878,6 +1972,9 @@ class Exporter:
                                          stalls_over_5s=stall_meter.count)
                     self.log('stalls max %.3f s; %d over 5 s' % (stall_meter.maximum, stall_meter.count))
                 self.run_info.update(finished=now(), counts=counts, found=found)
+                if left_out:
+                    self.run_info['unfinished_uploads'] = left_out
+                    self.log('unfinished uploads left out: %d' % left_out)
                 try:
                     self.save()
                 except OSError as error:
@@ -2115,6 +2212,46 @@ class Exporter:
                 return
             self.disk_names.pop('/'.join(parts), None)
             parts.pop()
+
+    def adopt_uploads(self, old, hub, project, folders, files, entries):
+        """Give an entry an earlier version recorded under a local path (is_unfinished_upload) its
+        lasting id: old is the list of those entries, files the files of one folder now. Only when
+        exactly one entry and exactly one design there have the same name and version, and that
+        design has no entry yet. Its exported files stay as they are."""
+        def place(entry):
+            return (json.loads(entry['key'])[:2] == [str(hub.id), str(project.id)]
+                    and entry.get('path') == list(folders) and entry.get('status') in ('done', 'failed'))
+        here = [entry for entry in old if place(entry)]
+        if not here:
+            return
+        designs = {}
+        for file in files:
+            if self.item_kind(file) == 'design':
+                designs.setdefault((file.name, int(file.versionNumber)), []).append(file)
+        known = {(str(entry.get('id')), entry.get('version')) for entry in self.manifest['entries']}
+        ids = {}
+        for (name, version), found in designs.items():
+            matches = [entry for entry in here if (entry.get('name'), entry.get('version')) == (name, version)]
+            if len(matches) != 1 or len(found) != 1 or (str(found[0].id), version) in known:
+                continue
+            entry, file = matches[0], found[0]
+            before, identity = str(entry['id']), str(file.id)
+            entries.pop(entry['key'], None)
+            entry.update(id=identity, key=self.item_key(hub, project, file))
+            entries[entry['key']] = entry
+            self.names.pass_on(entry, before)
+            self.hold(entry)
+            old.remove(entry)
+            ids[before] = identity
+        if ids:
+            for entry in self.manifest['entries']:
+                for reference in entry.get('references') or []:
+                    if isinstance(reference, dict) and reference.get('id') in ids:
+                        reference['id'] = ids[reference['id']]
+            self._move_index = self._versions_by_id = self._older_index = None  # built again when needed
+            self.log('unfinished uploads recorded earlier, now with their lasting id: %d' % len(ids))
+            # In full, not in the journal: a journal line cannot say which key it replaces.
+            self.save()
 
     def follow_move(self, entry, hub, project, folders, file):
         """Journal destinations before moving unchanged files; retry partial moves safely."""
@@ -2741,10 +2878,11 @@ class Exporter:
     @staticmethod
     def links_without_versions(entry):
         """Whether a design entry records links but not the version each one uses (written
-        before links recorded their version)."""
+        before links recorded their version), or links to a design that was still being uploaded."""
         references = entry.get('references')
         return (entry.get('kind') == 'design' and bool(references)
-                and any(isinstance(link, dict) and link.get('version') is None for link in references))
+                and any(isinstance(link, dict) and (link.get('version') is None or link.get('id') is None
+                                                     or is_unfinished_upload(link['id'])) for link in references))
 
     def links(self, file, entry):
         """Record a design's links on its entry: references (the linked designs, by id and name),

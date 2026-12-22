@@ -30,6 +30,7 @@ stopped flags a stop. stop_reason flags known reasons (memory, account_changed,
 failing, disk_full, output_missing, and output_unwritable); unknown reasons set
 only stopped. canceled, discovery_errors, errors, found, low_memory, low_space,
 free_bytes, step, and archive describe the run when available.
+unfinished_uploads, present when nonzero, counts designs left out because Fusion was still uploading them.
 
 timing contains designs, total_seconds, and seconds_per_step rounded to one decimal.
 pauses contains stall_max_seconds and stalls_over_5s. slow, warnings,

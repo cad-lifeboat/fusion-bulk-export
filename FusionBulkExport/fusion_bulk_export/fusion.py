@@ -13,7 +13,8 @@ from .words import join_list
 from . import checks
 from .core import (DRAWING_REASON, ELECTRONICS_OLD_FUSION, RECIPE_BOTH, RECIPE_COMPUTE, RECIPE_INNERMOST, UNSUPPORTED,
                    native_reason, DesignCanceled, DrawingTimeout, electronics_ending, ElectronicsTimeout, ElectronicsUnavailable, NonDesign, NotSaved,
-                   OpenInFusion, DesignProblem, StepNotWritten, collection, disk_full, extension_of, is_drawing, is_electronics)
+                   OpenInFusion, DesignProblem, StepNotWritten, collection, disk_full, extension_of, is_drawing, is_electronics,
+                   is_unfinished_upload)
 from .names import LINKED_SUFFIX, fusion_path, long_path
 from .staging import Staging
 from .upaxis import up_axis
@@ -100,7 +101,10 @@ class FusionAdapter:
         """
         found = []
         for child in self.children(data_file):
-            reference = dict(id=str(child.id), name=child.name)
+            # A linked design still being uploaded has a local path for an id: never recorded. The
+            # link is read again on the next run (Exporter.links_without_versions).
+            identity = str(child.id)
+            reference = dict(id=None if is_unfinished_upload(identity) else identity, name=child.name)
             try:
                 version = child.versionNumber  # the version of it this design uses (f3z.py matches by it)
                 if isinstance(version, int) and not isinstance(version, bool):

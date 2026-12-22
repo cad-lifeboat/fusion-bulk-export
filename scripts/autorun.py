@@ -641,7 +641,8 @@ def status_run_facts(run, facts):
         ('moved', 'exported', 'up_to_date', 'renamed', 'files', 'files_up_to_date', 'skipped', 'failed',
          'unsupported', 'drawings', 'drawings_up_to_date', 'electronics', 'electronics_up_to_date',
          'done'))
-    facts.update(numbers(run, ('found', 'bytes', 'free_bytes', 'low_memory', 'low_space', 'step', 'archive')))
+    facts.update(numbers(run, ('found', 'bytes', 'free_bytes', 'low_memory', 'low_space', 'step', 'archive',
+                               'unfinished_uploads')))
     facts['canceled'] = int(bool(run.get('canceled', run.get('cancelled'))))
     facts['errors'] = len(run.get('errors') or [])
     discovery = run.get('discovery_errors', 0)
