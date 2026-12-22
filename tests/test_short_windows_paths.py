@@ -3,11 +3,14 @@ import json
 from pathlib import Path, PureWindowsPath
 import tempfile
 import unittest
+import zipfile
 from types import SimpleNamespace as NS
+from unittest.mock import patch
 
 from tests import fake_adsk as fake
 fake.install()
 from fusion_bulk_export import names, report
+from fusion_bulk_export.checks import file_sha256
 from fusion_bulk_export.core import Exporter
 from fusion_bulk_export.fusion import FusionAdapter
 
@@ -139,6 +142,83 @@ class ExportTests(unittest.TestCase):
         self.assertNotIn('long_path', self.entries['a'])
         self.export(data())
         self.assertFalse(self.counts.get('moved'))
+
+    def two_long(self):
+        """Two designs of one name in two folders of one name, saved with every folder, as an earlier
+        version did. Returns (the account, {id: {role: SHA-256}})."""
+        data = lambda: fake.data([], self.deep([fake.File('Part', 'a')])
+                                 + [fake.folder('Other', folders=self.deep([fake.File('Part', 'b')]))])
+        self.export(data(), platform='linux')
+        for entry in self.manifest['entries']:
+            entry['long_path'] = True
+            for info in entry['files']:  # the fake writes the same bytes for both: make them differ
+                path = self.root / info['path']
+                if info['role'] == 'archive':
+                    with zipfile.ZipFile(path, 'a') as archive:
+                        archive.writestr('design-' + entry['id'], entry['id'])
+                stat = path.stat()
+                info.update(sha256=file_sha256(path), bytes=stat.st_size, mtime_ns=stat.st_mtime_ns,
+                            ctime_ns=stat.st_ctime_ns, inode=stat.st_ino)
+        (self.root / 'manifest.json').write_text(json.dumps(self.manifest), encoding='utf-8')
+        sums = {identity: self.sums(identity) for identity in 'ab'}
+        self.assertNotEqual(sums['a']['archive'], sums['b']['archive'])
+        return data, sums
+
+    def sums(self, identity):
+        return {info['role']: file_sha256(self.root / info['path']) for info in self.entries[identity]['files']}
+
+    def one_tag(self):
+        """Every folder gets the same four-character tag: two short names are then the same."""
+        real = names.tag
+        return patch.object(names, 'tag', lambda identity, length=4: ('aaaa' + real(identity, 64)[4:])[:length])
+
+    def test_moving_two_designs_to_the_same_short_name_loses_neither(self):
+        data, before = self.two_long()
+        with self.one_tag():
+            self.export(data())
+            self.assertEqual((self.counts['exported'], self.counts['failed'], self.counts['moved']), (0, 0, 2))
+            self.assertEqual(len({name.casefold() for name in self.paths('a') + self.paths('b')}),
+                             len(self.paths('a')) + len(self.paths('b')))
+            self.assertEqual({identity: self.sums(identity) for identity in 'ab'}, before)
+            placed = {identity: self.paths(identity) for identity in 'ab'}
+            self.export(data())
+        self.assertFalse(self.counts.get('moved'))
+        self.assertEqual((self.counts['exported'], self.counts['up_to_date']), (0, 2))
+        self.assertEqual({identity: self.paths(identity) for identity in 'ab'}, placed)
+        self.assert_short()
+
+    def test_a_file_of_the_persons_own_at_the_short_name_is_never_replaced(self):
+        data, before = self.two_long()
+        with self.one_tag():
+            hub, project = self.paths('a')[0].split('/')[:2]
+            mine = self.root / hub / project / 'Brackets~aaaa' / 'Part v3.f3d'
+            mine.parent.mkdir(parents=True)
+            mine.write_bytes(b'mine')
+            self.export(data())
+        self.assertEqual(mine.read_bytes(), b'mine')
+        self.assertEqual((self.counts['exported'], self.counts['failed'], self.counts['moved']), (0, 0, 2))
+        self.assertEqual({identity: self.sums(identity) for identity in 'ab'}, before)
+
+    def test_a_file_in_use_during_the_move_is_moved_by_the_next_export(self):
+        for allowed in range(5):
+            with self.subTest(allowed=allowed):
+                self.setUp()
+                data, before = self.two_long()
+                calls = []
+                real = Exporter.retry_move
+
+                def busy(function, *args, **kwargs):
+                    calls.append(function)
+                    if len(calls) > allowed:
+                        raise PermissionError('in use')
+                    return real(function, *args, **kwargs)
+                with patch.object(Exporter, 'retry_move', staticmethod(busy)):
+                    self.export(data())
+                self.assertGreater(self.counts['failed'], 0)
+                self.export(data())
+                self.assertEqual((self.counts['exported'], self.counts['failed']), (0, 0))
+                self.assertEqual({identity: self.sums(identity) for identity in 'ab'}, before)
+                self.assert_short()
 
     def test_a_renamed_design_stays_short(self):
         self.export(fake.data([], self.deep([fake.File('Part', 'a')])))
