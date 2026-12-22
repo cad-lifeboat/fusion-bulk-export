@@ -1,1 +1,0 @@
-- Follow design name changes without exporting again, and update assembly links to the renamed files. Failed renames are retried on the next run.

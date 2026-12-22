@@ -1,1 +1,0 @@
-- A chosen folder that disappears before export now gets one line in the report. The remaining selections still export.

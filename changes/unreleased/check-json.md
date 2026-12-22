@@ -1,1 +1,0 @@
-- `check --json` prints the check counts (files checked, missing, changed, damaged archives, STEP header failures, STEP ending failures, notes) as one JSON object with no names or paths; see `docs/check-json.md`.

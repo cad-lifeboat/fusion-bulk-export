@@ -1,1 +1,0 @@
-- A design, folder, or project renamed only in letter case (or Unicode form) is now followed on a disk that ignores both, without a "~" suffix, without deleting the file, and without exporting it again.

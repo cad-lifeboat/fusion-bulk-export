@@ -2,6 +2,52 @@
 
 ## Unreleased
 
+## 0.8.0
+
+- `check` says how many files are missing.
+- Show moved and renamed design counts, retry advice, and error types in status and the report.
+- On macOS, resuming an export keeps the same file names when the file system returns decomposed Unicode names.
+- A chosen folder that disappears before export now gets one line in the report. The remaining selections still export.
+- Docs: `--older-versions delete` records deleted files and the deletion time in the manifest; an interrupted deletion checks the remaining files again before resuming.
+- Follow unchanged designs moved between folders or projects without exporting them again.
+- `AUTORUN_TIMEOUT_SECONDS` that is zero, negative, or not a number is refused in one line. A result that arrives at the deadline is used, a job Fusion has not taken is withdrawn on timeout, and a clock that jumps backwards no longer stretches the wait.
+- Follow design name changes without exporting again, and update assembly links to the renamed files. Failed renames are retried on the next run.
+- `status --json` keeps warnings on stderr and prints one JSON object even when a manifest cannot be read; its schema rejects negative numbers.
+- `status` and `check` no longer print names from a tool library error, an .f3z error, an unusual status in the manifest, or the last inventory line.
+- `inventory` writes a progress line every three seconds while listing a large project, and its result counts the folders it could not read (`discovery_errors`).
+- `check` accepts a STEP file whose first line breaks before its semicolon (`ISO-10303-21` then `;`).
+- A long name shortened to fit (for example "Console..." beside a long extension) no longer becomes a reserved Windows name such as `CON`.
+- Diagnostics no longer copy the error text when Fusion refuses to list its text commands (it can name a design); they give the error type.
+- Job protocol: an unknown field name with a line break or other control character is escaped in the refusal, so it stays one line.
+- An `.f3z` is no longer built from a damaged `.f3d` (one that is not a ZIP archive); `index.html` gives that reason.
+- After the computer's clock moves back, `status` no longer shows an old "Fusion has been busy" line as current.
+- Docs checked against the code again: the export lock rules (process identity, clock skew), up to two tries per failed design, what `--restart-fusion` does for a stuck file, and others. `fusion-busy.json` and `manifest.json.recovery` can no longer be taken as a hub folder name.
+- `autorun.py` notices Fusion closing even when it left a half-written result (before, it kept waiting), and a timeout says what to do next: check `status`, then run the same command again.
+- `autorun.py` says "Repairing the installed add-in" (not "none was installed") when the installed add-in has lost its manifest, and keeps an installed add-in whose version is newer even when only its label differs from this checkout. Its line is printed after the copy succeeds.
+- When an older `manifest.json` is put back over a newer one (from a backup or a sync tool), the export uses the newer recovery copy beside it, so finished files are not exported twice. The manifest gains a `checkpoint` number for this.
+- Moving an older version into `Older versions` no longer takes over a file already there with the same contents (one you copied there, say); it gets a numbered name instead.
+- `status` and `check` now say when Fusion crashed or was closed mid-export: "Export was interrupted. Run the same export command again to carry on." `check` also reads the manifest's recovery copy when the manifest itself is damaged, instead of failing.
+- `release.py review vX.Y.Z` checks the published release downloads, checksums, metadata, zip layout, and manifest version without publishing anything.
+- Docs: schemas for the agent file, job status, and autorun result, checked by tests against what the add-in writes. The manifest schema now allows a null STEP solid count, a folder path given as segments, and the `cancelled` spelling from 0.4.2, as the add-in already writes them.
+- Clean up older versions after folder or project moves, and finish design renames after interrupted moves.
+- Renaming or moving an exported design makes assemblies’ .f3z bundles stale; `bundle` rebuilds them from the new paths.
+- Finish an interrupted design rename before moving or deleting its older version, so no renamed files are left behind.
+- `AGENTS.md` now tells agents that `check OUT --json` gives the same counts as one JSON object.
+- Agent guidance covers moved and renamed designs, retrying blocked moves, older versions, stale bundles, and missing-file counts.
+- `bundle --json` prints the .f3z counts (built, already up to date, not built, and why as fixed codes) as one JSON object with no names or paths; see `docs/bundle-json.md`.
+- A design, folder, or project renamed only in letter case (or Unicode form) is now followed on a disk that ignores both, without a "~" suffix, without deleting the file, and without exporting it again.
+- Changelog notes now use separate files so parallel changes can merge without changelog conflicts; release preparation gathers them automatically.
+- `check --json` prints the check counts (files checked, missing, changed, damaged archives, STEP header failures, STEP ending failures, notes) as one JSON object with no names or paths; see `docs/check-json.md`.
+- Status builds failure details only for failed items, reducing work in large backups.
+- Error details in `errors.log` and the copyable text now also hide a name written directly before a slash or backslash (such as `Some Name/part.f3d`), and a path with an apostrophe in a name.
+- A folder is no longer skipped when Fusion fails to list it once. The export and the inventory now ask again for up to 8 seconds before reporting the folder as unreadable.
+- Briefly retry locked files when following design moves or name changes; files still locked are retried on the next run.
+- The progress window and `status` now say which step is slow when a design takes over 2 minutes. The window also says, before each step, that Fusion can show Not Responding while the export is still working.
+- Developers: `scripts/slow_tests.py` lists the 25 slowest tests and includes test discovery in the total.
+- Large inventories write their project checkpoints faster.
+- On Windows, files deep in many folders are now saved where Explorer can open, copy, and unzip them: a path that would be too long for Windows gets one short folder instead of many, and `index.html` still shows the full Fusion folder. Files an earlier version saved with such a path are moved on the next export.
+- Fix the status JSON schema and notes so they match what `status --json` writes for moves, renames, and move errors.
+
 ## 0.7.3
 
 - The installers in the download no longer lose the add-in that was there when copying fails, and refuse to install while an export runs. On Windows, an add-ins folder that cannot be written made the installer hang for days; it now says so within seconds.

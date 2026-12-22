@@ -1,1 +1,0 @@
-- Status builds failure details only for failed items, reducing work in large backups.

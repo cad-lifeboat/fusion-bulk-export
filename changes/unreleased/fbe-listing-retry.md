@@ -1,1 +1,0 @@
-- A folder is no longer skipped when Fusion fails to list it once. The export and the inventory now ask again for up to 8 seconds before reporting the folder as unreadable.

@@ -1,1 +1,0 @@
-- On Windows, files deep in many folders are now saved where Explorer can open, copy, and unzip them: a path that would be too long for Windows gets one short folder instead of many, and `index.html` still shows the full Fusion folder. Files an earlier version saved with such a path are moved on the next export.

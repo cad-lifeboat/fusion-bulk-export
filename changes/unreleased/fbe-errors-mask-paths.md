@@ -1,1 +1,0 @@
-- Error details in `errors.log` and the copyable text now also hide a name written directly before a slash or backslash (such as `Some Name/part.f3d`), and a path with an apostrophe in a name.

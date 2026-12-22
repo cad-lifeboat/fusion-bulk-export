@@ -1,1 +1,0 @@
-- After the computer's clock moves back, `status` no longer shows an old "Fusion has been busy" line as current.

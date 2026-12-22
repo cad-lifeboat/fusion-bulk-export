@@ -1,1 +1,0 @@
-- `autorun.py` says "Repairing the installed add-in" (not "none was installed") when the installed add-in has lost its manifest, and keeps an installed add-in whose version is newer even when only its label differs from this checkout. Its line is printed after the copy succeeds.

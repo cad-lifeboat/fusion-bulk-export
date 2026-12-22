@@ -1,1 +1,0 @@
-- Fix the status JSON schema and notes so they match what `status --json` writes for moves, renames, and move errors.

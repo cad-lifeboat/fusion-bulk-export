@@ -1,1 +1,0 @@
-- Job protocol: an unknown field name with a line break or other control character is escaped in the refusal, so it stays one line.

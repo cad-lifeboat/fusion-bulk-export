@@ -1,1 +1,0 @@
-- Renaming or moving an exported design makes assemblies’ .f3z bundles stale; `bundle` rebuilds them from the new paths.

@@ -1,1 +1,0 @@
-- Docs: `--older-versions delete` records deleted files and the deletion time in the manifest; an interrupted deletion checks the remaining files again before resuming.

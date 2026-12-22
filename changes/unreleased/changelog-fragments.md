@@ -1,1 +1,0 @@
-- Changelog notes now use separate files so parallel changes can merge without changelog conflicts; release preparation gathers them automatically.

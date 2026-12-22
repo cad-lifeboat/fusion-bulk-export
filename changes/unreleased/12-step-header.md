@@ -1,1 +1,0 @@
-- `check` accepts a STEP file whose first line breaks before its semicolon (`ISO-10303-21` then `;`).

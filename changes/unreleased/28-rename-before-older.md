@@ -1,1 +1,0 @@
-- Finish an interrupted design rename before moving or deleting its older version, so no renamed files are left behind.

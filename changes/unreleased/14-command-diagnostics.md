@@ -1,1 +1,0 @@
-- Diagnostics no longer copy the error text when Fusion refuses to list its text commands (it can name a design); they give the error type.
