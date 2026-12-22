@@ -1841,7 +1841,8 @@ def build_parser():
                            help='also export earlier versions of each design that are still in your account: the N '
                                 'newest before the current one, or all. They are exported after every design has its '
                                 'current version, into the "Older versions" folder. Off by default. Each one takes as '
-                                'long as a design. With --limit they count as designs')
+                                'long as a design. With --limit they count as designs. --older-versions delete then moves '
+                                'the files instead')
             p.add_argument('--restart-fusion', nargs='?', const='polite', choices=('polite', 'force'),
                            metavar='force',
                            help='closes and reopens Fusion by itself after a memory stop or crash, then carries on; '

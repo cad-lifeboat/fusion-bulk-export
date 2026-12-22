@@ -235,7 +235,7 @@ An agent lists `cloud_versions` in `features` when it takes this key; an older a
 
 They come after everything else, once every design had its turn at its current version, and not at all in a job
 that was canceled, stopped, or reached `max_designs` before that; they count toward `max_designs`. One that fails
-is counted in `failed`, and the rest goes on. Each gets a manifest entry with `kind: "version"` (see
+is counted in `failed`, and the rest goes on. With them, `older_versions: "delete"` moves the files as `"move"` does. Each gets a manifest entry with `kind: "version"` (see
 [manifest-schema.md](manifest-schema.md#earlier-versions-from-the-account)). Run counts, and the job status
 `counts`, have `versions` and `versions_up_to_date` once there are any.
 

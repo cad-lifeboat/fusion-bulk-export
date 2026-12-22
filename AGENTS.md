@@ -123,6 +123,7 @@ Below, `python3` means `py` on Windows and `OUT` is the output folder.
      are still in the account, into `Older versions`, once every design has its current version. Off
      by default; pass it only when the person asks, and tell them each version takes as long as a
      design. First run without it, so everything current is safe; then the same command with it.
+     With it, `--older-versions delete` moves the files instead of deleting them.
      Report `status`'s "Earlier versions" lines as counts only.
      Drawings are off by default. `--drawings` exports them after the designs, as DXF, DWG,
     and PDF. Fusion may show an Autodesk error report after a drawing; tell the person their

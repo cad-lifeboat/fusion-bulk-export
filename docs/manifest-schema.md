@@ -793,7 +793,9 @@ entry of kind `version` with the same `id` as the design and its own `version` a
 
 These entries have status `done`, `failed`, or `skipped`, never `moved` or `removed`: `older_versions` is about
 the files of a design's current version once a newer one is exported, and never touches them. A version that is in
-the folder already, exported while it was the current one, gets no entry of kind `version`.
+the folder already, exported while it was the current one, gets no entry of kind `version`. In such a run
+`older_versions` `delete` is `move` (recorded as `move`), so that no saved version goes before its copy from the
+account is there. On Windows a path too long for Explorer gets one short folder, as for moved older versions.
 They stay where they were saved when the design is moved or renamed later.
 
 `counts.moved` counts unchanged designs relocated without exporting again.

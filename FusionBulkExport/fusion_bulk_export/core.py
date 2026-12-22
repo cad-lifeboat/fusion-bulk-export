@@ -1626,7 +1626,9 @@ class Exporter:
         cloud_versions: also export earlier versions of each design that are still in the account:
         CLOUD_OFF (the default), the N newest before the current one, or CLOUD_ALL. Only once every
         design of the selection had its turn at its current version; not at all in a run that was
-        canceled, stopped, or reached its limit before that. See export_cloud_versions.
+        canceled, stopped, or reached its limit before that. OLDER_DELETE is then OLDER_MOVE, so
+        that no saved version goes before its copy from the account is there. See
+        export_cloud_versions.
 
         linked_copies: testing only, off by default. None reads LINKED_COPIES_ENV from this
         process's environment; a recipe name or a job's value (link_recipe) switches it on, False
@@ -1672,6 +1674,10 @@ class Exporter:
         self.run_info['f3z_bundles'] = bool(f3z_bundles) and bool(designs)
         self.step = bool(step)
         self.older_versions = older_versions_choice(older_versions)
+        if self.older_versions == OLDER_DELETE and self.cloud_versions != CLOUD_OFF:
+            # Asked for the versions in the account too: deleting a saved one first could lose it
+            # for good, when the account no longer has it or Fusion cannot open it.
+            self.older_versions = OLDER_MOVE
         self.run_info['older_versions'] = self.older_versions
         if self.older_versions != OLDER_KEEP:
             self.run_info[MOVED if self.older_versions == OLDER_MOVE else REMOVED] = \
@@ -1896,7 +1902,11 @@ class Exporter:
                         break
                     if (self.cloud_versions != CLOUD_OFF and self.item_kind(file) == 'design'
                             and int(file.versionNumber) > 1):
-                        earlier.append((hub, project, folders, file))
+                        # Names and ids as text: hours later Fusion may no longer read them
+                        # (deleted since, or signed out), and one design must not end the run.
+                        earlier.append((hub, project, folders, file, dict(
+                            hub=hub.name, hub_id=str(hub.id), project=project.name, project_id=str(project.id),
+                            name=file.name, id=str(file.id))))
                     if limit is not None and counts['exported'] >= limit and finishing is None:
                         # A small run on a large account need not list everything; the other files
                         # of this folder are still saved (they do not count toward the limit).
@@ -1914,12 +1924,14 @@ class Exporter:
                     total = len(earlier)
 
                     def show(item, name, number):
-                        place(*item[:3])
+                        known = item[4]
+                        state.update(project=numbers.get((known['hub_id'], known['project_id']), state['project']),
+                                     project_name=known['project'], path=list(item[2]))
                         for key in ('step', 'step_started'):
                             state.pop(key, None)
                         self.show_step({})
                         state.update(design_started=self.clock(), step_seconds={}, design=number, designs=total,
-                                     name=name, id=str(item[3].id), folder_files=None, folder_item=0, kind=VERSION)
+                                     name=name, id=known['id'], folder_files=None, folder_item=0, kind=VERSION)
                         report('version')
 
                     def after():
@@ -1960,8 +1972,8 @@ class Exporter:
 
     def export_cloud_versions(self, designs, counts, cancelled, limit, on_trouble, show, after):
         """Export the earlier versions the account still holds (self.cloud_versions of them, newest
-        first) of designs, a deque of (hub, project, folders, current DataFile) that is emptied on
-        the way. Returns the Trouble that ends the run, or None.
+        first) of designs, a deque of (hub, project, folders, current DataFile, dict of its
+        names as text, with the ids) that is emptied on the way. Returns the Trouble that ends the run, or None.
 
         Called once every current version had its turn. A version that fails is a failed item and
         the next one follows, however many fail in a row: only a problem with the output folder or
@@ -1981,17 +1993,18 @@ class Exporter:
             while designs:
                 item = designs.popleft()
                 number += 1
-                current = item[3]
+                current, known = item[3:]
                 if cancelled():
                     self.run_info.update(cancelled=True, canceled=True)
                     return None
-                show(item, current.name, number)
+                show(item, known['name'], number)
                 try:
                     files = self.wanted_versions(current, saved, counts)
                 except Exception as error:
                     self.run_info['versions_unlisted'] = self.run_info.get('versions_unlisted', 0) + 1
                     self.log('could not list the versions of %s: %s' % (
-                        self.item_key(*item[:2], current), str(error) or type(error).__name__))
+                        json.dumps([known['hub_id'], known['project_id'], known['id']]),
+                        str(error) or type(error).__name__))
                     continue
                 for version, file in files:
                     if limit is not None and counts['exported'] + counts.get('versions', 0) >= limit:
@@ -2000,7 +2013,7 @@ class Exporter:
                     if cancelled():
                         self.run_info.update(cancelled=True, canceled=True)
                         return None
-                    show(item, '%s v%d' % (current.name, version), number)
+                    show(item, '%s v%d' % (known['name'], version), number)
                     problem = None
                     try:
                         self.export_version(item, file, version, saved, counts)
@@ -2043,7 +2056,10 @@ class Exporter:
         numbers = list(range(newest - 1, newest - 1 - amount, -1))
         files = {}
         if not all(there(number) for number in numbers):
-            for file in call('listing', lambda: read_list(lambda: collection(current.versions))):
+            listed = call('listing', lambda: read_list(lambda: collection(current.versions)))
+            if not listed:  # a design past version 1 has versions: Fusion did not read them
+                raise RuntimeError('Fusion listed no versions')
+            for file in listed:
                 number = int(file.versionNumber)
                 if number < newest:
                     files.setdefault(number, file)
@@ -2080,16 +2096,20 @@ class Exporter:
     def export_version(self, item, file, version, saved, counts):
         """Export one earlier version (file: its DataFile) of a design; its entry has kind VERSION.
         Raises Trouble when the run must stop."""
-        hub, project, folders, current = item
+        hub, project, folders, _, known = item
         began = self.clock()
-        held = saved.setdefault((str(current.id), version), [])
+        held = saved.setdefault((known['id'], version), [])
         old = next((entry for entry in held if entry.get('kind') == VERSION), None)
         # The key of a design's own entry, and what it is: the same version may also have been
         # exported while it was the current one.
         key = old['key'] if old is not None else json.dumps(
-            [str(hub.id), str(project.id), str(current.id), version, VERSION])
-        entry = dict(key=key, kind=VERSION, hub=hub.name, project=project.name, path=list(folders),
-                     name=current.name, id=str(current.id), version=version, date=getattr(file, 'dateModified', None),
+            [known['hub_id'], known['project_id'], known['id'], version, VERSION])
+        try:
+            date = getattr(file, 'dateModified', None)
+        except Exception:
+            date = None  # Fusion could not read it; whether the version opens is seen below
+        entry = dict(key=key, kind=VERSION, hub=known['hub'], project=known['project'], path=list(folders),
+                     name=known['name'], id=known['id'], version=version, date=date,
                      files=list(old.get('files') or []) if old is not None else [], status='skipped', error=None,
                      attempts=0)
         before = list(entry['files'])
@@ -2136,14 +2156,22 @@ class Exporter:
     def version_destination(self, item, version, owned):
         """The stem (path without extension) of an earlier version: the current version's own, with
         its number, inside the Older versions folder; with " (2)", " (3)"... when a file is there
-        already that is not this item's. With files from an earlier run (owned), theirs."""
+        already that is not this item's. With files from an earlier run (owned), theirs, unless
+        another file has come to one of the two names since (that design's own, or the person's).
+        So whatever is at a returned name is in owned: nobody else's file is written over, or
+        removed after a failure. On Windows the path stays short enough for Explorer (older_path)."""
         if owned:
-            return Path(os.path.splitext(str(self.root / min(owned)))[0])
-        hub, project, folders, current = item
+            stem = os.path.splitext(str(self.root / min(owned)))[0]
+            if all(Path(stem + suffix).relative_to(self.root).as_posix() in owned
+                   or not os.path.lexists(long_path(stem + suffix)) for suffix in ('.f3d', '.step')):
+                return Path(stem)
+        hub, project, folders, current = item[:4]
         ending = ' v%d' % int(current.versionNumber)
         for short in (False, True):
             path = self.destination(hub, project, folders, current, short=short)[0].relative_to(self.root)
-            base = self.root / OLDER_FOLDER / path.parent / (path.name[:-len(ending)] + ' v%d' % version)
+            path = path.with_name(path.name[:-len(ending)] + ' v%d.step' % version)
+            base = older_path(self.root, path.as_posix(), self.platform)
+            base = base.with_name(base.name[:-len('.step')])
             if too_long(str(base) + ' (99).step', self.platform):
                 continue
             os.makedirs(long_path(base.parent), exist_ok=True)

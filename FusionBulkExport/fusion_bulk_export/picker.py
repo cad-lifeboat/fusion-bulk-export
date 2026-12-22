@@ -69,7 +69,8 @@ VERSIONS_CHOICES = ((CLOUD_OFF, 'Leave out'), (1, 'Newest 1 of each design'), (3
 VERSIONS_WHY = ('Fusion keeps the earlier versions of a design in your account. Leave out (the default): only the '
                 'current version of each design is exported. Otherwise its earlier versions are exported too, newest '
                 'first, once every design is saved at its current version. They go into the "Older versions" '
-                'folder. Each one is opened in Fusion like a design of its own, so this can take many times longer.')
+                'folder. Each one is opened in Fusion like a design of its own, so this can take many times longer. '
+                'With this on, older versions already in the folder are moved, never deleted.')
 SAVE_TO = 'Save to'
 BROWSE = 'Browse…'
 OLD_FUSION = ('Choosing projects or folders needs a newer Fusion (update Fusion to get it). '

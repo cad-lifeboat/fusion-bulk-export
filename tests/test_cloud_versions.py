@@ -272,6 +272,47 @@ class FailureTests(Base):
         self.run_export()
         self.assertEqual(len(self.versions()), 4)
 
+    def test_an_empty_list_is_counted_not_silent(self):
+        with patch.object(fake.File, 'versions', fake.Collection()):
+            self.run_export()
+        self.assertEqual(self.exporter.run_info['versions_unlisted'], 1)
+        self.assertEqual(self.versions(), {})
+
+    def test_a_design_that_cannot_be_read_any_more_does_not_end_the_run(self):
+        class Gone(fake.File):
+            gone = False
+
+            def __getattribute__(self, name):
+                if name in ('name', 'id', 'versionNumber', 'versions') and type(self).gone:
+                    raise RuntimeError('Synthetic: no longer there')
+                return super().__getattribute__(name)
+        first, other = Gone('Gone', 'gone', version=2), fake.File('Other', 'other', version=2)
+        fake.earlier(first)
+        fake.earlier(other)
+        self.files = [first, other]
+        real = Exporter.export_cloud_versions
+
+        def second_pass(exporter, *args):
+            Gone.gone = True
+            return real(exporter, *args)
+        with patch.object(Exporter, 'export_cloud_versions', second_pass):
+            self.run_export()
+        self.assertEqual(sorted(self.versions()), [('other', 1)])
+        self.assertEqual(self.exporter.run_info['versions_unlisted'], 1)
+
+    def test_on_windows_a_deep_folder_stays_short_enough_for_explorer(self):
+        root = Path('C:/FusionExport')
+        folders = ['Assembly group with a long name %d' % n for n in range(6)]
+        exporter = Exporter(self.root, self.adapter)
+        exporter.platform = 'win32'
+        node = NS(id='p', name='Project')
+        with patch.object(core, 'long_path', str):
+            stem = exporter.version_destination((NS(id='h', name='Hub'), node, folders, self.part, {}), 3, set())
+        relative = stem.relative_to(self.root).as_posix() + '.step'
+        self.assertTrue(relative.endswith('/Part v3.step'), relative)
+        self.assertLessEqual(len(str(root)) + 1 + len(relative), 259)
+        self.assertLess(len(relative), len('/'.join(folders)))
+
     def test_the_earlier_versions_of_a_design_whose_current_one_fails(self):
         self.part.open_error = 'Synthetic refusal'
         self.run_export(1)
@@ -317,13 +358,15 @@ class OlderVersionsPolicyTests(Base):
                 for path, content in before.items():
                     self.assertEqual((self.root / path).read_bytes(), content)
 
-    def test_delete_with_the_option_ends_with_every_version(self):
+    def test_delete_with_the_option_moves_instead(self):
+        # Deleted first, v4 would be gone for good: the account cannot give it back here.
         self.run_export(older_versions='delete')
         self.part.versionNumber = 5
-        fake.earlier(self.part)
-        self.run_export(older_versions='delete')  # v4 as exported before goes, and comes from the account
-        self.assertEqual(self.opened, [('part', 5), ('part', 4)])
-        self.assertEqual(sorted(self.versions()), [('part', n) for n in (1, 2, 3, 4)])
+        fake.earlier(self.part)[4].open_error = 'Synthetic refusal'
+        self.run_export(older_versions='delete')
+        self.assertEqual(self.opened, [('part', 5)])
+        self.assertEqual(self.manifest['runs'][-1]['older_versions'], 'move')
+        self.assertEqual(sorted(self.versions()), [('part', n) for n in (1, 2, 3)])
         self.assertEqual(sum(path.endswith('.f3d') for path in self.older()), 4)
 
     def test_a_version_exported_while_current_is_not_exported_again(self):
@@ -338,6 +381,40 @@ class OlderVersionsPolicyTests(Base):
                 self.assertEqual(self.opened, [(policy, 4)])
                 self.assertEqual(self.counts['versions_up_to_date'], 1)
                 self.assertEqual(part.versions_read, 0)
+
+    def test_a_file_that_came_to_the_other_name_is_never_replaced_or_removed(self):
+        self.run_export(1, step=False)
+        theirs = self.root / FOLDER / 'Part v3.step'
+        for error in ('Synthetic refusal', None):  # neither by the clean-up of a failure nor by the export
+            with self.subTest(error=error):
+                theirs.write_bytes(b'mine')
+                self.past[3].open_error = error
+                self.run_export(1)
+                self.assertEqual(theirs.read_bytes(), b'mine')
+        self.assertEqual([f['path'] for f in self.versions()['part', 3]['files']],
+                         [FOLDER + 'Part v3.f3d', FOLDER + 'Part v3 (2).step'])
+        self.run_export(1)
+        self.assertEqual(self.opened, [])
+
+    def test_the_step_of_another_design_is_never_replaced(self):
+        self.part = fake.File('Part', 'a', version=2)
+        past = fake.earlier(self.part)
+        self.files = [self.part]
+        self.run_export(1, step=False)
+        self.part.name = past[1].name = 'Renamed'
+        other = fake.File('Part', 'b', version=1)
+        self.files = [self.part, other]
+        self.run_export(0)
+        other.versionNumber = 2
+        self.run_export(0)  # b v1 moves to Older versions: its STEP takes the name a v1 has no STEP at
+        taken = next(self.root / f['moved_to'] for e in self.manifest['entries'] if e['id'] == 'b' and e['version'] == 1
+                     for f in e['moved_files'] if f['moved_to'].endswith('.step'))
+        before = (taken.stat().st_ino, taken.read_bytes())
+        self.run_export(1)
+        self.assertEqual((taken.stat().st_ino, taken.read_bytes()), before)
+        recorded = [f.get('moved_to') or f['path'] for e in self.manifest['entries']
+                    for f in e.get('moved_files') or e.get('files') or []]
+        self.assertEqual(len(recorded), len(set(recorded)))
 
     def test_a_file_already_at_the_name_is_never_replaced(self):
         theirs = self.root / FOLDER / 'Part v3.f3d'
