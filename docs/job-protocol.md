@@ -65,7 +65,7 @@ reads every `*.json` in `agents/` and picks an agent by its `exporter` and `feat
   "jobs_dir": "/Users/someone/.cad-export/jobs",
   "features": ["export", "inventory", "designs_by_id", "include_references", "hubs", "step", "step_only",
                "f3z_bundles", "tool_libraries", "older_versions", "cancel", "canceled", "drawings",
-               "design_formats", "electronics"]
+               "design_formats", "electronics", "recent_first", "cloud_versions"]
 }
 ```
 
@@ -138,7 +138,8 @@ never changes, renames or deletes it.
 | `older_versions` | string | `"move"` | What happens to the files of a design's older versions in the folder once its newest is saved: `"move"` into `Older versions/`, `"keep"`, `"delete"` (cannot be undone; only when the person asked for it). |
 | `tool_libraries` | boolean or `"only"` | `true` with `designs: "all"`, `false` with a design list | Also save the person's CAM tool libraries; `"only"`: only them (only with `"all"`). |
 | `designs_only` | boolean | `false` | Leave out other files (PDFs, uploads). Implied by a design list. |
-| `max_designs` | integer ≥ 1 | none | Stop after exporting this many designs (those already up to date do not count). |
+| `max_designs` | integer ≥ 1 | none | Stop after exporting this many designs (those already up to date, and versions an earlier run exported already, do not count). |
+| `recent_first` | boolean | `false` | List everything first, then export the designs changed most recently first, whatever their folder, project, or hub, and the other files after all designs. With `max_designs`: the most recently changed designs not yet exported; the other files are left for a later job. An agent that takes it lists `recent_first` in `features`. |
 | `memory_guard` | boolean | `true` | `false` switches off the stop when Fusion holds too much memory. |
 | `hub_timeout_seconds` | number | `600` | How long to wait for the account's hubs after sign-in: greater than 0, at most 86400 seconds. |
 | `x-*` | any | | Fields starting with `x-` are the requester's own; ignored. |
@@ -170,7 +171,7 @@ takes that key; an older agent refuses them with `invalid_job` ("Unknown field")
 |---|---|---|---|
 | `drawings` | boolean | `false` | Export each drawing after the designs. Off by default: a drawing left out is recorded as `skipped` ("Drawing export is switched off"). `true` turns it on. |
 | `drawing_formats` | array | `["dxf", "dwg", "pdf"]` | Which formats to write for each drawing: a nonempty list of `"dxf"`, `"dwg"`, and `"pdf"`. Repeats are dropped. |
-| `retry_drawings` | boolean | `false` | Try again drawings recorded as `crashed` (Fusion closed while exporting them). Without it they are skipped. |
+| `retry_drawings` | boolean | `false` | Try again drawings recorded as `crashed` (Fusion closed while exporting them), and designs left out because they closed Fusion twice. Without it they are skipped. |
 | `design_formats` | array | `[]` | Also save each design as these, beside the `.f3d` and STEP: `"iges"`, `"sat"`, `"smt"`, `"stl"`, `"3mf"`, `"obj"`, `"usd"`. Repeats are dropped. |
 
 Drawings are off by default. Fusion may show an Autodesk error report after a drawing; your files are complete; you can close it.
@@ -223,6 +224,21 @@ Each electronics file gets an entry in `manifest.json` `entries` with `kind: "el
   skip it until a run sets `retry_electronics`.
 - Run counts, and the job status `counts` once one was exported, have `electronics` and
   `electronics_up_to_date`.
+
+#### Earlier versions
+
+An agent lists `cloud_versions` in `features` when it takes this key; an older agent refuses it with
+`invalid_job` ("Unknown field").
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `cloud_versions` | integer or `"all"` | `0` | Also export earlier versions of each design that are still in the account, into `Older versions/`: `0` none, `N` the N newest before the current one, `"all"` every one. |
+
+They come after everything else, once every design had its turn at its current version, and not at all in a job
+that was canceled, stopped, or reached `max_designs` before that; they count toward `max_designs`. One that fails
+is counted in `failed`, and the rest goes on. With them, `older_versions: "delete"` moves the files as `"move"` does. Each gets a manifest entry with `kind: "version"` (see
+[manifest-schema.md](manifest-schema.md#earlier-versions-from-the-account)). Run counts, and the job status
+`counts`, have `versions` and `versions_up_to_date` once there are any.
 
 ### Claiming, queuing, and running
 
@@ -455,9 +471,11 @@ minus reading `autorun.json`).
 | `tool_libraries` | `tool_libraries` | Exists; a design list defaults it to `false`. |
 | `designs_only` | `designs_only` | Exists. |
 | `max_designs` | `limit` | Renamed. |
+| `recent_first` | `recent_first` | The same meaning. |
 | `memory_guard` | `memory_guard` | Exists. |
 | `drawings`, `drawing_formats`, `retry_drawings`, `design_formats` | the same names | The same meaning (see [Drawings and extra design formats](#drawings-and-extra-design-formats)). |
 | `electronics`, `retry_electronics` | the same names | The same meaning (see [Electronics](#electronics)). |
+| `cloud_versions` | `cloud_versions` | The same meaning (see [Earlier versions](#earlier-versions)). |
 | `hub_timeout_seconds` | `hub_timeout_seconds` | Exists. |
 | `.cancel` file | `STOP` in the output folder | **New** place; the export's `cancelled()` check looks at both. |
 | status file | `autorun.log` lines, `autorun-result.json` at the end | **New** (progress callback already gives every value). |
@@ -550,6 +568,8 @@ text can contain private names or paths; keep the result on the person's compute
 | `busy` | True when a toolbar export prevented this run from starting. |
 | `selection` / `limit` | Selection description and requested design limit. |
 | `other_files` / `step` / `archive` / `older_versions` | Effective file export choices. |
+| `recent_first` | Whether the most recently changed designs were exported first. |
+| `cloud_versions` / `versions_unlisted` | Earlier versions asked for (a number, or all), and how many designs have earlier versions that could not be listed (all of them, or some). Absent when there are none. |
 | `tool_libraries_choice` / `f3z_bundles` | Tool library choice (on, off, or only) and bundle choice. |
 | `counts` | Mode-specific totals: inventory counts, diagnostic counts (per class and per text command), or export outcome counts. |
 | `hubs_matched` / `projects_matched` / `designs_listed` | Matched scope counts when that scope was requested. |
@@ -557,7 +577,10 @@ text can contain private names or paths; keep the result on the person's compute
 | `canceled` / `cancelled` | Whether the run was canceled; `cancelled` is the spelling 0.4.2 and earlier wrote, with the same value. |
 | `stopped_reason` / `stopped_code` | Explanation and machine-readable code when the export stopped itself. |
 | `low_space` / `free_bytes` | Disk space warning and measured free bytes. |
-| `discovery_errors` | Number of folders or projects that could not be read. |
+| `discovery_errors` | Number of folders or projects that could not be read, in full or in part. Above 0, the result is not complete; the next run tries again. |
+| `unreadable_items` | Number of single items (files or folders) left out of them because Fusion could not read them. |
+| `unfinished_uploads` | Number of designs left out because Fusion was still uploading them, present when nonzero. |
+| `earlier_discovery_errors` / `earlier_unreadable_items` / `earlier_unfinished_uploads` | The same three counts for what earlier exports into this folder missed at places no later one has looked at again, each present when nonzero. They are not in this job's own counts; the status `message` of a finished job says them apart. Export those projects or folders again. |
 | `bytes` | Total bytes in files of completed manifest entries. |
 | `memory` / `gc` / `memory_rule` / `memory_guard` / `low_memory` | Memory measurements, garbage collection measurements, the guard rule with its setting, and the low-memory warning. |
 | `moved` / `removed` | Older-version maintenance totals, present when nonzero. |

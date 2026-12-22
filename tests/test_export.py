@@ -1666,7 +1666,7 @@ class ExportTests(unittest.TestCase):
         manifest = json.loads((self.root / 'manifest.json').read_text(encoding='utf-8'))
         self.assertEqual(manifest['entries'], [])
         journal = (self.root / 'manifest.journal').read_text(encoding='utf-8').splitlines()
-        self.assertEqual(len(journal), 6)
+        self.assertEqual(sum('entry' in json.loads(line) for line in journal), 6)  # besides the notes before each
         with (self.root / 'manifest.journal').open('a') as stream:
             stream.write('{"entry": {"key": "cut sh')  # the line being written when it crashed
         exporter, counts = self.run_export(fake.data(files))

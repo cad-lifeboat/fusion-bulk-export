@@ -79,6 +79,17 @@ class File:
         self.open_seconds = 0
         self.content = b'Synthetic file content of ' + identity.encode('utf-8')
         self.downloads = []
+        # DataFile.versions: every version the account holds, this one included (see earlier()).
+        self.earlier_versions = []
+        self.versions_error = None  # raised by reading versions
+        self.versions_read = 0
+
+    @property
+    def versions(self):
+        self.versions_read += 1
+        if self.versions_error:
+            raise RuntimeError(self.versions_error)
+        return Collection(self, *self.earlier_versions)
 
     def download(self, path, handler):
         """Documented form: download(path, handler); with no handler it is synchronous and
@@ -101,6 +112,18 @@ class File:
         if self.download_mode == 'two':
             Path(target.parent, 'second').write_bytes(self.content)
         return True
+
+
+def earlier(file, *numbers):
+    """Give file these earlier versions in the account (default: every one before its own), each a
+    DataFile with the same id. Returns {number: File}."""
+    numbers = numbers or range(1, file.versionNumber)
+    found = {number: File(file.name, file.id, version=number, extension=file.fileExtension) for number in numbers}
+    for number, version in found.items():
+        version.latestVersionNumber = file.versionNumber
+        version.dateModified = 1600000000 + number
+    file.earlier_versions = list(found.values())
+    return found
 
 
 RELATIONSHIPS = '2 : InternalValidationError : status.isOk() && relationships'

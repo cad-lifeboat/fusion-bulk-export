@@ -69,7 +69,7 @@ class AutorunTests(unittest.TestCase):
         from fusion_bulk_export import errors, report, results
 
         original = core.Exporter.run
-        outcomes = ['finished', 'up_to_date', 'canceled', 'limited', 'failed',
+        outcomes = ['finished', 'up_to_date', 'uploading', 'canceled', 'limited', 'failed',
                     'unreadable', 'error', 'inventory', 'diagnostics', 'invalid', 'busy', *errors.NEXT_STEP]
         for outcome in outcomes:
             with self.subTest(outcome=outcome):
@@ -81,6 +81,8 @@ class AutorunTests(unittest.TestCase):
                     # Exercise the real serializers with every terminal run state.
                     info['discovery_errors'] = [dict(path='', error='unreadable')]
                     info['tool_libraries'] = dict(unreadable=[dict(location='', error='unreadable')])
+                    if outcome == 'uploading':
+                        info['unfinished_uploads'] = 1
                     if outcome == 'canceled':
                         info.update(canceled=True, cancelled=True)
                     elif outcome in errors.NEXT_STEP:
@@ -165,7 +167,7 @@ class AutorunTests(unittest.TestCase):
         self.assertNotIn('seconds_per_step', result)
         self.assertEqual(result['discovery_errors'], 0)
         self.assertEqual(result['counts'], dict(hubs=1, projects=2, files=4, designs=3, links_out_of_date=0,
-                                                links_unreadable=0, unreadable=0))
+                                                links_unreadable=0, unfinished_uploads=0, unreadable=0))
         listing = json.loads((self.output / 'inventory.json').read_text(encoding='utf-8'))
         self.assertEqual(list(listing)[0], 'schema_id')  # first, as in manifest.json
         self.assertEqual(listing['schema_id'], 'cad-export-inventory/1')
@@ -441,6 +443,23 @@ class AutorunTests(unittest.TestCase):
         result = self.run_with()  # the default adds every STEP
         self.assertIs(result['step'], True)
         self.assertTrue(list(self.output.rglob('*.step')))
+
+    def test_a_job_exports_earlier_versions_from_the_account(self):
+        fake.earlier(self.files[0])
+        fake.earlier(self.files[1])
+        self.files[1].versions_error = 'Synthetic listing failure'
+        result = self.run_with(cloud_versions=1)
+        self.assertEqual((result['errors'], result['cloud_versions'], result['versions_unlisted']), ([], 1, 1))
+        self.assertEqual((result['counts']['exported'], result['counts']['versions']), (3, 1))
+        self.assertEqual(sorted(p.name for p in (self.output / 'Older versions').rglob('*.*')), ['A v2.f3d', 'A v2.step'])
+        self.files[1].versions_error = None
+        fake.earlier(self.files[3])
+        result = self.run_with(cloud_versions='all')
+        self.assertEqual((result['cloud_versions'], result['counts']['versions']), ('all', 5))
+        self.assertNotIn('versions_unlisted', result)
+        result = self.run_with()
+        self.assertNotIn('cloud_versions', result)
+        self.assertNotIn('versions', result['counts'])
 
     def test_a_jobs_choice_for_older_versions(self):
         older = self.output / 'Older versions'

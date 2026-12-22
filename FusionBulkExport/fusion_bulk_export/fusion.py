@@ -13,7 +13,8 @@ from .words import join_list
 from . import checks
 from .core import (DRAWING_REASON, ELECTRONICS_OLD_FUSION, RECIPE_BOTH, RECIPE_COMPUTE, RECIPE_INNERMOST, UNSUPPORTED,
                    native_reason, DesignCanceled, DrawingTimeout, electronics_ending, ElectronicsTimeout, ElectronicsUnavailable, NonDesign, NotSaved,
-                   OpenInFusion, DesignProblem, StepNotWritten, collection, disk_full, extension_of, is_drawing, is_electronics)
+                   OpenInFusion, DesignProblem, StepNotWritten, collection, disk_full, extension_of, is_drawing, is_electronics,
+                   is_unfinished_upload)
 from .names import LINKED_SUFFIX, fusion_path, long_path
 from .staging import Staging
 from .upaxis import up_axis
@@ -100,7 +101,10 @@ class FusionAdapter:
         """
         found = []
         for child in self.children(data_file):
-            reference = dict(id=str(child.id), name=child.name)
+            # A linked design still being uploaded has a local path for an id: never recorded. The
+            # link is read again on the next run (Exporter.links_without_versions).
+            identity = str(child.id)
+            reference = dict(id=None if is_unfinished_upload(identity) else identity, name=child.name)
             try:
                 version = child.versionNumber  # the version of it this design uses (f3z.py matches by it)
                 if isinstance(version, int) and not isinstance(version, bool):
@@ -545,6 +549,19 @@ class FusionAdapter:
             future = None  # the picture Fusion fetched goes with it, whatever happened
         return paths + [picture] if picture else paths
 
+    # While export_version runs: only the version asked for will do, and links are per version.
+    exact_version = False
+
+    def export_version(self, data_file, stem):
+        """export() for an earlier version of a design (a DataFile from DataFile.versions): its .f3d
+        and STEP, no picture."""
+        self.details = {}
+        self.exact_version = True
+        try:
+            return self.export_design(data_file, stem)
+        finally:
+            self.exact_version = False
+
     def begin(self, name):
         """Name the step before entering a blocking Fusion call: the dialog redraws (and handles
         Fusion's events) in its progress callback."""
@@ -578,6 +595,8 @@ class FusionAdapter:
         if cache is None:
             cache = self.child_cache = {}
         identity = str(data_file.id)
+        if self.exact_version:  # an earlier version can link to other designs than the current one
+            identity = (identity, int(data_file.versionNumber))
         if identity not in cache:
             cache[identity] = call('references', lambda: list(collection(data_file.childReferences)))
         return cache[identity]
@@ -612,6 +631,10 @@ class FusionAdapter:
         try:
             self.begin('open')
             document, opened = self.acquire(data_file, 'design', RuntimeError, OpenInFusion)
+            if self.exact_version and not same_version(document, data_file):
+                # Never save one version under another's number.
+                raise RuntimeError('Fusion opened another version of this design instead of version %d.'
+                                   % int(data_file.versionNumber))
             self.lap('open')
             self.check_design_cancel()
             return self.write(document, data_file, stem, opened)

@@ -210,6 +210,16 @@ class Names:
         for name in entry_names(entry):
             taken.setdefault(fold(name), 'file:' + str(entry['id']))
 
+    def pass_on(self, entry, before):
+        """The names of entry, taken under its earlier cloud id before, are its present id's."""
+        location, old, new = entry.get('location'), 'file:' + str(before), 'file:' + str(entry['id'])
+        taken = self.taken.get(location, {})
+        for name in entry_names(entry):
+            if taken.get(fold(name)) == old:
+                taken[fold(name)] = new
+        if (location, old) in self.bases:
+            self.bases[location, new] = self.bases[location, old]
+
 
 def compact(segments, base, ending, root, heads, limit=WINDOWS_NAME_LIMIT):
     """(segments, base) for a file on Windows: as given while its path is short enough, else with

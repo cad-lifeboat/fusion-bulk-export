@@ -100,7 +100,8 @@ One object per file in the account (its current version only; older versions are
 
 | Field | Type | Stable | Meaning |
 |---|---|---|---|
-| `id` | string | yes | The file's cloud id (`DataFile.id`). For a design this is its **lineage URN** (`urn:adsk.wipprod:dm.lineage:...`): the same for all its versions, the same as `manifest.json` `entries[].id`, and what a job's `designs` list takes. |
+| `id` | string or null | yes | The file's cloud id (`DataFile.id`); `null` while Fusion is still uploading the file (it has no lasting id yet). For a design this is its **lineage URN** (`urn:adsk.wipprod:dm.lineage:...`): the same for all its versions, the same as `manifest.json` `entries[].id`, and what a job's `designs` list takes. |
+| `unfinished_upload` | boolean | yes | Present (always `true`) only while Fusion is still uploading the file; list again when it has finished. |
 | `name` | string | yes | The file's name as Fusion lists it (a design's without `.f3d`). |
 | `path` | array of strings | yes | Folder names from the project root down to the file's folder (`[]` for the root). Names in Fusion, not names on disk. |
 | `folder_ids` | array of strings or null | yes | The id of each folder in `path`, in the same order (so the same length); `null` where Fusion gives a folder no id. The last one is the file's own folder: use it as `folder` in a job's `folders` (`{"project": project id, "folder": folder id}`) or with `--folder ID:id=FOLDER_ID` on the command line. `[]` for the root. |
@@ -127,8 +128,12 @@ listed (for example, its files may be unreadable while its subfolders are readab
 
 | Field | Type | Stable | Meaning |
 |---|---|---|---|
-| `path` | array of strings | yes | Names identifying the failed listing: `[hub name]` for projects of a hub, or `[hub name, project name, folder names...]` for a project root or folder. These are account names, not disk paths. |
+| `path` | array of strings | yes | Names identifying the failed listing: `[hub name]` for projects of a hub, or `[hub name, project name, folder names...]` for a project root or folder. Empty when a hub itself, or a design chosen by id, could not be read. These are account names, not disk paths. |
 | `error` | string | yes (text free) | Error text from the failed listing; may contain private names. |
+
+When the listing worked but Fusion could not read single items in it (files, folders,
+projects, or hubs), those items are left out of `hubs`, and one entry for the folder has an
+`items` field (integer, stable) with how many; `error` is then the first one's.
 
 ## counts
 
@@ -143,7 +148,8 @@ nonnegative integers.
 | `designs` | integer | Of those, files with extension `f3d` (any case). |
 | `links_out_of_date` | integer | Designs with `references_out_of_date: true`. |
 | `links_unreadable` | integer | Designs with `references_unreadable: true`. |
-| `unreadable` | integer | Items in `unreadable`. |
+| `unfinished_uploads` | integer | Files with `unfinished_upload: true`. Absent in listings of older versions. |
+| `unreadable` | integer | Entries in `unreadable`. A folder with items left out counts once. |
 
 The same counts are in `autorun-result.json` `counts`. The job's status `message` gives
 hub, project, file, and design counts. All are stable.

@@ -4,8 +4,9 @@
   autorun.py inventory OUTPUT                       list everything, open nothing
   autorun.py export OUTPUT [--project ID ...] [--folder ID:Folder/Sub ...]
                     [--folder ID:id=FOLDER_ID ...] [--limit N] [--designs-only] [--no-step]
-                    [--older-versions {move,keep,delete}]
+                    [--older-versions {move,keep,delete}] [--cloud-versions {N,all}]
                     [--no-tool-libraries | --tool-libraries-only] [--f3z]
+                    [--recent-first]
                                                     export (rerun the same command to resume);
                                                     each design as .f3d and .step (.f3d only
                                                     with --no-step); other files (PDFs,
@@ -31,7 +32,13 @@
                                                     leaves them out; --tool-libraries-only
                                                     saves only them, no designs); --f3z
                                                     also builds an .f3z beside each
-                                                    assembly's .f3d at the end
+                                                    assembly's .f3d at the end;
+                                                    --recent-first lists everything
+                                                    first, then exports the designs
+                                                    changed most recently first;
+                                                    --cloud-versions also exports earlier
+                                                    versions of each design from your account
+                                                    into "Older versions", after all the rest
   autorun.py bundle OUTPUT [--older-versions {move,keep,delete}]
                                                     build an .f3z beside each assembly's
                                                     .f3d in a folder already exported,
@@ -451,7 +458,7 @@ def root_problem(output, name=None):
 
 def install(installed, output, mode, projects=None, limit=None, folders=None, designs_only=False, step=True,
             older_versions='move', tool_libraries=True, f3z_bundles=False, drawings=False, drawing_formats=None, retry_drawings=False, design_formats=None,
-            electronics=False, retry_electronics=False):
+            electronics=False, retry_electronics=False, recent_first=False, cloud_versions=None):
     """Put the job in place (after updating the add-in when needed); True when the output folder
     was created for it."""
     created = make_output(output)
@@ -482,12 +489,16 @@ def install(installed, output, mode, projects=None, limit=None, folders=None, de
         config['electronics'] = True
     if retry_electronics:
         config['retry_electronics'] = True
+    if recent_first and mode == 'export':
+        config['recent_first'] = True  # the add-in's default is false
     if designs_only:
         config['designs_only'] = True
     if not step:
         config['step'] = False
     if older_versions != 'move':
         config['older_versions'] = older_versions  # the add-in's default is "move"
+    if cloud_versions:
+        config['cloud_versions'] = cloud_versions  # the add-in's default is 0 (none)
     if tool_libraries is not True and mode == 'export':
         config['tool_libraries'] = tool_libraries  # false, or "only"; the add-in's default is true
     if f3z_bundles and mode == 'export':
@@ -590,7 +601,8 @@ def count_line(counts, drawing_formats=None):
                    ("; %s can't be exported by an add-in (electronics)" % plural(unsupported, 'file')
                     if unsupported else ''))) + ('; Exported %s (%s).' % (plural(counts['drawings'], 'drawing'), package_module('report').drawing_formats_text(drawing_formats))
                                 if counts.get('drawings') else '') + ('; %d designs moved' % counts['moved'] if counts.get('moved') else '') + (
-                '; Exported %s.' % plural(counts['electronics'], 'electronics file') if counts.get('electronics') else '')
+                '; Exported %s.' % plural(counts['electronics'], 'electronics file') if counts.get('electronics') else '') + (
+                '; Exported %s.' % plural(counts['versions'], 'earlier version') if counts.get('versions') else '')
     if not counts:
         return 'No totals recorded for the last export.'
     return 'Last export: ' + join_list([
@@ -640,12 +652,17 @@ def status_run_facts(run, facts):
     facts['counts'] = numbers(run.get('counts') or {},
         ('moved', 'exported', 'up_to_date', 'renamed', 'files', 'files_up_to_date', 'skipped', 'failed',
          'unsupported', 'drawings', 'drawings_up_to_date', 'electronics', 'electronics_up_to_date',
+         'versions', 'versions_up_to_date',
          'done'))
-    facts.update(numbers(run, ('found', 'bytes', 'free_bytes', 'low_memory', 'low_space', 'step', 'archive')))
+    facts.update(numbers(run, ('found', 'bytes', 'free_bytes', 'low_memory', 'low_space', 'step', 'archive',
+                               'unfinished_uploads', 'versions_unlisted')))
     facts['canceled'] = int(bool(run.get('canceled', run.get('cancelled'))))
     facts['errors'] = len(run.get('errors') or [])
     discovery = run.get('discovery_errors', 0)
     facts['discovery_errors'] = len(discovery) if isinstance(discovery, list) else (discovery if isinstance(discovery, int) else 0)
+    left_out = (sum(p.get('items') or 0 for p in discovery if isinstance(p, dict))
+                if isinstance(discovery, list) else run.get('unreadable_items'))
+    facts['unreadable_items'] = left_out if isinstance(left_out, int) else 0
     facts['tool_libraries_warning'] = int(bool((run.get('tool_libraries') or {}).get('warning')))
     code = run.get('stopped_code')
     facts['stop_reason'] = {key: int(code == key) for key in
@@ -689,7 +706,7 @@ def live_progress(output):
 
 
 # Notes of the report's summary that status gives in its own words.
-REPEATED_NOTE = re.compile(r'Exported \d+ (drawing|electronics)|Run again to carry on|\d+ folders? could not be read'
+REPEATED_NOTE = re.compile(r'Exported \d+ (drawing|electronics)|Run again to carry on|\d+ (folders?|items?) could not be read'
                            r'|.* older versions of linked designs \(|.* took Fusion over a minute'
                            r'|.* It is not a failure; the report lists (it|them)')
 
@@ -710,6 +727,47 @@ def export_interrupted(output):
     """A leftover lock proves interruption only when its owner is no longer live."""
     lock = package_module('lock').FolderLock(output)
     return Path(lock.path).exists() and lock.stale()
+
+
+NOT_COMPLETE_LINE = ('Not complete: some folders or items could not be read and were left out. Run the same command '
+                     'again to try them.')
+
+
+def unreadable_lines(facts):
+    """After the "Unreadable folders" count, which counts a folder with items left out once too."""
+    if not facts.get('discovery_errors'):
+        return []
+    left_out = facts.get('unreadable_items')
+    return (['Unreadable items: %d' % left_out] if left_out else []) + [NOT_COMPLETE_LINE]
+
+
+def last_export(whole, report):
+    """(the last export's own gaps, all earlier ones' records) for status. report, the last job's
+    result, may be about something else than the last export in the manifest: an inventory or a job that
+    never got to export came after it, or an export from Fusion's toolbar came after the job. The gaps are
+    {} when report has the right ones."""
+    gaps = package_module('gaps')
+    run = (whole.get('runs') or [{}])[-1]
+    began, ended = (report or {}).get('started'), (report or {}).get('finished')
+    started = run.get('started')
+    if not all(isinstance(when, str) for when in (began, ended, started)):
+        return {}, gaps.earlier_gaps(whole)
+    if started < began:
+        return {}, gaps.earlier_gaps(whole, last_run_too=True)
+    if started <= ended and 'discovery_errors' in report:
+        return {}, gaps.earlier_gaps(whole)
+    own = dict(discovery_errors=run.get('discovery_errors') or [])
+    if run.get('unfinished_uploads'):
+        own['unfinished_uploads'] = run['unfinished_uploads']
+    return own, gaps.earlier_gaps(whole)
+
+
+def earlier_lines(records, facts):
+    """What earlier exports missed: one line, and its counts in facts."""
+    counts = package_module('gaps').gap_counts(records)
+    facts.update(counts)
+    line = words().earlier_line(counts)
+    return [line] if line else []
 
 
 def summary(output, facts=None):
@@ -734,14 +792,26 @@ def summary(output, facts=None):
     except (OSError, ValueError, TypeError, KeyError):
         pass
     result = output / 'autorun-result.json'
+    earlier = []
     if result.is_file():
         report = json.loads(result.read_text(encoding='utf-8'))
+        recorded = None
+        if (output / 'manifest.json').is_file():
+            try:
+                recorded = package_checks().read_manifest(output)
+                own, earlier = last_export(recorded, report)
+                if own:
+                    for key in ('unreadable_items', 'unfinished_uploads'):
+                        report.pop(key, None)
+                    report.update(own)
+            except (OSError, ValueError):
+                pass
         lines.append('Result: mode %s, finished %s, Fusion %s' % (
             report.get('mode'), report.get('finished'), report.get('fusion_version')))
         status_run_facts(report, facts)
         counts = dict(report.get('counts') or {})
         if (output / 'manifest.json').is_file():
-            counts = {key: value for key, value in counts.items() if key not in ('drawings', 'electronics')}
+            counts = {key: value for key, value in counts.items() if key not in ('drawings', 'electronics', 'versions')}
         lines.append(count_line(counts, report.get('drawing_formats')))
         if report.get('stopped_code') == 'memory':
             lines.append('Stopped by itself (memory): Fusion is using a lot of memory. Restart Fusion, then run '
@@ -771,12 +841,7 @@ def summary(output, facts=None):
             lines.append('Note: ' + LOW_MEMORY_NOTE)
         if report.get('low_space'):
             lines.append('Low disk space: %d MB free' % ((report.get('free_bytes') or 0) >> 20))
-        memory = None
-        if (output / 'manifest.json').is_file():
-            try:
-                memory = folder_memory_line(package_checks().read_manifest(output))
-            except (OSError, ValueError):
-                memory = None
+        memory = folder_memory_line(recorded) if recorded is not None else None
         memory = memory or memory_line(report.get('memory'))
         if memory:
             lines.append(memory)
@@ -793,6 +858,8 @@ def summary(output, facts=None):
                                   'discovery_errors': 'Unreadable folders: %s',
                                   'bytes': 'Total saved: %s bytes'}[key] % (
                                       ('yes' if report[key] else 'no') if key == 'canceled' else value))
+        lines += unreadable_lines(facts)
+        lines += earlier_lines(earlier, facts)
         lines.append('Errors: %d' % len(report.get('errors', [])))
     manifest = output / 'manifest.json'
     if manifest.is_file():
@@ -802,6 +869,8 @@ def summary(output, facts=None):
         latest = (whole.get('runs') or [{}])[-1]
         if not result.is_file():
             status_run_facts(latest, facts)
+            earlier = package_module('gaps').earlier_gaps(whole)
+        whole['earlier_gaps'] = earlier  # what the report's notes below say too
         facts['canceled'] = int(bool(latest.get('canceled', latest.get('cancelled')) or facts.get('canceled')))
         measured = [run['memory'] for run in whole.get('runs') or []
                     if isinstance(run.get('memory'), dict) and isinstance(run['memory'].get('last_rss'), int)]
@@ -816,11 +885,13 @@ def summary(output, facts=None):
         # The result file may not exist yet after a stop or interrupted first run.
         if not result.is_file():
             lines.append(count_line({key: value for key, value in (latest.get('counts') or {}).items()
-                                     if key not in ('drawings', 'electronics')}, latest.get('drawing_formats')))
+                                     if key not in ('drawings', 'electronics', 'versions')}, latest.get('drawing_formats')))
             if latest.get('stopped_code'):
                 lines.append(stop_line(latest['stopped_code']))
             if 'discovery_errors' in latest:
                 lines.append('Unreadable folders: %d' % len(latest.get('discovery_errors') or []))
+                lines += unreadable_lines(facts)
+            lines += earlier_lines(earlier, facts)
         if latest.get('canceled', latest.get('cancelled')):
             lines.append('Canceled; run export again to carry on.')
         # Use the same notes as the dialog and HTML, without exposing library API errors.
@@ -830,6 +901,8 @@ def summary(output, facts=None):
                               if key != 'discovery_errors'})
             if 'discovery_errors' not in note_info and isinstance(report.get('discovery_errors'), int):
                 note_info['discovery_errors'] = report['discovery_errors']
+            if not report.get('unfinished_uploads'):
+                note_info.pop('unfinished_uploads', None)
         libraries_tally = dict(note_info.get('tool_libraries') or {})
         if libraries_tally.get('warning'):
             libraries_tally['warning'] = 'Could not read tool libraries.'
@@ -863,7 +936,7 @@ def summary(output, facts=None):
         size = sum(f.get('bytes', 0) for e in entries if e.get('status') == 'done' for f in e.get('files', []))
         facts['bytes'] = size
         for label, kind in (('Manifest', None), ('Designs', 'design'), ('Drawings', 'drawing'),
-                            ('Electronics', 'electronics'), ('Other files', 'file')):
+                            ('Electronics', 'electronics'), ('Earlier versions', 'version'), ('Other files', 'file')):
             chosen = [e for e in entries if kind is None or (e.get('kind') or 'design') == kind]
             if kind is not None and not chosen:
                 continue
@@ -873,7 +946,7 @@ def summary(output, facts=None):
                 if state not in ('done', 'failed', 'skipped', 'unsupported', 'crashed', 'moved', 'removed'):
                     state = 'unknown'
                 statuses[state] = statuses.get(state, 0) + 1
-            facts['groups'][{None: 'manifest', 'design': 'designs', 'drawing': 'drawings', 'electronics': 'electronics', 'file': 'files'}[kind]] = dict(entries=len(chosen), **{key: statuses.get(key, 0) for key in ('done', 'failed', 'skipped', 'unsupported', 'crashed', 'moved', 'removed')})
+            facts['groups'][{None: 'manifest', 'design': 'designs', 'drawing': 'drawings', 'electronics': 'electronics', 'version': 'versions', 'file': 'files'}[kind]] = dict(entries=len(chosen), **{key: statuses.get(key, 0) for key in ('done', 'failed', 'skipped', 'unsupported', 'crashed', 'moved', 'removed')})
             if kind is not None:
                 tally = words().join_list(['%d %s' % (statuses[key], {'done': 'saved', 'unsupported': 'not supported'}.get(key, key))
                                             for key in sorted(statuses)])
@@ -897,6 +970,9 @@ def summary(output, facts=None):
         if boards or run_counts.get('electronics') or run_counts.get('electronics_up_to_date'):
             lines.append('Electronics this run: %d exported, %d up to date' % (
                 run_counts.get('electronics', 0), run_counts.get('electronics_up_to_date', 0)))
+        if run_counts.get('versions') or run_counts.get('versions_up_to_date'):
+            lines.append('Earlier versions this run: %d exported, %d up to date' % (
+                run_counts.get('versions', 0), run_counts.get('versions_up_to_date', 0)))
         problems = sum(1 for e in entries if (e.get('kind') or 'design') == 'design' and e.get('status') == 'done'
                        and (e.get('format_errors') or e.get('unavailable_formats')))
         facts['format_problems'] = problems
@@ -1194,7 +1270,9 @@ def _run_job(args, name, output, installed, restarting=False):
                       not getattr(args, 'no_step', False), getattr(args, 'older_versions', 'move'),
                       tool_libraries_choice(args), getattr(args, 'f3z', False), getattr(args, 'drawings', False) and not getattr(args, 'no_drawings', False),
                       getattr(args, 'drawing_formats', None), getattr(args, 'retry_drawings', False), getattr(args, 'formats', []),
-                      getattr(args, 'electronics', False), getattr(args, 'retry_electronics', False))
+                      getattr(args, 'electronics', False), getattr(args, 'retry_electronics', False),
+                      getattr(args, 'recent_first', False),
+                      **({'cloud_versions': args.cloud_versions} if getattr(args, 'cloud_versions', None) else {}))
     try:
         status = send(args, name, output, installed, watching)
     except WaitTimeout:
@@ -1341,12 +1419,13 @@ def orphan_helpers(listing):
 
 
 def done_designs(output):
-    """How many designs the folder's manifest (with its journal) holds as exported."""
+    """How many designs the folder's manifest (with its journal) holds as exported; an earlier version
+    exported from the account is as much work for Fusion as a design, so it counts as one."""
     try:
         entries = package_checks().read_manifest(output).get('entries', [])
     except (OSError, ValueError):
         return 0
-    return sum(1 for e in entries if (e.get('kind') or 'design') == 'design' and e.get('status') == 'done')
+    return sum(1 for e in entries if (e.get('kind') or 'design') in ('design', 'version') and e.get('status') == 'done')
 
 
 def read_result(output):
@@ -1718,7 +1797,15 @@ def check(output, names=False, strict=False, facts=None):
     if totals.get('removed'):
         print('%s deleted on purpose (--older-versions delete): not checked, not a problem.'
               % plural(totals['removed'], 'older version'))
-    assemblies = assemblies_line(checks.read_manifest(output))
+    manifest = checks.read_manifest(output)
+    last = (manifest.get('runs') or [{}])[-1]
+    for note in package_module('report').unreadable_notes(last):
+        print('Not complete: in the last export %s Run the export again to try again.' % note)
+    if last.get('unfinished_uploads'):
+        print('Not complete: in the last export ' + words().uploads_left_out(last['unfinished_uploads']))
+    for line in earlier_lines(package_module('gaps').earlier_gaps(manifest), {}):
+        print('Not complete. ' + line)
+    assemblies = assemblies_line(manifest)
     if assemblies:
         print(assemblies)  # a note about the folder, never a problem
     print('Files checked: %s.' % join_list([
@@ -1767,6 +1854,15 @@ to your home folder. Use the absolute path to this script from any current folde
 (python3 on macOS, py on Windows). OUTPUT must not be an existing file."""
 
 
+def cloud_versions(text):
+    """--cloud-versions: "all", or a whole number from 1."""
+    if text.strip().lower() == 'all':
+        return 'all'
+    if text.strip().isdigit() and int(text) > 0:
+        return int(text)
+    raise argparse.ArgumentTypeError('must be a whole number from 1, or all')
+
+
 def build_parser():
     """Build the command-line parser without running a command."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -1801,10 +1897,15 @@ def build_parser():
                            help='a folder (and its subfolders) in project ID, by names (ID:Parts/Brackets) or by '
                                 'folder id (ID:id=FOLDER_ID, see folder_ids in inventory.json); repeatable')
             p.add_argument('--limit', type=int, metavar='N',
-                           help='stop after exporting N designs in this run (designs already up to date and '
-                                'other files do not count). Other files are still saved in every folder '
+                           help='stop after exporting N designs in this run (designs already up to date, versions '
+                                'exported again, and other files do not count). Other files are still saved in every folder '
                                 'visited up to then, including the rest of the folder where the Nth design '
                                 'was exported; later designs and folders are left for the next run')
+            p.add_argument('--recent-first', action='store_true',
+                           help='list everything first, then export the designs changed most recently first, '
+                                'whatever their folder, project, or hub, and the other files after them; with '
+                                '--limit N, the N most recently changed designs not yet exported (the other '
+                                'files are left for the next run)')
             p.add_argument('--designs-only', action='store_true',
                            help='skip other files (PDFs, uploads); by default they are saved too')
             p.add_argument('--no-step', action='store_true',
@@ -1816,6 +1917,12 @@ def build_parser():
                                 'they were exported; entries stay in the manifest): move (the default) puts them '
                                 'in the "Older versions" folder at the top of OUTPUT, keep leaves them beside the '
                                 'newest, delete deletes them (cannot be undone)')
+            p.add_argument('--cloud-versions', type=cloud_versions, metavar='{N,all}',
+                           help='also export earlier versions of each design that are still in your account: the N '
+                                'newest before the current one, or all. They are exported after every design has its '
+                                'current version, into the "Older versions" folder. Off by default. Each one takes as '
+                                'long as a design. With --limit they count as designs. --older-versions delete then moves '
+                                'the files instead')
             p.add_argument('--restart-fusion', nargs='?', const='polite', choices=('polite', 'force'),
                            metavar='force',
                            help='closes and reopens Fusion by itself after a memory stop or crash, then carries on; '
@@ -1840,7 +1947,7 @@ def build_parser():
             p.add_argument('--no-drawings', action='store_true', help='Leave out drawings (the default)')
             p.add_argument('--formats', type=design_formats, default=[], help='Also save designs as iges,sat,smt,stl,3mf,obj,usd')
             p.add_argument('--drawing-formats', type=drawing_formats, help='Comma-separated dxf,dwg,pdf')
-            p.add_argument('--retry-drawings', action='store_true', help='Retry drawings that closed Fusion')
+            p.add_argument('--retry-drawings', action='store_true', help='Retry drawings and designs that closed Fusion')
             p.add_argument('--electronics', action='store_true',
                            help='Also export electronics: boards as EAGLE .brd, PDF, and STEP, schematics as .sch and PDF, '
                                 'libraries as .lbr. Off by default. Needs Fusion from May 2026 or later (a preview API)')
@@ -1901,7 +2008,8 @@ def main(argv=None):
     if getattr(args, 'tool_libraries_only', False):
         chosen = [flag for flag, value in (('--project', args.project), ('--folder', args.folder),
                                            ('--limit', args.limit), ('--designs-only', args.designs_only),
-                                           ('--f3z', args.f3z))
+                                           ('--f3z', args.f3z), ('--recent-first', args.recent_first),
+                                           ('--cloud-versions', args.cloud_versions))
                   if value]
         if chosen:
             parser.error('--tool-libraries-only exports no designs; leave out ' + join_list(chosen))

@@ -22,6 +22,10 @@ Configuration (all paths absolute):
                                      default) into the "Older versions" folder (status "moved"),
                                      "keep" beside the newest, "delete" (status "removed"; never
                                      set it unless the person asks)
+   "cloud_versions": 0,              optional; earlier versions of each design still in the
+                                     account, exported after everything else into the "Older
+                                     versions" folder: 0 (the default) none, a number (that many
+                                     of the newest before the current one), or "all"
    "tool_libraries": true,           optional; the CAM tool libraries, saved first, one .json
                                      file each in "Tool libraries" (toollibs.py): true (the
                                      default), false (not saved), or "only" (only them: no
@@ -47,9 +51,15 @@ Configuration (all paths absolute):
    "retry_electronics": false,       optional; true: try again electronics files that closed
                                      Fusion on an earlier run
    "limit": 25,                      optional; stop after exporting this many designs (those
-                                     already up to date and other files do not count); other
+                                     already up to date, a version exported again, and other
+                                     files do not count); other
                                      files in the folders visited until then are saved, including
                                      the rest of the folder where the limit was reached
+   "recent_first": false,            optional; true: list everything first, then export the designs
+                                     changed most recently first, whatever their folder, project,
+                                     or hub, and the other files after all designs. With "limit":
+                                     the most recently changed designs not yet exported, and the
+                                     other files are left for the next run
    "hub_timeout_seconds": 600,       optional; wait for hubs after sign-in
    "memory_guard": false}            optional; false switches the memory guard off for this
                                      job (it stops a run only when Fusion itself holds too
@@ -82,9 +92,12 @@ import traceback
 import adsk
 import adsk.core
 
-from .core import (LINK_RECIPES, OLDER_MOVE, OLDER_VERSIONS, Exporter, FolderPath, Listing, Selection, atomic_write,
-                   collection, link_recipe, now, read_list, reference_facts, select_projects, walk)
+from .core import (CLOUD_OFF, LINK_RECIPES, LISTING_REPORT_SECONDS, OLDER_MOVE, OLDER_VERSIONS, Exporter, FileFacts,
+                   FolderPath, ItemsUnreadable, Listing, Place, Selection, atomic_write, collection, is_cloud_versions,
+                   is_unfinished_upload, link_recipe, note_unreadable, now, place_path, read_item, read_list, readable,
+                   reference_facts, select_projects, unreadable_items, walk)
 from .fusion import FusionAdapter
+from .gaps import earlier_gaps, gap_counts, place_keys
 from .stalls import call
 from .names import long_path
 from .lock import FolderBusy
@@ -185,6 +198,9 @@ def check_settings(config):
     older_versions = config.get('older_versions', OLDER_MOVE)
     if not isinstance(older_versions, str) or older_versions not in OLDER_VERSIONS:
         raise ValueError('older_versions must be one of: ' + join_list(OLDER_VERSIONS, 'or'))
+    selection.cloud_versions = config.get('cloud_versions', CLOUD_OFF)
+    if not is_cloud_versions(selection.cloud_versions):
+        raise ValueError('cloud_versions must be a whole number from 0, or "all"')
     linked_copies = config.get('experiment_linked_copies')
     if linked_copies is not None and link_recipe(linked_copies) is None:
         raise ValueError('experiment_linked_copies must be one of: ' + join_list(sorted(LINK_RECIPES), 'or'))
@@ -215,6 +231,10 @@ def check_settings(config):
     if not isinstance(extra, list) or any(not isinstance(f, str) or f not in ('iges', 'sat', 'smt', 'stl', '3mf', 'obj', 'usd') for f in extra):
         raise ValueError('design_formats must contain iges,sat,smt,stl,3mf,obj,usd')
     selection.design_formats = list(dict.fromkeys(extra))
+    recent_first = config.get('recent_first', False)
+    if not isinstance(recent_first, bool):
+        raise ValueError('recent_first must be true or false')
+    selection.recent_first = recent_first
     selection.drawing_options = (drawings, list(dict.fromkeys(formats)), retry)
     return (mode, selection, limit, timeout, not designs_only, linked_copies, step, archive, older_versions,
             tool_libraries, f3z_bundles, memory_guard)
@@ -222,6 +242,19 @@ def check_settings(config):
 
 TOOL_LIBRARIES_ONLY = 'only'  # the job's "tool_libraries": only them, no designs
 FIND_LOG_EVERY = 50  # folders listed between progress lines while a folder id is looked for
+
+
+def passed_over(error):
+    """readable()'s on_error while a chosen project or folder is looked for: an item that cannot be
+    read cannot be matched. When the chosen one is not found, the search says so; an unreadable
+    item inside what was chosen is reported by the walk."""
+
+
+def projects_by_id(data):
+    """{project id: project} of every hub."""
+    return {identity: project for hub in read_list(lambda: collection(data.dataHubs))
+            for project, identity in readable(read_list(lambda: collection(hub.dataProjects)),
+                                              lambda project: str(project.id), passed_over)}
 
 
 def find_folder(folder, identity, path=(), listed=None):
@@ -241,10 +274,9 @@ def find_folder(folder, identity, path=(), listed=None):
         adsk.doEvents()
         if listed is not None:
             listed(count)
-        for child in children:
-            child_id = getattr(child, 'id', None)
-            segment = child.name if child_id is None else dict(id=str(child_id), name=child.name)
-            if child_id is not None and str(child_id) == identity:
+        for child, place in readable(children, Place, passed_over):
+            segment = place.name if place.id is None else dict(id=str(place.id), name=place.name)
+            if place.id is not None and str(place.id) == identity:
                 return where + [segment]
             queue.append((child, where + [segment]))
     return None
@@ -259,8 +291,7 @@ def validate_folder_names(data, selection):
     wanted = getattr(selection, 'folder_names', None) or {}
     if not wanted:
         return
-    projects = {str(p.id): p for h in read_list(lambda: collection(data.dataHubs))
-                for p in read_list(lambda: collection(h.dataProjects))}
+    projects = projects_by_id(data)
     children = {}
     for project_id, paths in wanted.items():
         if project_id not in projects:
@@ -274,7 +305,8 @@ def validate_folder_names(data, selection):
                     if key not in children:
                         children[key] = (parent, read_list(lambda: collection(parent.dataFolders)))
                         adsk.doEvents()
-                    matches.extend(child for child in children[key][1] if child.name == segment)
+                    matches.extend(child for child, name in readable(children[key][1], lambda child: child.name,
+                                                                     passed_over) if name == segment)
                 if not matches:
                     raise NotFound('A requested folder path was not found; use inventory to check its current name or id')
                 parents = matches
@@ -287,8 +319,7 @@ def resolve_folder_ids(data, selection, log=None):
     wanted = getattr(selection, 'folder_ids', None) or {}
     if not wanted:
         return
-    projects = {str(project.id): project for hub in read_list(lambda: collection(data.dataHubs))
-                for project in read_list(lambda: collection(hub.dataProjects))}
+    projects = projects_by_id(data)
     for project_id, identities in wanted.items():
         if project_id not in projects:
             raise NotFound('Project %s was not found' % project_id)
@@ -316,11 +347,17 @@ def select_hubs(data, hubs):
     """Data view holding only the hubs with these ids (all their projects); NotFound when one is
     not in the account."""
     wanted = [str(hub) for hub in hubs]
-    present = set(str(hub.id) for hub in read_list(lambda: collection(data.dataHubs)))
+    present = {identity: hub for hub, identity in readable(read_list(lambda: collection(data.dataHubs)),
+                                                           lambda hub: str(hub.id), passed_over)}
     missing = [hub for hub in wanted if hub not in present]
     if missing:
         raise NotFound('%d of %d hub ids were not found' % (len(missing), len(wanted)))
-    return select_projects(data, lambda hub, project: str(hub.id) in wanted)
+    chosen, left_out = _View(), []
+    chosen.chosen_hubs = True
+    chosen.dataHubs = Listing([hub for identity, hub in present.items() if identity in wanted])
+    view = select_projects(chosen, lambda hub, project: True, lambda where, error: left_out.append((where, error)))
+    view.left_out = left_out  # reported by the walk and the inventory
+    return view
 
 
 class _Folder:
@@ -390,18 +427,44 @@ def design_list(data, identities, include_references=True, log=None):
     include_references also every design they link to (DataFile.childReferences, recursively, each
     once, at its current version). Returns (view, number of designs). NotFound when a listed id is
     not in the account; a linked design that cannot be found is left out (the assembly records
-    the link, with no exported file)."""
+    the link, with no exported file). A design Fusion finds but cannot place (its id, project, or
+    folders cannot be read) is left out too: the view's left_out counts them for the walk to report.
+
+    For the gaps a run leaves: designs_at maps each folder (gaps.place_keys) to the ids of its designs,
+    () to those without a place; uploads_of holds the designs with a linked design that was still being
+    uploaded; linked is include_references."""
     requested = [str(identity) for identity in identities]
     queue = list(requested)
     seen, missing, unreadable, linked_missing = set(), [], 0, 0
     hubs = {}  # hub id -> (hub, {project id: (project, root _Folder)})
-    count = 0
+    unplaced = []
+    designs_at, uploads_of, parents, links_read = {}, [], {}, set()
+    count = unfinished = 0
+
+    def placed(file):
+        identity = str(file.id)
+        hub, project, path = place_of(data, file)
+        hub_id, project_id = str(hub.id), str(project.id)
+        known = hubs.get(hub_id) or (Place(hub), {})
+        if project_id not in known[1]:
+            known[1][project_id] = (Place(project), _Folder())
+        hubs[hub_id] = known
+        return identity, hub_id, project_id, path
+
+    def stands_for(key, identity):
+        if not is_unfinished_upload(identity):  # a local path: never recorded
+            designs_at.setdefault(key, []).append(identity)
+
     while queue:
         identity = queue.pop(0)
         if identity in seen:
             continue
         seen.add(identity)
         adsk.doEvents()
+        if is_unfinished_upload(identity) and identity not in requested:
+            unfinished += 1  # a linked design still being uploaded: left out, and counted by the export
+            uploads_of.append(parents[identity])
+            continue
         file = find_design(data, identity)
         if file is None:
             if identity in requested:
@@ -409,17 +472,28 @@ def design_list(data, identities, include_references=True, log=None):
             else:
                 linked_missing += 1
             continue
-        seen.add(str(file.id))
-        hub, project, path = place_of(data, file)
-        projects = hubs.setdefault(str(hub.id), (hub, {}))[1]
-        folder = projects.setdefault(str(project.id), (project, _Folder()))[1]
+        try:
+            file_id, hub_id, project_id, path = read_item(file, placed)
+        except ItemsUnreadable as error:
+            unplaced.append(error)
+            stands_for((), identity)
+            continue
+        seen.add(file_id)
+        hub, projects = hubs[hub_id]
+        where = place_path(hub, projects[project_id][0], path)
+        stands_for(place_keys(where, where.ids)[0], identity if is_unfinished_upload(file_id) else file_id)
+        folder = hubs[hub_id][1][project_id][1]
         for name, folder_id in zip(path, path.ids):
             folder = folder.children.setdefault(folder_id or ('name:' + name), _Folder(name, folder_id))
         folder.files.append(file)
         count += 1
         if include_references:
             try:
-                queue.extend(call('references', lambda: [str(child.id) for child in collection(file.childReferences)]))
+                links = call('references', lambda: [str(child.id) for child in collection(file.childReferences)])
+                queue.extend(links)
+                links_read.add(file_id)
+                for link in links:
+                    parents.setdefault(link, identity)
             except Exception:
                 unreadable += 1  # recorded on the design's own entry as its export reads them
     if missing:
@@ -440,6 +514,10 @@ def design_list(data, identities, include_references=True, log=None):
         views.append(hub_view)
     view = _View()
     view.dataHubs = Listing(views)
+    view.left_out = [([], ItemsUnreadable(str(unplaced[0]), len(unplaced)))] if unplaced else []
+    view.unfinished_uploads = unfinished
+    view.designs_at, view.links_read = designs_at, links_read
+    view.uploads_of = [identity for identity in dict.fromkeys(uploads_of) if not is_unfinished_upload(identity)]
     return view, count
 
 
@@ -487,13 +565,15 @@ def inventory(data, log, stop=lambda: False, output=None):
     progress_at = time.monotonic()
     progress_context = None
     file_count = 0
-    counts = dict(projects=0, files=0, designs=0, links_out_of_date=0, links_unreadable=0)
+    counts = dict(projects=0, files=0, designs=0, links_out_of_date=0, links_unreadable=0,
+                  unfinished_uploads=0)
 
     def count_file(item, delta=1):
         counts['files'] += delta
         counts['designs'] += delta * (item['extension'].lower() == 'f3d')
         counts['links_out_of_date'] += delta * bool(item.get('references_out_of_date'))
         counts['links_unreadable'] += delta * bool(item.get('references_unreadable'))
+        counts['unfinished_uploads'] += delta * bool(item.get('unfinished_upload'))
 
     def cancelled():
         nonlocal stopped, progress_at
@@ -506,8 +586,10 @@ def inventory(data, log, stop=lambda: False, output=None):
         stopped = stopped or bool(stop())
         return stopped
 
+    records = {}
+
     def unreadable(where, error):
-        errors.append(dict(path=where, error=str(error)))
+        note_unreadable(errors, where, error, records)
 
     def summary():
         # Keep counts as files arrive instead of rescanning every earlier project at
@@ -515,15 +597,18 @@ def inventory(data, log, stop=lambda: False, output=None):
         return dict(schema_id=INVENTORY_SCHEMA_ID, hubs=hubs, unreadable=errors, stopped=stopped,
                     counts=dict(counts, hubs=len(hubs), unreadable=len(errors)))
 
-    hub_list = read_list(lambda: collection(data.dataHubs))
-    for hub_number, hub in enumerate(hub_list, 1):
+    for where, error in getattr(data, 'left_out', None) or []:
+        unreadable(where, error)
+    hub_list = readable(read_list(lambda: collection(data.dataHubs)), Place, lambda error: unreadable([], error))
+    for hub_number, (_, hub) in enumerate(hub_list, 1):
         h = hubs.setdefault(str(hub.id), dict(name=hub.name, projects={}))
         try:
-            projects = read_list(lambda: collection(hub.dataProjects))
+            projects = read_list(lambda: collection(hub.source.dataProjects))
         except Exception as error:
-            unreadable([hub.name], error)
+            unreadable(place_path(hub), error)
             continue
-        for project_number, project in enumerate(projects, 1):
+        projects = readable(projects, Place, lambda error: unreadable(place_path(hub), error))
+        for project_number, (_, project) in enumerate(projects, 1):
             if cancelled():
                 break
             project_id = str(project.id)
@@ -538,9 +623,18 @@ def inventory(data, log, stop=lambda: False, output=None):
             file_count = 0
             view = _one_project(hub, project)
             for _, _, path, file in walk(view, unreadable, cancelled=cancelled):
-                item = dict(id=str(file.id), name=file.name, path=path, folder_ids=path.ids,
-                            extension=file.fileExtension, version=int(file.versionNumber))
-                if str(file.fileExtension).lower() == 'f3d':
+                try:
+                    facts = read_item(file, FileFacts)
+                except ItemsUnreadable as error:
+                    unreadable(place_path(hub, project, path), error)
+                    continue
+                unfinished = is_unfinished_upload(facts.id)
+                item = dict(id=None if unfinished else str(facts.id), name=facts.name, path=path,
+                            folder_ids=path.ids, extension=str(facts.fileExtension or ''),
+                            version=int(facts.versionNumber))
+                if unfinished:
+                    item['unfinished_upload'] = True
+                if item['extension'].lower() == 'f3d':
                     problems = []
                     item.update(reference_facts(file, problems))  # properties of the file in hand: nothing is listed
                     if problems:
@@ -561,14 +655,15 @@ def inventory(data, log, stop=lambda: False, output=None):
     if output is not None:
         atomic_write(output / 'inventory.json', listing)
     counts = listing['counts']
-    log.write('inventory: %s, %s, %s, %s, %d unreadable'
+    log.write('inventory: %s, %s, %s, %s, %d unreadable%s'
               % (plural(counts['hubs'], 'hub'), plural(counts['projects'], 'project'), plural(counts['files'], 'file'),
-                 plural(counts['designs'], 'design'), counts['unreadable']))
+                 plural(counts['designs'], 'design'), counts['unreadable'],
+                 ', %d still being uploaded' % counts['unfinished_uploads'] if counts['unfinished_uploads'] else ''))
     return listing
 
 
 def _one_project(hub, project):
-    """Data view holding just this project, without listing the hub's projects again."""
+    """Data view holding just this project (both Places), without listing the hub's projects again."""
     hub_view = type('HubView', (), {})()
     hub_view.id, hub_view.name, hub_view.dataProjects = hub.id, hub.name, Listing([project])
     view = type('DataView', (), {})()
@@ -707,7 +802,11 @@ def run_settings(app, settings, beside, hooks=None):
         log.result.update(mode=mode, fusion_version=app.version, selection=selection.describe(), limit=limit,
                           other_files=other_files, step=step, archive=archive, older_versions=older_versions,
                           tool_libraries_choice=('only' if tool_libraries == TOOL_LIBRARIES_ONLY
-                                                 else 'on' if tool_libraries else 'off'), f3z_bundles=f3z_bundles)
+                                                 else 'on' if tool_libraries else 'off'), f3z_bundles=f3z_bundles,
+                          recent_first=getattr(selection, 'recent_first', False))
+        cloud_versions = getattr(selection, 'cloud_versions', CLOUD_OFF)
+        if cloud_versions != CLOUD_OFF:
+            log.result['cloud_versions'] = cloud_versions
         log.write('autorun start ' + mode)
         if mode == 'diagnostics':
             report = diagnostics(app)
@@ -740,12 +839,22 @@ def run_settings(app, settings, beside, hooks=None):
             listing = inventory(data, log, stop=cancelled, output=output)
             log.result['counts'] = listing['counts']
             log.result['discovery_errors'] = len(listing['unreadable'])
+            log.result['unreadable_items'] = unreadable_items(listing['unreadable'])
             log.result['cancelled'] = log.result['canceled'] = bool(listing.get('stopped'))
         else:
             exporter = Exporter(output, FusionAdapter(app), error_callback=log.error)
             exporter.memory_guard = memory_guard
+            exporter.recent_first = getattr(selection, 'recent_first', False)
+            listed_at = None
 
             def progress(state):
+                nonlocal listed_at
+                if state['phase'] == 'listing' and state.get('listing_first'):  # everything is listed before a design
+                    current = time.monotonic()
+                    if listed_at is None or current - listed_at >= LISTING_REPORT_SECONDS:
+                        log.write('listing project %d/%d: %s' % (state['project'], state['projects'],
+                                                                 plural(state['design'], 'item')))
+                        listed_at = current
                 if state['phase'] == 'design':  # counts only: names stay out of the log
                     log.write('project %d/%d design %d' % (state['project'], state['projects'], state['design']))
                 hooks.progress(state)
@@ -759,7 +868,8 @@ def run_settings(app, settings, beside, hooks=None):
                     data, cancelled=cancelled, progress=progress, limit=limit,
                     selection=selection, other_files=other_files, linked_copies=linked_copies, step=step,
                     older_versions=older_versions, tool_libraries=bool(tool_libraries),
-                    designs=tool_libraries != TOOL_LIBRARIES_ONLY, f3z_bundles=f3z_bundles, archive=archive)
+                    designs=tool_libraries != TOOL_LIBRARIES_ONLY, f3z_bundles=f3z_bundles, archive=archive,
+                    cloud_versions=cloud_versions)
             finally:
                 try:
                     write_report(exporter)
@@ -771,10 +881,20 @@ def run_settings(app, settings, beside, hooks=None):
                               stopped_reason=info.get('stopped_reason'), stopped_code=info.get('stopped_code'),
                               low_space=info.get('low_space'), free_bytes=info.get('free_bytes'),
                               discovery_errors=len(info['discovery_errors']),
+                              unreadable_items=unreadable_items(info['discovery_errors']),
                               bytes=sum(f['bytes'] for e in exporter.manifest['entries']
                                         if e['status'] == 'done' for f in e['files']),
                               memory=info.get('memory'), gc=info.get('gc'), memory_rule=info.get('memory_rule'),
                               memory_guard=info.get('memory_guard', 'on'), low_memory=bool(info.get('low_memory')))
+            if info.get('unfinished_uploads'):
+                log.result['unfinished_uploads'] = info['unfinished_uploads']
+            earlier = gap_counts(earlier_gaps(exporter.manifest))
+            if 'earlier_discovery_errors' in earlier:
+                log.result['earlier_discovery_errors'] = earlier['earlier_discovery_errors']
+            if 'earlier_unreadable_items' in earlier:
+                log.result['earlier_unreadable_items'] = earlier['earlier_unreadable_items']
+            if 'earlier_unfinished_uploads' in earlier:
+                log.result['earlier_unfinished_uploads'] = earlier['earlier_unfinished_uploads']
             if info.get('step_designs', 0) > 0:
                 log.result['seconds_per_step'] = {
                     step: round(seconds / info['step_designs'], 1)
@@ -785,6 +905,8 @@ def run_settings(app, settings, beside, hooks=None):
             for done in ('moved', 'removed'):
                 if info.get(done):
                     log.result[done] = info[done]
+            if info.get('versions_unlisted'):
+                log.result['versions_unlisted'] = info['versions_unlisted']
             if isinstance(info.get('tool_libraries'), dict):
                 tally = info['tool_libraries']
                 # Counts only (the locations' error texts can hold names): what the launcher prints.

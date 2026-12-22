@@ -1,0 +1,1 @@
+- One file or folder that Fusion cannot read no longer ends the whole export or inventory. Only that item is left out, everything else is saved, and the next run tries it again. `status`, `check`, `index.html`, and the inventory count what was left out and say that the run is not complete.

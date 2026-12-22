@@ -1,0 +1,1 @@
+- What an export could not read, or left out because Fusion was still uploading it, stays reported until a later export has looked at that place again. Before, exporting another project into the same folder hid it. `status`, `check`, `index.html`, and the job result show it apart from the last export's own counts, as "From an earlier export".

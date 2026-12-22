@@ -7,12 +7,15 @@ from pathlib import Path
 import adsk.core
 
 from . import settings
-from .core import OLDER_DELETE, OLDER_KEEP, OLDER_MOVE, Selection, collection, older_versions_choice
+from .core import (CLOSED_LEFT_OUT, CLOUD_ALL, CLOUD_OFF, OLDER_DELETE, OLDER_KEEP, OLDER_MOVE, Selection, collection,
+                   older_versions_choice)
 from .names import long_path, output_root_problem
 from .words import plural
 
 EVERYTHING = 'Everything'
 CHOOSE = 'Choose projects or folders'
+RETRY_DRAWINGS = 'Retry drawings that closed Fusion'
+RETRY_DESIGNS = 'Retry designs and drawings that closed Fusion'
 # Checkbox labels stay short (about 40 characters): Fusion puts a checkbox's label in the dialog's
 # left column, sizes that column to its longest label and cuts the label off at its limit, which
 # leaves the right-hand column (and anything in it) a sliver.
@@ -48,7 +51,8 @@ F3Z_WHY = ("An assembly's .f3d holds only links to the designs inserted into it.
            'design it inserts, in one file. The .f3d files Fusion wrote are never changed; nothing in your Fusion '
            'account is touched.')
 # What happens to a design's older versions once its newest is saved (core.OLDER_VERSIONS): a
-# dropdown, Move first and the default. The note under it changes with the choice; like
+# dropdown, Move first and the default. The note under it changes with the choice, and is hidden
+# for Move, whose name says the same (so the rows under it have room; see DIALOG_SIZE); like
 # STEP_OFF_NOTE it stays one short line, since a longer one is cut off at the dialog's width.
 OLDER = 'Older versions of a design'
 OLDER_CHOICES = ((OLDER_MOVE, 'Move to the Older versions folder'), (OLDER_KEEP, 'Keep beside the newest'),
@@ -61,15 +65,31 @@ OLDER_WHY = ('When a design got a new version since the last export, what happen
 OLDER_NOTES = {OLDER_MOVE: 'Older versions move to the Older versions folder.',
                OLDER_KEEP: 'Older versions stay beside the newest.',
                OLDER_DELETE: 'Older versions are deleted once the newest is saved.'}
+# The order of the export (core.Exporter.newest_first), off by default.
+RECENT_FIRST = 'Newest designs first'
+RECENT_FIRST_WHY = ('Exports the designs changed most recently first, whatever their folder, project, or hub, then the '
+                    'other files. For when there may not be time for everything. The whole choice is listed '
+                    'before the first design is exported, which takes minutes on a large account.')
+# Earlier versions still in the account (core.CLOUD_OFF, a number, or core.CLOUD_ALL): a dropdown
+# without a note under it, so every control is still in view at first (see DIALOG_SIZE).
+VERSIONS = 'Earlier versions in your account'
+VERSIONS_CHOICES = ((CLOUD_OFF, 'Leave out'), (1, 'Newest 1 of each design'), (3, 'Newest 3 of each design'),
+                    (5, 'Newest 5 of each design'), (10, 'Newest 10 of each design'), (CLOUD_ALL, 'All'))
+VERSIONS_WHY = ('Fusion keeps the earlier versions of a design in your account. Leave out (the default): only the '
+                'current version of each design is exported. Otherwise its earlier versions are exported too, newest '
+                'first, once every design is saved at its current version. They go into the "Older versions" '
+                'folder. Each one is opened in Fusion like a design of its own, so this can take many times longer. '
+                'With this on, older versions already in the folder are moved, never deleted.')
 SAVE_TO = 'Save to'
 BROWSE = 'Browse…'
 OLD_FUSION = ('Choosing projects or folders needs a newer Fusion (update Fusion to get it). '
               'This one can export everything.')
 # Dialog size in Fusion's units: wide enough for project names in the tree beside its boxes.
 # 880 high: on a screen 1080 points high every control is in view at first (the tree is last),
-# also the note shown while the STEP box is unchecked, the ones under the tool libraries and .f3z boxes
-# and the one under the older-versions choice (each row about 30 units: the controls above the tree
-# come to about 510, with the tree's 250 and the OK row below them).
+# also the ones under the tool libraries and .f3z boxes (each row about 30 units: the controls above the tree
+# come to about 540, with the tree's 250 and the OK row below them, so one more row still fits: the note shown
+# while the STEP box is unchecked, or the one under an older-versions choice other than Move). With both notes,
+# or the boxes to retry what closed Fusion, the end of the tree is reached by scrolling; all else stays in view.
 DIALOG_SIZE = (520, 880)
 DIALOG_MINIMUM = (380, 460)
 # The tree's height in Fusion's units, set explicitly on the HTML input when it is made and again
@@ -205,7 +225,7 @@ class Picker:
         # On unless the user switched it off last time.
         self.drawings_box = inputs.addBoolValueInput('fbx_drawings', 'Drawings (DXF, DWG, and PDF)', True, '', remembered.get('drawings') is True)
         describe(self.drawings_box, DRAWINGS_WHY, trace)
-        self.retry_drawings_box = inputs.addBoolValueInput('fbx_retry_drawings', 'Retry drawings that closed Fusion', True, '', False)
+        self.retry_drawings_box = inputs.addBoolValueInput('fbx_retry_drawings', RETRY_DRAWINGS, True, '', False)
         self.electronics_box = inputs.addBoolValueInput('fbx_electronics', 'Electronics (EAGLE, PDF, and STEP)', True, '', remembered.get('electronics') is True)
         describe(self.electronics_box, ELECTRONICS_WHY, trace)
         self.retry_electronics_box = inputs.addBoolValueInput('fbx_retry_electronics', 'Retry electronics that closed Fusion', True, '', False)
@@ -230,6 +250,20 @@ class Picker:
         describe(self.older, OLDER_WHY, trace)
         self.older_note = inputs.addTextBoxCommandInput('fbx_older_note', '', OLDER_NOTES[chosen], 1, True)
         full_width(self.older_note, trace)
+        self.older_note.isVisible = chosen != OLDER_MOVE
+        # Off unless the user switched it on last time.
+        self.recent_box = inputs.addBoolValueInput('fbx_recent', RECENT_FIRST, True, '',
+                                                   remembered.get('recent_first') is True)
+        describe(self.recent_box, RECENT_FIRST_WHY, trace)
+        # Left out unless the user chose otherwise last time.
+        kept = remembered.get('cloud_versions')
+        if isinstance(kept, bool) or kept not in [value for value, _ in VERSIONS_CHOICES]:
+            kept = CLOUD_OFF
+        self.versions = inputs.addDropDownCommandInput(
+            'fbx_versions', VERSIONS, adsk.core.DropDownStyles.TextListDropDownStyle)
+        for value, name in VERSIONS_CHOICES:
+            self.versions.listItems.add(name, value == kept, '')
+        describe(self.versions, VERSIONS_WHY, trace)
         self.mode = inputs.addDropDownCommandInput(
             'fbx_mode', 'Export', adsk.core.DropDownStyles.TextListDropDownStyle)
         self.mode.listItems.add(EVERYTHING, True, '')
@@ -276,7 +310,10 @@ class Picker:
         try:
             replay(saved, Journal(root / 'manifest.journal').read())
             crashed = [e for e in saved.get('entries', []) if e.get('status') == 'crashed']
-            self.retry_drawings_box.isVisible = any(e.get('kind') != 'electronics' for e in crashed)
+            left_out = any(e.get('status') == 'failed' and (e.get('closed_fusion') or 0) >= CLOSED_LEFT_OUT
+                           for e in saved.get('entries', []))
+            self.retry_drawings_box.name = RETRY_DESIGNS if left_out else RETRY_DRAWINGS
+            self.retry_drawings_box.isVisible = left_out or any(e.get('kind') != 'electronics' for e in crashed)
             self.retry_electronics_box.isVisible = any(e.get('kind') == 'electronics' for e in crashed)
         except (OSError, ValueError, TypeError, AttributeError, KeyError):
             self.retry_drawings_box.isVisible = False
@@ -300,6 +337,11 @@ class Picker:
         return bool(self.f3z_box.value)
 
     @property
+    def recent_first(self):
+        """Whether the designs changed most recently are exported first (the checkbox)."""
+        return bool(self.recent_box.value)
+
+    @property
     def design_formats(self):
         return [fmt for fmt, box in self.format_boxes.items() if box.isSelected]
 
@@ -314,6 +356,13 @@ class Picker:
         'delete' (the dropdown; nothing chosen is 'move')."""
         item = self.older.selectedItem
         return next((value for value, name in OLDER_CHOICES if item is not None and name == item.name), OLDER_MOVE)
+
+    @property
+    def cloud_versions(self):
+        """How many earlier versions of each design to export from the account: CLOUD_OFF, a number, or
+        CLOUD_ALL (the dropdown; nothing chosen is CLOUD_OFF)."""
+        item = self.versions.selectedItem
+        return next((value for value, name in VERSIONS_CHOICES if item is not None and name == item.name), CLOUD_OFF)
 
     @property
     def drawings(self):
@@ -382,6 +431,7 @@ class Picker:
             self.step_note.isVisible = not self.step
         elif changed_input.id == self.older.id:
             self.older_note.text = OLDER_NOTES[self.older_versions]
+            self.older_note.isVisible = self.older_versions != OLDER_MOVE
         elif changed_input.id == self.mode.id and self.tree is not None:
             self.show_mode()
             self.trace('mode choosing=%s' % self.choosing)
@@ -394,7 +444,8 @@ class Picker:
         settings.store(dict(output=self.output, mode=self.mode.selectedItem.name if self.mode.selectedItem
                             else EVERYTHING, design_formats=self.design_formats, drawings=self.drawings, electronics=self.electronics, drawing_formats=['dxf', 'dwg', 'pdf'], other_files=self.other_files, step=self.step,
                             older_versions=self.older_versions, tool_libraries=self.tool_libraries,
-                            f3z_bundles=self.f3z_bundles),
+                            f3z_bundles=self.f3z_bundles, recent_first=self.recent_first,
+                            cloud_versions=self.cloud_versions),
                        drop=('linked_copies', 'keep_latest_only'))
 
     def incoming(self, action, data):

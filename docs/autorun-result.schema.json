@@ -52,6 +52,9 @@
         "links_unreadable": {
           "type": "integer"
         },
+        "unfinished_uploads": {
+          "type": "integer"
+        },
         "projects": {
           "type": "integer"
         },
@@ -72,6 +75,12 @@
         },
         "moved": {
           "type": "integer"
+        },
+        "versions": {
+          "type": "integer"
+        },
+        "versions_up_to_date": {
+          "type": "integer"
         }
       },
       "required": [],
@@ -82,6 +91,25 @@
     },
     "discovery_errors": {
       "type": "integer"
+    },
+    "unreadable_items": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "unfinished_uploads": {
+      "type": "integer"
+    },
+    "earlier_discovery_errors": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "earlier_unreadable_items": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "earlier_unfinished_uploads": {
+      "type": "integer",
+      "minimum": 1
     },
     "drawing_formats": {
       "type": [
@@ -312,6 +340,9 @@
     "reason": {
       "type": "string"
     },
+    "recent_first": {
+      "type": "boolean"
+    },
     "removed": {
       "type": "object",
       "properties": {
@@ -510,6 +541,15 @@
         "off",
         "only"
       ]
+    },
+    "cloud_versions": {
+      "type": [
+        "integer",
+        "string"
+      ]
+    },
+    "versions_unlisted": {
+      "type": "integer"
     }
   },
   "required": [

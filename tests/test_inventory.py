@@ -77,7 +77,8 @@ class InventoryTests(unittest.TestCase):
             [fake.folder('Outer', identity='outer', folders=[
                 fake.folder('Inner', files=[
                     fake.File(identity='drawing', extension='f2d'),
-                    fake.File(identity='upload', extension='pdf')])]), broken])
+                    fake.File(identity='upload', extension='pdf'),
+                    fake.File(identity='C:/Users/someone/_Part.f3d')])]), broken])
         data.dataHubs.items.extend([
             NS(id='empty', name='Empty', dataProjects=fake.Collection()),
             NS(id='lost', name='Unavailable', dataProjects=None)])
@@ -127,6 +128,7 @@ class InventoryTests(unittest.TestCase):
             'counts': [result['counts']],
         }
         types = {'string': lambda v: isinstance(v, str),
+                 'string or null': lambda v: v is None or isinstance(v, str),
                  'object': lambda v: isinstance(v, dict),
                  'array': lambda v: isinstance(v, list),
                  'boolean': lambda v: type(v) is bool,
@@ -258,8 +260,8 @@ class InventoryTests(unittest.TestCase):
         broken.dataFiles = FailingCollection(fake.File(), fake.File())
         result = self.assert_saved_counts(fake.data([fake.File()], [broken]))
         self.assertEqual(result['counts']['unreadable'], 1)
-        # A collection that cannot be read is skipped as a whole by walk.
-        self.assertEqual(result['counts']['files'], 1)
+        # Only the file Fusion cannot hand out is left out, not the other one of its folder.
+        self.assertEqual(result['counts']['files'], 2)
 
     def test_large_inventory_control_characters_and_stop(self):
         name = 'Synthetic\n\r\t\x00\x1b'

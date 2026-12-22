@@ -61,8 +61,8 @@ Below, `python3` means `py` on Windows and `OUT` is the output folder.
    `OUT/inventory.json` locally (do not echo names) and pick a project with a few designs:
    `python3 scripts/autorun.py export OUT --project PROJECT_ID`.
    If one project holds nearly everything, add `--limit 3` instead: it stops after
-   exporting 3 designs in this run (designs already up to date and other files do not
-   count; the other files of the folders it visited, the rest of the last one included,
+   exporting 3 designs in this run (designs already up to date, versions exported again, and
+   other files do not count; the other files of the folders it visited, the rest of the last one included,
    are still saved); the full run reuses what it exported.
    The command prints one line saying which add-in it uses: it installs this checkout's
    only when none is installed or the installed one is older, never downgrades, and
@@ -97,6 +97,11 @@ Below, `python3` means `py` on Windows and `OUT` is the output folder.
      `FUSION_BULK_EXPORT_MEMORY_GUARD=off` set. Do not use `--restart-fusion=force` unless the
      person agrees: it ends a Fusion that will not quit within 60 s, losing anything unsaved in it.
    - Otherwise: `python3 scripts/autorun.py export OUT`.
+   - The person may lose access before everything is saved: add `--recent-first`. It lists the whole
+     selection first (minutes on a large account; `autorun.log` shows the item count, and `stop`
+     works), then exports the designs changed most recently first, across folders, projects, and
+     hubs, and the other files after all designs. Rerun the same command to carry on in that order.
+     With `--limit N` it exports the N most recently changed designs not yet exported and no other files.
    - Only part of the account: `--project ID` for whole projects, `--folder ID:Folder/Sub`
      or `--folder ID:id=FOLDER_ID` (ids from `folder_ids` in `inventory.json`) for single
      folders with their subfolders; both repeat. `--designs-only` leaves out the other files.
@@ -119,6 +124,12 @@ Below, `python3` means `py` on Windows and `OUT` is the output folder.
      Export `.f3z`). For a folder already exported: `python3 scripts/autorun.py bundle OUT`
      (no Fusion; Python 3.14 or newer also adds the links' neutronRole). The `.f3d` files are
      never changed.
+     `--cloud-versions N` (or `all`) also exports the N newest earlier versions of each design that
+     are still in the account, into `Older versions`, once every design has its current version. Off
+     by default; pass it only when the person asks, and tell them each version takes as long as a
+     design. First run without it, so everything current is safe; then the same command with it.
+     With it, `--older-versions delete` moves the files instead of deleting them.
+     Report `status`'s "Earlier versions" lines as counts only.
      Drawings are off by default. `--drawings` exports them after the designs, as DXF, DWG,
     and PDF. Fusion may show an Autodesk error report after a drawing; tell the person their
      files are complete and they can close it. Each drawing opens in a Fusion tab
@@ -191,7 +202,17 @@ Below, `python3` means `py` on Windows and `OUT` is the output folder.
   export (another Fusion, or a job). Wait for it; do not delete the lock while it runs.
 - **Folders that could not be read** (counted in `status` as `discovery_errors`): a
   project or folder the account cannot open (permissions, deleted, offline). They are
-  skipped; report how many, not which.
+  skipped; report how many, not which. A folder with single files Fusion could not read
+  counts too; `unreadable_items` ("Unreadable items: N") says how many were left out. Then the
+  export is not complete: run it again to try them, and report the counts.
+- **"From an earlier export, not looked at again since: ..."**: an earlier run missed these (folders or
+  items it could not read, or unfinished uploads), and no later run has looked at them again: another
+  project was exported since, or the run was cut off. They are not in the last run's own counts
+  (`status --json`: `earlier_discovery_errors`, `earlier_unreadable_items`, `earlier_unfinished_uploads`).
+  Export those projects or folders again; `OUT/index.html` lists them for the person. Report the counts.
+- **"N designs were still being uploaded by Fusion and were left out."**: the person saved them
+  just before the export. It waits up to 60 seconds in all, then leaves them out. Report the
+  count, and run the same export again when Fusion has finished uploading.
 - **Not supported** ("N files can't be exported by an add-in (electronics)"):
   electronics while `--electronics` is off (or on a Fusion from before May 2026) and other
   Fusion-only types that an add-in cannot export (safely).
@@ -201,6 +222,10 @@ Below, `python3` means `py` on Windows and `OUT` is the output folder.
   exporting it, so later runs skip it. Restart Fusion, then rerun with `--retry-drawings` (or
   `--retry-electronics`) to try it again, or tell the person to export it by hand in Fusion
   (File > Export).
+- **A design that closed Fusion** (counted as failed; `OUT/index.html` says why): the next run takes it after
+  everything else, because the person or a power cut may have closed Fusion. If Fusion closes on it again,
+  later runs leave it out until it has a new version. Report the count; the person can export it by hand
+  in Fusion, or rerun with `--retry-drawings` to try such designs again.
 - **"Fusion has been stuck opening one drawing for 15 minutes."** (exit 78; the same with "one electronics file" when it was an electronics file): Fusion's own
   main thread is blocked inside a drawing open and nothing in the add-in can end that. The
   command stops cleanly: have the person save their work if they can and quit Fusion (Force Quit

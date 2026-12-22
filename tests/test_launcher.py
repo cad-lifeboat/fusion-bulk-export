@@ -101,7 +101,7 @@ class LauncherTests(unittest.TestCase):
         flags = ['--project', 'p', '--project', 'q', '--folder', 'r:Parts',
                  '--folder', 's:id=folder-id', '--limit', '3', '--designs-only',
                  '--no-step', '--older-versions', 'keep', '--no-tool-libraries',
-                 '--f3z', '--drawings', '--restart-fusion', '--max-restarts', '2']
+                 '--f3z', '--drawings', '--recent-first', '--restart-fusion', '--max-restarts', '2']
         with patch.object(launcher, 'start', return_value=0) as start:
             self.assertEqual(launcher.main(['export', str(self.root / 'out')] + flags), 0)
         args = start.call_args[0][0]
@@ -111,7 +111,7 @@ class LauncherTests(unittest.TestCase):
         self.assertEqual(args.older_versions, 'keep')
         self.assertEqual(args.restart_fusion, 'polite')
         self.assertEqual(args.max_restarts, 2)
-        for flag in ('designs_only', 'no_step', 'no_tool_libraries', 'f3z', 'drawings'):
+        for flag in ('designs_only', 'no_step', 'no_tool_libraries', 'f3z', 'drawings', 'recent_first'):
             self.assertTrue(getattr(args, flag))
 
     def test_cli_relative_and_home_output_paths(self):

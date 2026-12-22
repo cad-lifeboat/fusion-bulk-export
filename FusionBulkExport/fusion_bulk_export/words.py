@@ -23,6 +23,39 @@ def plural(count, word, many=None):
     return '%d %s' % (count, form(count, word, many))
 
 
+def uploads_left_out(count):
+    """The one line about designs Fusion had not finished uploading (dialog, report, status, jobs)."""
+    return ('%s %s still being uploaded by Fusion and %s left out. Run the export again when Fusion has finished.'
+            % (plural(count, 'design'), form(count, 'was'), form(count, 'was')))
+
+
+def versions_unlisted_line(count):
+    """The one line about designs with earlier versions the account did not hand out (dialog, report,
+    status, jobs)."""
+    return 'Earlier versions of %s could not be listed; run again to retry.' % plural(count, 'design')
+
+
+def earlier_line(counts):
+    """The one line about what earlier exports missed (report, status, check, jobs), from the
+    earlier_... counts of gaps.gap_counts(); None without any."""
+    places, items, uploads = (counts.get(key) or 0 for key in (
+        'earlier_discovery_errors', 'earlier_unreadable_items', 'earlier_unfinished_uploads'))
+    parts = []
+    if places:
+        parts.append('%s could not be read in full%s' % (
+            plural(places, 'place'), ' (%s left out)' % plural(items, 'item') if items else ''))
+    if uploads:
+        parts.append('%s %s still being uploaded' % (plural(uploads, 'design'), form(uploads, 'was')))
+    if not parts:
+        return None
+    return ('From an earlier export, not looked at again since: %s. Export those projects or folders again; '
+            'the report lists them.' % join_list(parts))
+
+
+def uploads_waiting(count):
+    return 'Waiting for Fusion to finish uploading %s.' % plural(count, 'design')
+
+
 def join_list(items, conjunction='and'):
     """Join English list items with a serial comma; accept iterables too."""
     items = list(items)

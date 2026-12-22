@@ -53,14 +53,17 @@ class ListingRetryTests(unittest.TestCase):
     def test_a_listing_that_keeps_failing_is_reported(self):
         data, top = self.account(times=99)
         exporter, _ = self.run_export(data)
-        self.assertEqual(top.dataFiles.reads, len(core.LISTING_PAUSES) + 1)
-        self.assertEqual(len(exporter.run_info['discovery_errors']), 2)
+        # Once more at the end, file by file: the other file of the folder is still saved.
+        self.assertEqual(top.dataFiles.reads, len(core.LISTING_PAUSES) + 2)
+        self.assertEqual(set(self.entries(exporter)), {'a'})
+        self.assertEqual([p.get('items') for p in exporter.run_info['discovery_errors']], [1, None])
 
     def test_other_errors_are_not_tried_again(self):
         data, top = self.account(times=99, error='3 : no access')
         exporter, _ = self.run_export(data)
-        self.assertEqual(top.dataFiles.reads, 1)
-        self.assertEqual(len(exporter.run_info['discovery_errors']), 2)
+        self.assertEqual(top.dataFiles.reads, 2)  # listed, then file by file
+        self.assertEqual(set(self.entries(exporter)), {'a'})
+        self.assertEqual([p.get('items') for p in exporter.run_info['discovery_errors']], [1, None])
 
     def test_hubs_projects_inventory_and_folder_ids(self):
         data, top = self.account(times=1)

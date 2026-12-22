@@ -18,6 +18,8 @@ counts holds result run counts, falling back to the last manifest run.
 counts.moved counts designs moved this run (relocated without exporting again; they also count in up_to_date).
 move_errors counts design entries with relocate_error or rename_error, once per entry,
 including older versions; error text is omitted.
+counts.versions and counts.versions_up_to_date count earlier versions from the account; groups.versions
+counts their entries.
 renamed counts up-to-date designs whose exported files followed a changed name;
 these designs also count in up_to_date, with no export.
 groups counts manifest entries by kind and status, including journal entries.
@@ -28,8 +30,19 @@ run facts. These are not counts.moved, which counts designs. folder_tool_librari
 
 stopped flags a stop. stop_reason flags known reasons (memory, account_changed,
 failing, disk_full, output_missing, and output_unwritable); unknown reasons set
-only stopped. canceled, discovery_errors, errors, found, low_memory, low_space,
+only stopped. discovery_errors counts the folders that could not be read, in full or in part;
+unreadable_items counts the single items left out of them. The run is not complete when
+discovery_errors is above 0. canceled, discovery_errors, errors, found, low_memory, low_space,
 free_bytes, step, and archive describe the run when available.
+unfinished_uploads, present when nonzero, counts designs left out because Fusion was still uploading them.
+versions_unlisted, present when nonzero, counts designs with earlier versions that could not be listed (all of
+them, or some); run the export again to retry.
+
+These counts are the last run's own. What an earlier run missed, at places no later run has looked at
+again, is counted apart, each present when nonzero: earlier_discovery_errors (places not read, in
+full or in part), earlier_unreadable_items (items left out of them), and earlier_unfinished_uploads. The
+folder is not complete while any is there. After an inventory, or a job that failed before it began to
+export, they include what the last export missed.
 
 timing contains designs, total_seconds, and seconds_per_step rounded to one decimal.
 pauses contains stall_max_seconds and stalls_over_5s. slow, warnings,

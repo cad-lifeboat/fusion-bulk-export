@@ -13,6 +13,7 @@
     "older_layout": {"type": "boolean"},
     "entries": {"type": "array", "items": {"$ref": "#/$defs/entry"}},
     "tool_libraries": {"type": "array", "items": {"$ref": "#/$defs/toolLibrary"}},
+    "earlier_gaps": {"type": "array", "description": "What earlier runs could not read or left out, at places no later run has looked at again: one record per folder. Absent when there is none.", "items": {"$ref": "#/$defs/earlierGap"}},
     "runs": {"type": "array", "items": {"$ref": "#/$defs/run"}}
   },
   "$defs": {
@@ -41,7 +42,7 @@
       "type": "object",
       "required": ["id", "name"],
       "properties": {
-        "id": {"type": "string"},
+        "id": {"type": ["string", "null"]},
         "name": {"type": "string"},
         "version": {"type": "integer"},
         "path": {"oneOf": [{"$ref": "#/$defs/relativePath"}, {"type": "null"}]}
@@ -81,7 +82,7 @@
       "required": ["key", "status", "files"],
       "properties": {
         "key": {"type": "string"},
-        "kind": {"enum": ["design", "drawing", "electronics", "file"]},
+        "kind": {"enum": ["design", "drawing", "electronics", "version", "file"]},
         "id": {"type": "string"},
         "version": {"type": "integer"},
         "name": {"type": "string"},
@@ -91,6 +92,7 @@
         "date": {"description": "seconds since 1970 UTC (Fusion dateModified); tolerate other values"},
         "status": {"type": "string", "description": "done, failed, crashed, skipped, unsupported, moved, removed; treat others as unknown"},
         "error": {"type": ["string", "null"]},
+        "closed_fusion": {"type": "integer", "minimum": 1, "description": "Failed designs and earlier versions: how many times in a row Fusion closed while exporting it. 1: tried again after everything else; 2 or more: left out."},
         "fusion_error": {"type": "string"},
         "open_seconds": {"type": "number", "description": "Drawings and electronics: seconds to open the file."},
         "unavailable_formats": {"type": "array", "items": {"type": "string"}, "description": "Formats this Fusion has no export for; [] when none."},
@@ -190,11 +192,17 @@
         "archive": {"type": "boolean"},
         "other_files": {"type": "boolean"},
         "f3z_bundles": {"type": "boolean"},
+        "recent_first": {"type": "boolean", "description": "True when the run exported the most recently changed designs first."},
         "drawing_formats": {"type": "array", "items": {"enum": ["dxf", "dwg", "pdf"]}},
         "older_versions": {"enum": ["move", "keep", "delete"]},
+        "cloud_versions": {"type": ["integer", "string"], "description": "Earlier versions asked for: a number, or all; absent when none were."},
+        "versions_unlisted": {"type": "integer", "description": "Designs with earlier versions that could not be listed (all of them, or some)."},
+        "lost_items": {"type": "array", "items": {"type": "string"}, "description": "Cloud ids of items that could be read when their folder was listed, but not at their turn (at most 500). Only on the last run."},
         "drawings_stuck": {"type": "boolean", "description": "Drawing opening timed out; remaining drawings were skipped."},
         "electronics_stuck": {"type": "boolean", "description": "Electronics opening timed out; remaining electronics were skipped."},
         "limit_reached": {"type": "boolean"},
+        "unfinished_uploads": {"type": "integer", "minimum": 1, "description": "Designs left out because Fusion was still uploading them."},
+        "upload_gaps": {"type": "array", "description": "The folders of the unfinished uploads, one record per folder.", "items": {"$ref": "#/$defs/uploadGap"}},
         "discovery_errors": {"type": "array", "items": {"$ref": "#/$defs/discoveryError"}},
         "upgraded_schema": {"type": "integer", "description": "Previous layout schema upgraded by this run."},
         "designs": {"type": "boolean", "description": "False for tool-library-only runs."},
@@ -311,7 +319,35 @@
       "required": ["path", "error"],
       "properties": {
         "path": {"type": ["string", "array"], "items": {"type": "string"}, "description": "Cloud folder description or its hub, project, and folder segments."},
-        "error": {"type": "string", "description": "Discovery failure text."}
+        "error": {"type": "string", "description": "Discovery failure text."},
+        "items": {"type": "integer", "minimum": 1, "description": "Present when the folder was listed but this many of its items could not be read; error is the first one's."},
+        "ids": {"type": "array", "items": {"type": ["string", "null"]}, "description": "Cloud ids of the hub, project, and folders in path, null where not known."},
+        "waits_for": {"type": "array", "items": {"type": "string"}, "description": "Present when the record stands for these only: design ids, or a chosen project's id after project:. It goes once they were met."},
+        "deleted": {"type": "boolean", "description": "True: a chosen folder that is no longer there. Never carried over."}
+      }
+    },
+    "uploadGap": {
+      "type": "object",
+      "required": ["path", "ids", "unfinished_uploads"],
+      "properties": {
+        "path": {"type": "array", "items": {"type": "string"}, "description": "Names of the hub, project, and folders. Empty: the account, or designs without a known folder."},
+        "ids": {"type": "array", "items": {"type": ["string", "null"]}, "description": "Cloud ids of the hub, project, and folders in path, null where not known."},
+        "unfinished_uploads": {"type": "integer", "minimum": 1, "description": "Designs of this folder left out because Fusion was still uploading them."},
+        "uploads_of": {"type": "array", "items": {"type": "string"}, "description": "Present when the record stands for these design ids only (their linked designs were still being uploaded, or they were themselves)."}
+      }
+    },
+    "earlierGap": {
+      "type": "object",
+      "required": ["path", "ids"],
+      "properties": {
+        "path": {"type": "array", "items": {"type": "string"}, "description": "Names of the hub, project, and folders. Empty: the account, or designs without a known folder."},
+        "ids": {"type": "array", "items": {"type": ["string", "null"]}, "description": "Cloud ids of the hub, project, and folders in path, null where not known."},
+        "error": {"type": "string", "description": "Fusion's error text."},
+        "folder": {"type": "boolean", "description": "True: the place itself could not be listed."},
+        "items": {"type": "integer", "minimum": 1, "description": "Items of this place that could not be read."},
+        "unfinished_uploads": {"type": "integer", "minimum": 1, "description": "Designs of this place left out because Fusion was still uploading them."},
+        "waits_for": {"type": "array", "items": {"type": "string"}, "description": "Present when the record stands for these only: design ids, or a chosen project's id after project:. It goes once they were met."},
+        "uploads_of": {"type": "array", "items": {"type": "string"}, "description": "Present when the record stands for these design ids only (their linked designs were still being uploaded, or they were themselves)."}
       }
     },
     "libraryError": {
@@ -347,6 +383,8 @@
         "drawings_up_to_date": {"type": "integer", "description": "Drawings already exported."},
         "electronics": {"type": "integer", "description": "Electronics files exported this run."},
         "electronics_up_to_date": {"type": "integer", "description": "Electronics files already exported."},
+        "versions": {"type": "integer", "description": "Earlier versions exported this run."},
+        "versions_up_to_date": {"type": "integer", "description": "Earlier versions already in the folder."},
         "moved": {"type": "integer"},
         "up_to_date": {"type": "integer"},
         "files": {"type": "integer"},

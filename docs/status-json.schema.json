@@ -34,6 +34,30 @@
       "type": "number",
       "minimum": 0
     },
+    "unreadable_items": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "unfinished_uploads": {
+      "type": "number",
+      "minimum": 0
+    },
+    "versions_unlisted": {
+      "type": "number",
+      "minimum": 0
+    },
+    "earlier_discovery_errors": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "earlier_unreadable_items": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "earlier_unfinished_uploads": {
+      "type": "integer",
+      "minimum": 1
+    },
     "tool_libraries_warning": {
       "type": "integer",
       "enum": [
@@ -189,6 +213,14 @@
         },
         "moved": {
           "type": "integer",
+          "minimum": 0
+        },
+        "versions": {
+          "type": "number",
+          "minimum": 0
+        },
+        "versions_up_to_date": {
+          "type": "number",
           "minimum": 0
         }
       },
@@ -604,6 +636,44 @@
           "additionalProperties": false
         },
         "files": {
+          "type": "object",
+          "properties": {
+            "entries": {
+              "type": "number",
+              "minimum": 0
+            },
+            "done": {
+              "type": "number",
+              "minimum": 0
+            },
+            "failed": {
+              "type": "number",
+              "minimum": 0
+            },
+            "skipped": {
+              "type": "number",
+              "minimum": 0
+            },
+            "unsupported": {
+              "type": "number",
+              "minimum": 0
+            },
+            "crashed": {
+              "type": "number",
+              "minimum": 0
+            },
+            "moved": {
+              "type": "number",
+              "minimum": 0
+            },
+            "removed": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false
+        },
+        "versions": {
           "type": "object",
           "properties": {
             "entries": {
