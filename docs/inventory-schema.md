@@ -127,8 +127,12 @@ listed (for example, its files may be unreadable while its subfolders are readab
 
 | Field | Type | Stable | Meaning |
 |---|---|---|---|
-| `path` | array of strings | yes | Names identifying the failed listing: `[hub name]` for projects of a hub, or `[hub name, project name, folder names...]` for a project root or folder. These are account names, not disk paths. |
+| `path` | array of strings | yes | Names identifying the failed listing: `[hub name]` for projects of a hub, or `[hub name, project name, folder names...]` for a project root or folder. Empty when a hub itself, or a design chosen by id, could not be read. These are account names, not disk paths. |
 | `error` | string | yes (text free) | Error text from the failed listing; may contain private names. |
+
+When the listing worked but Fusion could not read single items in it (files, folders,
+projects, or hubs), those items are left out of `hubs`, and one entry for the folder has an
+`items` field (integer, stable) with how many; `error` is then the first one's.
 
 ## counts
 
@@ -143,7 +147,7 @@ nonnegative integers.
 | `designs` | integer | Of those, files with extension `f3d` (any case). |
 | `links_out_of_date` | integer | Designs with `references_out_of_date: true`. |
 | `links_unreadable` | integer | Designs with `references_unreadable: true`. |
-| `unreadable` | integer | Items in `unreadable`. |
+| `unreadable` | integer | Entries in `unreadable`. A folder with items left out counts once. |
 
 The same counts are in `autorun-result.json` `counts`. The job's status `message` gives
 hub, project, file, and design counts. All are stable.

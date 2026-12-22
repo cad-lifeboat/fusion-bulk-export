@@ -34,6 +34,10 @@
       "type": "number",
       "minimum": 0
     },
+    "unreadable_items": {
+      "type": "integer",
+      "minimum": 0
+    },
     "tool_libraries_warning": {
       "type": "integer",
       "enum": [

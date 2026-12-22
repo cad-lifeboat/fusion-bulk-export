@@ -56,8 +56,9 @@
       "type": "object",
       "required": ["path", "error"],
       "properties": {
-        "path": {"type": "array", "items": {"type": "string"}, "minItems": 1},
-        "error": {"type": "string"}
+        "path": {"type": "array", "items": {"type": "string"}},
+        "error": {"type": "string"},
+        "items": {"type": "integer", "minimum": 1}
       }
     },
     "counts": {

@@ -646,6 +646,9 @@ def status_run_facts(run, facts):
     facts['errors'] = len(run.get('errors') or [])
     discovery = run.get('discovery_errors', 0)
     facts['discovery_errors'] = len(discovery) if isinstance(discovery, list) else (discovery if isinstance(discovery, int) else 0)
+    left_out = (sum(p.get('items') or 0 for p in discovery if isinstance(p, dict))
+                if isinstance(discovery, list) else run.get('unreadable_items'))
+    facts['unreadable_items'] = left_out if isinstance(left_out, int) else 0
     facts['tool_libraries_warning'] = int(bool((run.get('tool_libraries') or {}).get('warning')))
     code = run.get('stopped_code')
     facts['stop_reason'] = {key: int(code == key) for key in
@@ -689,7 +692,7 @@ def live_progress(output):
 
 
 # Notes of the report's summary that status gives in its own words.
-REPEATED_NOTE = re.compile(r'Exported \d+ (drawing|electronics)|Run again to carry on|\d+ folders? could not be read'
+REPEATED_NOTE = re.compile(r'Exported \d+ (drawing|electronics)|Run again to carry on|\d+ (folders?|items?) could not be read'
                            r'|.* older versions of linked designs \(|.* took Fusion over a minute'
                            r'|.* It is not a failure; the report lists (it|them)')
 
@@ -710,6 +713,18 @@ def export_interrupted(output):
     """A leftover lock proves interruption only when its owner is no longer live."""
     lock = package_module('lock').FolderLock(output)
     return Path(lock.path).exists() and lock.stale()
+
+
+NOT_COMPLETE_LINE = ('Not complete: some folders or items could not be read and were left out. Run the same command '
+                     'again to try them.')
+
+
+def unreadable_lines(facts):
+    """After the "Unreadable folders" count, which counts a folder with items left out once too."""
+    if not facts.get('discovery_errors'):
+        return []
+    left_out = facts.get('unreadable_items')
+    return (['Unreadable items: %d' % left_out] if left_out else []) + [NOT_COMPLETE_LINE]
 
 
 def summary(output, facts=None):
@@ -793,6 +808,7 @@ def summary(output, facts=None):
                                   'discovery_errors': 'Unreadable folders: %s',
                                   'bytes': 'Total saved: %s bytes'}[key] % (
                                       ('yes' if report[key] else 'no') if key == 'canceled' else value))
+        lines += unreadable_lines(facts)
         lines.append('Errors: %d' % len(report.get('errors', [])))
     manifest = output / 'manifest.json'
     if manifest.is_file():
@@ -821,6 +837,7 @@ def summary(output, facts=None):
                 lines.append(stop_line(latest['stopped_code']))
             if 'discovery_errors' in latest:
                 lines.append('Unreadable folders: %d' % len(latest.get('discovery_errors') or []))
+                lines += unreadable_lines(facts)
         if latest.get('canceled', latest.get('cancelled')):
             lines.append('Canceled; run export again to carry on.')
         # Use the same notes as the dialog and HTML, without exposing library API errors.
@@ -1718,7 +1735,10 @@ def check(output, names=False, strict=False, facts=None):
     if totals.get('removed'):
         print('%s deleted on purpose (--older-versions delete): not checked, not a problem.'
               % plural(totals['removed'], 'older version'))
-    assemblies = assemblies_line(checks.read_manifest(output))
+    manifest = checks.read_manifest(output)
+    for note in package_module('report').unreadable_notes((manifest.get('runs') or [{}])[-1]):
+        print('Not complete: in the last export %s Run the export again to try again.' % note)
+    assemblies = assemblies_line(manifest)
     if assemblies:
         print(assemblies)  # a note about the folder, never a problem
     print('Files checked: %s.' % join_list([

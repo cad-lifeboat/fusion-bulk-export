@@ -110,7 +110,7 @@ exported (`v3`, then `v4`); older versions stay in the list with status `done` (
 | `hub` | string | yes | Hub name. |
 | `project` | string | yes | Project name. |
 | `path` | array of strings | yes | Folder names from the project root down to the item's folder (`[]` for the root). Names in Fusion, not the cleaned names on disk; use `files[].path` for the disk location. |
-| `date` | integer | yes | When the version was saved in Fusion: Fusion's `dateModified`, **seconds since 1970-01-01 UTC**. Readers should tolerate a non-integer (an unreadable date is kept as Fusion gave it). |
+| `date` | integer | yes | When the version was saved in Fusion: Fusion's `dateModified`, **seconds since 1970-01-01 UTC**. Readers should tolerate a non-integer (an odd date is kept as Fusion gave it) and null (Fusion could not read it). |
 | `status` | string | yes | See [status values](#status-values). |
 | `error` | string or null | yes | Why the item is `failed`, `crashed`, `skipped`, or `unsupported`; `null` when `done`. |
 | `files` | array | yes | Files written for this item: see [files](#files). Empty unless `status` is `done` (or partly, `moved`/`removed`). |
@@ -301,7 +301,7 @@ One object per run, appended at its start. Stable fields:
 | `archive` | boolean | The run wrote `.f3d` files (`false`: STEP only). New; absent in older runs (read as `true`). |
 | `older_versions` | string | `move`, `keep` or `delete`. |
 | `limit_reached` | boolean | The run stopped at its design limit. |
-| `discovery_errors` | array | Folders that could not be read: `{path, error}`. |
+| `discovery_errors` | array | Folders that could not be read: `{path, error}`. With `items`, the folder was listed, but that many of its items (files or subfolders) could not be read and were left out; `error` is the first one's. One record per folder. A run with any record here is not complete; the next run tries again. |
 
 Everything else in `runs[]` (`memory`, `gc`, `free_bytes`, `low_space`, `low_memory`,
 `journal_replayed`, `moved`, `removed`, `f3z`, `tool_libraries`, `slow`, `documents_*`, ...) is
@@ -695,6 +695,7 @@ are required on bundles as on file records. The narrative above explains stable 
 |---|---|---|---|
 | `path` | union | required | Cloud folder description or its hub, project, and folder segments. |
 | `error` | string | required | Discovery failure text. |
+| `items` | integer | optional | Present when the folder was listed but this many of its items could not be read; error is the first one's. |
 <!-- /contract -->
 
 ### libraryError fields

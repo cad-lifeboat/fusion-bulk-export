@@ -383,12 +383,98 @@ class FolderPath(list):
         return FolderPath(list(self) + [folder.name], self.ids + [None if identity is None else str(identity)])
 
 
+class ItemsUnreadable(RuntimeError):
+    """Fusion could not read an item itself (a file, or a folder, project, or hub in a listing it did
+    hand out): only that item is left out. items: how many, for several of one folder. It holds the
+    first error's text, never the exception, whose frames would keep the items alive."""
+    def __init__(self, text, items=1):
+        super().__init__(text)
+        self.items = items
+
+
+def read_item(item, read):
+    """read(item); ItemsUnreadable when Fusion raises. read must only read the item's properties, so
+    that no problem of the run itself (a full disk, out of memory) can be taken for a bad item."""
+    try:
+        return read(item)
+    except MemoryError:
+        raise
+    except Exception as error:
+        if isinstance(error, OSError) and disk_full(error):
+            raise
+        text = str(error) or type(error).__name__
+    raise ItemsUnreadable(text)
+
+
+def readable(items, read, on_error=None):
+    """[(item, read(item)), ...] for the items Fusion can read. The others are left out and reported
+    once, together: on_error(ItemsUnreadable). Without on_error the first one is raised."""
+    found, first, left_out = [], None, 0
+    for item in items:
+        try:
+            found.append((item, read_item(item, read)))
+        except ItemsUnreadable as error:
+            if on_error is None:
+                raise
+            first = first or str(error)
+            left_out += 1
+    if left_out:
+        on_error(ItemsUnreadable(first, left_out))
+    return found
+
+
+def note_unreadable(problems, where, error):
+    """Add what could not be read at where (hub, project, and folder names) to problems, the run's
+    discovery_errors or the inventory's unreadable. Items left out of one folder share one record,
+    which counts them ("items"). Returns whether a record was added."""
+    items = getattr(error, 'items', None) if isinstance(error, ItemsUnreadable) else None
+    if items:
+        known = next((problem for problem in reversed(problems)
+                      if problem.get('items') and problem['path'] == list(where)), None)
+        if known is not None:
+            known['items'] += items
+            return False
+    record = dict(path=list(where), error=str(error))
+    if items:
+        record['items'] = items
+    problems.append(record)
+    return True
+
+
+def unreadable_items(problems):
+    """How many single items were left out, over all of a run's discovery_errors."""
+    return sum(problem.get('items') or 0 for problem in problems or [])
+
+
+class Place:
+    """A hub, project, or folder with its id and name read once, so that using them later can
+    neither fail nor ask Fusion again. source is Fusion's own object."""
+    def __init__(self, source):
+        self.id, self.name, self.source = getattr(source, 'id', None), source.name, source
+
+    @classmethod
+    def of(cls, source):
+        return source if isinstance(source, cls) else cls(source)
+
+
+class FileFacts:
+    """What names a cloud file, read once: name, id, versionNumber, and fileExtension."""
+    def __init__(self, file):
+        self.fileExtension, self.id, self.name = file.fileExtension, file.id, file.name
+        self.versionNumber = file.versionNumber
+        int(self.versionNumber)  # every record needs it: a file without one cannot be read
+
+
 def walk(data, on_error=None, selection=None, visiting=None, prepare=None, name_limit=NAME_LIMIT, cancelled=None):
     """Yield (hub, project, path, file) for files in every hub, project, and folder (including
-    project roots). path is a FolderPath: a list of folder names that also carries their ids.
+    project roots). hub and project are Places; path is a FolderPath: a list of folder names that
+    also carries their ids.
 
     With on_error enabled, any project or folder that cannot be read is reported as
-    on_error(where, error) and skipped instead of stopping the walk.
+    on_error(where, error) and skipped instead of stopping the walk. Items that cannot be read
+    themselves are reported once per folder, with an ItemsUnreadable. prepare(hub, project, path,
+    facts) gets each file's FileFacts before the folder's first file is yielded; without prepare,
+    files are yielded unread.
     """
     def ordered(items):
         # Reserve colliding cleaned names consistently, leaving unrelated names in place.
@@ -398,19 +484,37 @@ def walk(data, on_error=None, selection=None, visiting=None, prepare=None, name_
             groups.setdefault(clean(item.name, name_limit).casefold(), []).append(index)
         for indices in groups.values():
             values = sorted((items[index] for index in indices),
-                            key=lambda item: (str(item.name), str(getattr(item, 'id', ''))))
+                            key=lambda item: (str(item.name), '' if item.id is None else str(item.id)))
             for index, item in zip(indices, values):
                 items[index] = item
         return items
 
     def guarded(where, produce):
+        """The listing, or None when it could not be read (reported)."""
         if on_error is None:
             return call('listing', lambda: read_list(produce))
         try:
             return call('listing', lambda: read_list(produce))
         except Exception as error:
             on_error(where, error)
-            return []
+            return None
+
+    def read(where, items, facts):
+        return readable(items or [], facts, None if on_error is None else lambda error: on_error(where, error))
+
+    def report_missing(where, project, path, children):
+        """Report the chosen folders that should be among these children (Places) and are not."""
+        missing = set()
+        for target in selection.projects.get(str(project.id)) or []:
+            target = target[:-1] if target and target[-1] == '' else target
+            if len(target) <= len(path) or not path_matches(target[:len(path)], path):
+                continue
+            segment = target[len(path)]
+            if not any(segment_matches(segment, child.name, child.id) for child in children):
+                key = json.dumps(segment, sort_keys=True)
+                if key not in missing:
+                    missing.add(key)
+                    on_error(where, LookupError('A chosen folder is no longer there; continuing with the rest.'))
 
     def folders(hub, project, folder, path):
         # Keep the traversal on the heap: account folder depth is not bounded by
@@ -428,49 +532,43 @@ def walk(data, on_error=None, selection=None, visiting=None, prepare=None, name_
             if visiting:
                 visiting(hub, project, path, folder)
             if selection is None or selection.keeps(hub, project, path):
-                files = guarded(where, lambda: collection(folder.dataFiles))
+                files = guarded(where, lambda: collection(folder.dataFiles)) or []
                 if prepare:
-                    for file in ordered(files):
-                        prepare(hub, project, path, file)
+                    pairs = read(where, files, FileFacts)
+                    for facts in ordered(facts for _, facts in pairs):
+                        prepare(hub, project, path, facts)
+                    files = [file for file, _ in pairs]
                 for file in files:
                     if cancelled and cancelled():
                         return
                     yield path, file
-            def list_children():
-                children = list(collection(folder.dataFolders))
-                if selection is not None and not selection.everything and on_error is not None:
-                    targets = selection.projects.get(str(project.id)) or []
-                    missing = set()
-                    for target in targets:
-                        target = target[:-1] if target and target[-1] == '' else target
-                        if len(target) <= len(path) or not path_matches(target[:len(path)], path):
-                            continue
-                        segment = target[len(path)]
-                        if not any(segment_matches(segment, child.name, getattr(child, 'id', None))
-                                   for child in children):
-                            key = json.dumps(segment, sort_keys=True)
-                            if key not in missing:
-                                missing.add(key)
-                                on_error(where, LookupError('A chosen folder is no longer there; continuing with the rest.'))
-                return children
-
-            children = guarded(where, list_children)
+            listed = guarded(where, lambda: collection(folder.dataFolders))
+            children = read(where, listed, Place)
+            # A chosen folder may be one that could not be read: that is reported already.
+            if (listed is not None and len(children) == len(listed) and on_error is not None
+                    and selection is not None and not selection.everything):
+                report_missing(where, project, path, [place for _, place in children])
             if prepare:
-                for child in ordered(children):
-                    prepare(hub, project, path.child(child), None)
-            pending.append(iter([(child, path.child(child)) for child in children
-                                 if selection is None or selection.may_contain(project, path.child(child))]))
-    hubs = call('listing', lambda: read_list(lambda: collection(data.dataHubs)))
+                for place in ordered(place for _, place in children):
+                    prepare(hub, project, path.child(place), None)
+            below = [(child, path.child(place)) for child, place in children]
+            pending.append(iter([(child, inside) for child, inside in below
+                                 if selection is None or selection.may_contain(project, inside)]))
+    if on_error is not None:
+        for where, error in getattr(data, 'left_out', None) or []:
+            on_error(where, error)  # items the view itself had to leave out (autorun.design_list)
+    hubs = [hub for _, hub in read([], call('listing', lambda: read_list(lambda: collection(data.dataHubs))), Place.of)]
     if prepare:
         for hub in ordered(hubs):
             prepare(hub, None, None, None)
     for hub in hubs:
-        projects = guarded([hub.name], lambda: collection(hub.dataProjects))
+        listed = guarded([hub.name], lambda: collection(hub.source.dataProjects))
+        projects = [project for _, project in read([hub.name], listed, Place.of)]
         if prepare:
             for project in ordered(projects):
                 prepare(hub, project, FolderPath(), None)
         for project in projects:
-            root = guarded([hub.name, project.name], lambda: [project.rootFolder])
+            root = guarded([hub.name, project.name], lambda: [project.source.rootFolder]) or []
             for folder in root:
                 for path, file in folders(hub, project, folder, FolderPath()):
                     yield hub, project, path, file
@@ -490,14 +588,17 @@ class _View:
     pass
 
 
-def select_projects(data, keep):
-    """Data view holding only the projects for which keep(hub, project) is true."""
+def select_projects(data, keep, on_error=lambda where, error: None):
+    """Data view holding only the projects for which keep(hub, project) is true. One that cannot be
+    read cannot be matched: it is left out, and reported as on_error(where, ItemsUnreadable)."""
     hubs = []
     for hub in read_list(lambda: collection(data.dataHubs)):
-        projects = [project for project in read_list(lambda: collection(hub.dataProjects)) if keep(hub, project)]
-        if projects:
+        listed = read_list(lambda: collection(hub.dataProjects))
+        projects = [project for project, kept in readable(listed, lambda project: keep(hub, project),
+                                                          lambda error: on_error([], error)) if kept]
+        for _, place in readable([hub] if projects else [], Place, lambda error: on_error([], error)):
             view = _View()
-            view.id, view.name, view.dataProjects = hub.id, hub.name, Listing(projects)
+            view.id, view.name, view.dataProjects = place.id, place.name, Listing(projects)
             hubs.append(view)
     view = _View()
     view.dataHubs = Listing(hubs)
@@ -937,6 +1038,15 @@ def design_time(value, now=None):
     return seconds if EARLIEST_DATE <= seconds <= latest else None
 
 
+def date_modified(file):
+    """A cloud file's dateModified as Fusion gives it, or None when it cannot be read: a date alone
+    never stops a run."""
+    try:
+        return call('listing', getattr, file, 'dateModified', None)
+    except Exception:
+        return None
+
+
 LINKS_UNREADABLE = 'Links to other designs could not be read; the design itself was exported.'
 
 
@@ -1272,7 +1382,7 @@ class Exporter:
         """Give exported files the design's modified date, as a file browser shows it. Done
         before the files are recorded, so the recorded time (the fast check on resume) is this
         one. A bad date or a file system that refuses leaves the time of writing."""
-        when = design_time(getattr(file, 'dateModified', None))
+        when = design_time(date_modified(file))
         if when is None:
             return
         for path in paths:
@@ -1406,7 +1516,8 @@ class Exporter:
         return not os.path.lexists(long_path(self.root / relative))
 
     def prepare_names(self, hub, project, folders, file):
-        """Reserve paths deterministically without changing export or cancellation order."""
+        """Reserve paths deterministically without changing export or cancellation order. hub, project,
+        and file hold facts read already (Place, FileFacts): nothing here asks Fusion."""
         if project is None:
             self.names.claim('', clean(hub.name, self.name_limit), 'hub:' + str(hub.id))
             return
@@ -1654,8 +1765,12 @@ class Exporter:
         counts = new_counts()
         selection = selection or Selection()
         self.run_info['selection'] = selection.describe()
+        unmatched = []  # projects that could not be read, while a chosen one was not found
         if not selection.everything:
-            data = select_projects(data, selection.keeps_project)
+            data = select_projects(data, selection.keeps_project,
+                                   lambda where, error: unmatched.append((where, error)))
+            if sum(hub.dataProjects.count for hub in collection(data.dataHubs)) >= len(selection.projects):
+                unmatched = []
         self.run_info.update(discovery_errors=[], stopped_reason=None, stopped_code=None,
                              journal_replayed=self.replayed)
         free = free_bytes(self.root)
@@ -1664,10 +1779,13 @@ class Exporter:
             self.log('low disk space: %d MB free' % (free >> 20))
 
         def unreadable(where, error):
-            self.run_info['discovery_errors'].append(dict(path=where, error=str(error)))
+            if not note_unreadable(self.run_info['discovery_errors'], where, error):
+                return  # one more item of a folder already reported: counted there
             self.log('could not read ' + json.dumps(where, ensure_ascii=False) + ': ' + str(error))
             if self.error_callback:
                 self.error_callback('discovery ' + json.dumps(where, ensure_ascii=False), error)
+        for where, error in unmatched:
+            unreadable(where, error)
         self.staging.clean()  # anything a stopped run left half-written
         self.begin_documents()
         self.save()
@@ -1771,29 +1889,38 @@ class Exporter:
                     if finishing is not None:
                         if finishing != (str(hub.id), str(project.id), list(folders)):
                             break  # the limit's folder is done
-                        if self.item_kind(file) == 'design':
-                            continue  # left for the next run
+                    try:
+                        facts = read_item(file, FileFacts)
+                    except ItemsUnreadable as error:  # read when its folder was listed, but not now
+                        unreadable([hub.name, project.name] + folders, error)
+                        continue
+                    if finishing is not None and self.item_kind(facts) == 'design':
+                        continue  # left for the next run
                     found += 1
                     place(hub, project, folders)
                     state.pop('step', None)
                     state.pop('step_started', None)
                     self.show_step({})
-                    state.update(design_started=self.clock(), step_seconds={}, design=found, name=file.name,
-                                 id=str(file.id), folder_item=state['folder_item'] + 1,
-                                 kind=self.item_kind(file))
+                    state.update(design_started=self.clock(), step_seconds={}, design=found, name=facts.name,
+                                 id=str(facts.id), folder_item=state['folder_item'] + 1,
+                                 kind=self.item_kind(facts))
                     report('design')
                     if cancelled():
                         self.run_info.update(cancelled=True, canceled=True)
                         break
                     began = self.clock()
-                    earlier = entries.get(self.item_key(hub, project, file))
+                    key = self.item_key(hub, project, facts)
+                    earlier = entries.get(key)
                     failed_before = earlier is not None and earlier.get('status') == 'failed'
                     previous_entry = dict(earlier) if earlier is not None else None
                     try:
-                        status = self.export_one(hub, project, folders, file, entries, counts)
+                        status = self.export_one(hub, project, folders, file, entries, counts, facts)
                         problem = None
+                    except ItemsUnreadable as error:
+                        found -= 1
+                        unreadable([hub.name, project.name] + folders, error)
+                        continue
                     except DesignCanceled:
-                        key = self.item_key(hub, project, file)
                         current = entries.pop(key, None)
                         if current is not None:
                             self.manifest['entries'].remove(current)
@@ -1814,14 +1941,14 @@ class Exporter:
                     self.show_step({})
                     state.pop('step', None)
                     state.pop('step_started', None)
-                    if status != 'verified' and str(file.fileExtension).lower() == 'f3d':
+                    if status != 'verified' and str(facts.fileExtension).lower() == 'f3d':
                         timing['seconds'] += self.clock() - began
                         timing['designs'] += 1
                     sample = None
                     if status != 'verified':
                         self.collect()  # Fusion worked on this item: release what it left behind
                         sample = tracker.update(timing['designs'])
-                    if self.reached_cloud(status, entries.get(self.item_key(hub, project, file))):
+                    if self.reached_cloud(status, entries.get(key)):
                         failing = []
                     elif status == 'failed' and (problem is not None or not (failed_before or self.design_failure)):
                         failing.append(str(problem.error if problem else self.last_error))
@@ -2208,27 +2335,29 @@ class Exporter:
         self.record(entry)
         return True
 
-    def export_one(self, hub, project, folders, file, entries, counts):
+    def export_one(self, hub, project, folders, file, entries, counts, facts=None):
         """Export one design or save one other file; returns its status. Raises Trouble when
-        the run must stop."""
+        the run must stop, and ItemsUnreadable, with the item's record as it was, when Fusion
+        cannot read the file. facts: its FileFacts, when the caller has read them."""
+        facts = facts or read_item(file, FileFacts)
         self.last_error = None
         self.design_failure = False
         began = self.clock()
-        key = self.item_key(hub, project, file)
-        kind = self.kind_of(file)
+        key = self.item_key(hub, project, facts)
+        kind = self.kind_of(facts)
         entry = entries.get(key)
         if kind == 'design':
             if getattr(self, '_move_index', None) is None:
                 self._move_index = {(e.get('id'), e.get('version')): e
                                     for e in entries.values() if e.get('kind') == 'design'}
-            entry = entry or self._move_index.get((str(file.id), int(file.versionNumber)))
+            entry = entry or self._move_index.get((str(facts.id), int(facts.versionNumber)))
             moved = entry and (entry.get('move_plan') or entry.get('project') != project.name
                                or entry.get('path') != list(folders) or entry.get('key') != key
-                               or self.needs_shorter_path(entry, hub, project, folders, file))
+                               or self.needs_shorter_path(entry, hub, project, folders, facts))
             if moved and (entry.get('move_plan') or self.valid(entry)):
                 old_key = entry['key']
                 old_name = entry.get('name')
-                if not self.follow_move(entry, hub, project, folders, file):
+                if not self.follow_move(entry, hub, project, folders, facts):
                     counts['failed'] += 1
                     return 'failed'
                 entries.pop(old_key, None)
@@ -2244,15 +2373,15 @@ class Exporter:
             return 'crashed'
         renamed = False
         if entry and kind == 'design' and entry.get('rename_pending'):
-            renamed = self.rename_design(entry, file)
-            if not renamed and entry.get('version') == file.versionNumber:
+            renamed = self.rename_design(entry, facts)
+            if not renamed and entry.get('version') == facts.versionNumber:
                 counts['up_to_date'] += 1
                 return 'verified'
             # A newer version is exported under the new name; a stuck rename must not block it.
             entry.pop('rename_pending', None)
         if entry and self.valid(entry):
-            if kind == 'design' and entry.get('name') != file.name:
-                renamed = self.rename_design(entry, file)
+            if kind == 'design' and entry.get('name') != facts.name:
+                renamed = self.rename_design(entry, facts)
             if renamed:
                 counts['renamed'] = counts.get('renamed', 0) + 1
             count = count_key(entry, 'verified')
@@ -2268,11 +2397,11 @@ class Exporter:
             self.tidy_older_versions(entry)
             return 'verified'
         previous_drawing = entry if kind in ('drawing', 'electronics') else None
-        entry = {'key': key, 'kind': kind, 'hub': hub.name, 'project': project.name, 'path': list(folders),
-                 'name': file.name, 'id': str(file.id), 'version': int(file.versionNumber),
-                 'date': file.dateModified, 'files': [], 'status': 'skipped', 'error': None,
-                 'attempts': 0}
         # Fusion dateModified is a Unix timestamp, retained without conversion.
+        entry = {'key': key, 'kind': kind, 'hub': hub.name, 'project': project.name, 'path': list(folders),
+                 'name': facts.name, 'id': str(facts.id), 'version': int(facts.versionNumber),
+                 'date': date_modified(file), 'files': [], 'status': 'skipped', 'error': None,
+                 'attempts': 0}
         owned = set()  # paths this item's earlier record held: it may write over them
         had_archive = False  # its earlier record holds an .f3d: written again, even in a STEP-only run
         if key in entries:
@@ -2299,16 +2428,16 @@ class Exporter:
             trouble = self.export_drawing(hub, project, folders, file, entry, owned, previous_drawing)
         elif kind == 'electronics':
             trouble = self.export_electronics(hub, project, folders, file, entry, owned, previous_drawing)
-        elif kind == 'file' and unsupported_reason(file) is not None:
+        elif kind == 'file' and unsupported_reason(facts) is not None:
             # Never handed to Fusion: neither a failure nor something the user left out.
-            entry.update(status='unsupported', error=unsupported_reason(file))
+            entry.update(status='unsupported', error=unsupported_reason(facts))
         elif kind == 'file':
             if not self.other_files:
-                entry['error'] = 'Not a Fusion design: ' + file.fileExtension
+                entry['error'] = 'Not a Fusion design: ' + str(facts.fileExtension or '')
             elif hasattr(self.adapter, 'download'):
                 trouble = self.save_file(hub, project, folders, file, entry, entries, owned)
             else:
-                entry['error'] = 'Not a Fusion design: ' + file.fileExtension
+                entry['error'] = 'Not a Fusion design: ' + str(facts.fileExtension or '')
         else:
             trouble = self.export_design(hub, project, folders, file, entry, key, owned, had_archive)
         took = self.clock() - began
@@ -3029,16 +3158,22 @@ def drawings_last(items, electronics=False, defer=lambda item: False):
     """items with the drawings after everything else and, when the Electronics option is on, the
     electronics files after those (the riskiest items last). Deferred designs keep their
     relative order and come before the drawings; all other items stream as before."""
+    def group(item):
+        try:
+            if is_drawing(item[3]):
+                return drawings
+            if electronics and is_electronics(item[3]):
+                return boards
+            return delayed if defer(item) else None
+        except Exception:
+            return None  # cannot be read now: whoever takes the item finds out and reports it
     delayed, drawings, boards = [], [], []
     for item in items:
-        if is_drawing(item[3]):
-            drawings.append(item)
-        elif electronics and is_electronics(item[3]):
-            boards.append(item)
-        elif defer(item):
-            delayed.append(item)
-        else:
+        later = group(item)
+        if later is None:
             yield item
+        else:
+            later.append(item)
     yield from delayed
     yield from drawings
     yield from boards

@@ -28,7 +28,9 @@ run facts. These are not counts.moved, which counts designs. folder_tool_librari
 
 stopped flags a stop. stop_reason flags known reasons (memory, account_changed,
 failing, disk_full, output_missing, and output_unwritable); unknown reasons set
-only stopped. canceled, discovery_errors, errors, found, low_memory, low_space,
+only stopped. discovery_errors counts the folders that could not be read, in full or in part;
+unreadable_items counts the single items left out of them. The run is not complete when
+discovery_errors is above 0. canceled, discovery_errors, errors, found, low_memory, low_space,
 free_bytes, step, and archive describe the run when available.
 
 timing contains designs, total_seconds, and seconds_per_step rounded to one decimal.

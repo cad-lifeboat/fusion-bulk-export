@@ -311,7 +311,8 @@
       "required": ["path", "error"],
       "properties": {
         "path": {"type": ["string", "array"], "items": {"type": "string"}, "description": "Cloud folder description or its hub, project, and folder segments."},
-        "error": {"type": "string", "description": "Discovery failure text."}
+        "error": {"type": "string", "description": "Discovery failure text."},
+        "items": {"type": "integer", "minimum": 1, "description": "Present when the folder was listed but this many of its items could not be read; error is the first one's."}
       }
     },
     "libraryError": {
