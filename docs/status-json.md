@@ -36,6 +36,12 @@ discovery_errors is above 0. canceled, discovery_errors, errors, found, low_memo
 free_bytes, step, and archive describe the run when available.
 unfinished_uploads, present when nonzero, counts designs left out because Fusion was still uploading them.
 
+These counts are the last run's own. What an earlier run missed, at places no later run has looked at
+again, is counted apart, each present when nonzero: earlier_discovery_errors (places not read, in
+full or in part), earlier_unreadable_items (items left out of them), and earlier_unfinished_uploads. The
+folder is not complete while any is there. After an inventory, or a job that failed before it began to
+export, they include what the last export missed.
+
 timing contains designs, total_seconds, and seconds_per_step rounded to one decimal.
 pauses contains stall_max_seconds and stalls_over_5s. slow, warnings,
 format_problems, unsupported, and hidden_bodies_left_out count folder notes.

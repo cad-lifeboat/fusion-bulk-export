@@ -91,6 +91,7 @@ The watcher also writes `fusion-busy.json` after a Fusion call lasts 15 minutes.
 | `exporter` | object | yes | `{"name", "version"}` (new; may be absent). |
 | `entries` | array | yes | One object per item (a version of a design, or another file). |
 | `tool_libraries` | array | yes | CAM tool libraries saved; absent if never exported. |
+| `earlier_gaps` | array | yes | What earlier runs missed and no later run has looked at again: see [earlier_gaps](#earlier_gaps). Absent when there is nothing. |
 | `runs` | array | partly | One object per run into this folder, oldest first. |
 | `older_layout` | boolean | yes | `true`: the folder was started by version 0.2, and its old entries keep shortened folder names with a `~hash`. |
 
@@ -303,12 +304,33 @@ One object per run, appended at its start. Stable fields:
 | `older_versions` | string | `move`, `keep` or `delete`. |
 | `cloud_versions` | integer or string | Earlier versions asked for: how many of the newest before the current one, or `all`. Absent when none were. |
 | `limit_reached` | boolean | The run stopped at its design limit. |
-| `discovery_errors` | array | Folders that could not be read: `{path, error}`. With `items`, the folder was listed, but that many of its items (files or subfolders) could not be read and were left out; `error` is the first one's. One record per folder. A run with any record here is not complete; the next run tries again. |
+| `discovery_errors` | array | Folders that could not be read: `{path, error}`. With `items`, the folder was listed, but that many of its items (files or subfolders) could not be read and were left out; `error` is the first one's. One record per folder, with the cloud `ids` of its hub, project, and folders. A run with any record here is not complete; the next run that covers the place tries again. |
 | `unfinished_uploads` | integer | Designs left out because Fusion was still uploading them; they have no entry. Absent when there were none. |
+| `upload_gaps` | array | Where they are: `{path, ids, unfinished_uploads}`, one record per folder. Absent when there were none. |
 
 Everything else in `runs[]` (`memory`, `gc`, `free_bytes`, `low_space`, `low_memory`,
 `journal_replayed`, `moved`, `removed`, `f3z`, `tool_libraries`, `slow`, `documents_*`, ...) is
 internal.
+
+## earlier_gaps
+
+`discovery_errors`, `unfinished_uploads`, and `upload_gaps` are about one run. When the next run looks
+somewhere else (another project or folder chosen), the places this one could not read move to the
+top-level `earlier_gaps`, one record per folder, and stay there until a run has looked there again:
+
+- A run that lists a chosen folder and hands out all its items replaces the folder's record with
+  what it finds, in its own `discovery_errors`. A run that is canceled, stops, or reaches its limit
+  before that keeps the record.
+- A record of a hub or of the whole account (`path` with one name, or empty) goes when a run with
+  no project chosen has looked at everything. A record with `waits_for` or `uploads_of` goes as
+  soon as those designs or projects were met.
+- Places are matched by `ids`, so a renamed or moved folder is recognized. A place that is no longer
+  in the account, or no longer in the chosen folder that held it, loses its record at the end of a run
+  that was not cut off.
+- Names are as they were when the place could not be read.
+
+An export folder written before this field existed has none; the first run after that takes over
+the last run's `discovery_errors`. Older versions of the add-in keep the field as it is.
 
 ## Reading during a run
 
@@ -329,7 +351,8 @@ An export folder is complete and settled when all of these hold:
 2. `manifest.journal` is absent or empty.
 3. The last item of `runs` has `finished` set, `stopped_code: null`, no `error`,
    `limit_reached` and `unfinished_uploads` absent, and `canceled: false` (`cancelled: false` in runs up to 0.4.2).
-4. For the newest version of every design (`kind: "design"`), `status` is `done`; no entry the
+4. `earlier_gaps` is absent, and the last run's `discovery_errors` is empty.
+5. For the newest version of every design (`kind: "design"`), `status` is `done`; no entry the
    reader cares about has `status: "failed"`.
 
 This says the export covered everything **it was asked for and found**. Items never visited
@@ -391,6 +414,7 @@ are required on bundles as on file records. The narrative above explains stable 
 | `older_layout` | boolean | optional | See older_layout in the narrative above or its referenced object table. |
 | `entries` | array | required | See entries in the narrative above or its referenced object table. |
 | `tool_libraries` | array | optional | See tool_libraries in the narrative above or its referenced object table. |
+| `earlier_gaps` | array | optional | What earlier runs could not read or left out, at places no later run has looked at again: one record per folder. Absent when there is none. |
 | `runs` | array | required | See runs in the narrative above or its referenced object table. |
 <!-- /contract -->
 
@@ -576,6 +600,7 @@ are required on bundles as on file records. The narrative above explains stable 
 | `electronics_stuck` | boolean | optional | Electronics opening timed out; remaining electronics were skipped. |
 | `limit_reached` | boolean | optional | See limit_reached in the narrative above or its referenced object table. |
 | `unfinished_uploads` | integer | optional | Designs left out because Fusion was still uploading them. |
+| `upload_gaps` | array | optional | The folders of the unfinished uploads, one record per folder. |
 | `discovery_errors` | array | optional | See discovery_errors in the narrative above or its referenced object table. |
 | `upgraded_schema` | integer | optional | Previous layout schema upgraded by this run. |
 | `designs` | boolean | optional | False for tool-library-only runs. |
@@ -703,6 +728,35 @@ are required on bundles as on file records. The narrative above explains stable 
 | `path` | union | required | Cloud folder description or its hub, project, and folder segments. |
 | `error` | string | required | Discovery failure text. |
 | `items` | integer | optional | Present when the folder was listed but this many of its items could not be read; error is the first one's. |
+| `ids` | array | optional | Cloud ids of the hub, project, and folders in path, null where not known. |
+| `waits_for` | array | optional | Present when the record stands for these only: design ids, or a chosen project's id after project:. It goes once they were met. |
+| `deleted` | boolean | optional | True: a chosen folder that is no longer there. Never carried over. |
+<!-- /contract -->
+
+### uploadGap fields
+
+<!-- contract: uploadGap -->
+| Field | Type | Presence | Meaning |
+|---|---|---|---|
+| `path` | array | required | Names of the hub, project, and folders. Empty: the account, or designs without a known folder. |
+| `ids` | array | required | Cloud ids of the hub, project, and folders in path, null where not known. |
+| `unfinished_uploads` | integer | required | Designs of this folder left out because Fusion was still uploading them. |
+| `uploads_of` | array | optional | Present when the record stands for these design ids only (their linked designs were still being uploaded, or they were themselves). |
+<!-- /contract -->
+
+### earlierGap fields
+
+<!-- contract: earlierGap -->
+| Field | Type | Presence | Meaning |
+|---|---|---|---|
+| `path` | array | required | Names of the hub, project, and folders. Empty: the account, or designs without a known folder. |
+| `ids` | array | required | Cloud ids of the hub, project, and folders in path, null where not known. |
+| `error` | string | optional | Fusion's error text. |
+| `folder` | boolean | optional | True: the place itself could not be listed. |
+| `items` | integer | optional | Items of this place that could not be read. |
+| `unfinished_uploads` | integer | optional | Designs of this place left out because Fusion was still uploading them. |
+| `waits_for` | array | optional | Present when the record stands for these only: design ids, or a chosen project's id after project:. It goes once they were met. |
+| `uploads_of` | array | optional | Present when the record stands for these design ids only (their linked designs were still being uploaded, or they were themselves). |
 <!-- /contract -->
 
 ### libraryError fields

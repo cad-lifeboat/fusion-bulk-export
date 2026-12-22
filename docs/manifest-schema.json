@@ -13,6 +13,7 @@
     "older_layout": {"type": "boolean"},
     "entries": {"type": "array", "items": {"$ref": "#/$defs/entry"}},
     "tool_libraries": {"type": "array", "items": {"$ref": "#/$defs/toolLibrary"}},
+    "earlier_gaps": {"type": "array", "description": "What earlier runs could not read or left out, at places no later run has looked at again: one record per folder. Absent when there is none.", "items": {"$ref": "#/$defs/earlierGap"}},
     "runs": {"type": "array", "items": {"$ref": "#/$defs/run"}}
   },
   "$defs": {
@@ -199,6 +200,7 @@
         "electronics_stuck": {"type": "boolean", "description": "Electronics opening timed out; remaining electronics were skipped."},
         "limit_reached": {"type": "boolean"},
         "unfinished_uploads": {"type": "integer", "minimum": 1, "description": "Designs left out because Fusion was still uploading them."},
+        "upload_gaps": {"type": "array", "description": "The folders of the unfinished uploads, one record per folder.", "items": {"$ref": "#/$defs/uploadGap"}},
         "discovery_errors": {"type": "array", "items": {"$ref": "#/$defs/discoveryError"}},
         "upgraded_schema": {"type": "integer", "description": "Previous layout schema upgraded by this run."},
         "designs": {"type": "boolean", "description": "False for tool-library-only runs."},
@@ -316,7 +318,34 @@
       "properties": {
         "path": {"type": ["string", "array"], "items": {"type": "string"}, "description": "Cloud folder description or its hub, project, and folder segments."},
         "error": {"type": "string", "description": "Discovery failure text."},
-        "items": {"type": "integer", "minimum": 1, "description": "Present when the folder was listed but this many of its items could not be read; error is the first one's."}
+        "items": {"type": "integer", "minimum": 1, "description": "Present when the folder was listed but this many of its items could not be read; error is the first one's."},
+        "ids": {"type": "array", "items": {"type": ["string", "null"]}, "description": "Cloud ids of the hub, project, and folders in path, null where not known."},
+        "waits_for": {"type": "array", "items": {"type": "string"}, "description": "Present when the record stands for these only: design ids, or a chosen project's id after project:. It goes once they were met."},
+        "deleted": {"type": "boolean", "description": "True: a chosen folder that is no longer there. Never carried over."}
+      }
+    },
+    "uploadGap": {
+      "type": "object",
+      "required": ["path", "ids", "unfinished_uploads"],
+      "properties": {
+        "path": {"type": "array", "items": {"type": "string"}, "description": "Names of the hub, project, and folders. Empty: the account, or designs without a known folder."},
+        "ids": {"type": "array", "items": {"type": ["string", "null"]}, "description": "Cloud ids of the hub, project, and folders in path, null where not known."},
+        "unfinished_uploads": {"type": "integer", "minimum": 1, "description": "Designs of this folder left out because Fusion was still uploading them."},
+        "uploads_of": {"type": "array", "items": {"type": "string"}, "description": "Present when the record stands for these design ids only (their linked designs were still being uploaded, or they were themselves)."}
+      }
+    },
+    "earlierGap": {
+      "type": "object",
+      "required": ["path", "ids"],
+      "properties": {
+        "path": {"type": "array", "items": {"type": "string"}, "description": "Names of the hub, project, and folders. Empty: the account, or designs without a known folder."},
+        "ids": {"type": "array", "items": {"type": ["string", "null"]}, "description": "Cloud ids of the hub, project, and folders in path, null where not known."},
+        "error": {"type": "string", "description": "Fusion's error text."},
+        "folder": {"type": "boolean", "description": "True: the place itself could not be listed."},
+        "items": {"type": "integer", "minimum": 1, "description": "Items of this place that could not be read."},
+        "unfinished_uploads": {"type": "integer", "minimum": 1, "description": "Designs of this place left out because Fusion was still uploading them."},
+        "waits_for": {"type": "array", "items": {"type": "string"}, "description": "Present when the record stands for these only: design ids, or a chosen project's id after project:. It goes once they were met."},
+        "uploads_of": {"type": "array", "items": {"type": "string"}, "description": "Present when the record stands for these design ids only (their linked designs were still being uploaded, or they were themselves)."}
       }
     },
     "libraryError": {

@@ -19,8 +19,9 @@ from .checks import bundle_info, entry_step, file_role, inserted_designs, insert
 from .core import (disk_full, ARCHIVE_NOT_REQUESTED, ARCHIVE_OFF, ARCHIVE_OFF_NOTE, LEGACY_NATIVE_REASON,
                    LINKS_UNREADABLE, LOW_MEMORY_NOTE, MOVED, OLDER_FOLDER, REMOVED, STEP_FAILED,
                    STEP_OFF, STEP_NOT_REQUESTED, STEP_OFF_NOTE, VERSION, was_canceled)
+from .gaps import FOLDER, ITEMS, UPLOADS, earlier_gaps, gap_counts
 from .names import long_path
-from .words import form, plural, join_list, step_line, stall_line, slow_steps, uploads_left_out
+from .words import earlier_line, form, plural, join_list, step_line, stall_line, slow_steps, uploads_left_out
 
 ORDER = {'crashed': 0, 'failed': 0, 'unreadable': 1, 'skipped': 2, 'unsupported': 3, 'warning': 4, 'done': 5}
 LABEL = {'crashed': 'Fusion closed', 'failed': 'Failed', 'unreadable': 'Not read', 'skipped': 'Skipped', 'unsupported': 'Not supported',
@@ -133,8 +134,26 @@ def unreadable_notes(run_info):
     return notes
 
 
+EARLIER_NOTE = 'From an earlier export; no later one has looked at this place again.'
+
+
+def earlier_problem(record):
+    """A record of the manifest's earlier_gaps as items() shows it: its name, reason, and next step."""
+    counted = [plural(record[part], word) for part, word in ((ITEMS, 'item'), (UPLOADS, 'design')) if record.get(part)]
+    reasons = [record['error']] if record.get('error') else []
+    if record.get(UPLOADS):
+        reasons.append('%s still being uploaded by Fusion.' % ' '.join(
+            (plural(record[UPLOADS], 'design'), form(record[UPLOADS], 'was'))))
+    path = record.get('path') or []
+    return dict(record, name='(%s)' % join_list((['folder'] if record.get(FOLDER) else []) + counted),
+                error=' '.join(reasons), next_step='Export this %s again.' % (
+                    'folder or its project' if len(path) > 2 else 'project' if len(path) == 2
+                    else 'account, with no project chosen,'))
+
+
 def items(manifest, run_info=None, assemblies=None):
-    """One dict per manifest entry plus one per unreadable folder, failures first. Older versions
+    """One dict per manifest entry plus one per unreadable folder, failures first. A folder an
+    earlier run missed has earlier=True: it is in none of the last run's counts. Older versions
     moved or deleted on purpose (status "moved" or "removed") are not items: older_versions()
     lists them."""
     result = []
@@ -179,15 +198,19 @@ def items(manifest, run_info=None, assemblies=None):
                            up_axis=up_axis_of(entry) if status == 'done' else None))
     problems = (run_info or {}).get('discovery_errors') or []
     # The result file of a run has only their number: no rows then.
-    for problem in problems if isinstance(problems, list) else []:
+    problems = [(problem, False) for problem in (problems if isinstance(problems, list) else [])]
+    problems += [(earlier_problem(record), True) for record in earlier_gaps(manifest)]
+    for problem, earlier in problems:
         where = list(problem.get('path') or [])
         left_out = problem.get('items') or 0  # single items of this folder, not the folder itself
-        result.append(dict(status='unreadable', kind='folder', left_out=left_out, hub=where[0] if where else '',
+        result.append(dict(status='unreadable', kind='folder', earlier=earlier, left_out=left_out, hub=where[0] if where else '',
                            project=where[1] if len(where) > 1 else '', folder='/'.join(where[2:]),
-                           name='(%s)' % plural(left_out, 'item') if left_out else '(folder)',
+                           name=(problem['name'] if earlier else
+                                 '(%s)' % plural(left_out, 'item') if left_out else '(folder)'),
                            version=None, files=[], reason=problem.get('error') or '',
-                           next_step=ITEMS_STEP if left_out else next_step('unreadable', problem.get('error')),
-                           warnings=[], note='',
+                           next_step=(problem['next_step'] if earlier else ITEMS_STEP if left_out
+                                      else next_step('unreadable', problem.get('error'))),
+                           warnings=[], note=EARLIER_NOTE if earlier else '',
                            thumbnail='', has_links=None, links=0, links_out_of_date=False, links_unreadable=False,
                            fusion_error='', slow_seconds=None, roles=[], account_changed=False, kept='',
                            inserted=[], f3z='', up_axis=None))
@@ -575,7 +598,7 @@ def render_html(manifest, run_info, counts):
     unreadable = toollibs.count_of((run_info or {}).get('discovery_errors'))
     unread_notes = unreadable_notes(run_info)
     opening += unread_notes
-    whole = unreadable - sum(1 for row in rows if row.get('left_out'))
+    whole = unreadable - sum(1 for row in rows if row.get('left_out') and not row['earlier'])
     if whole and not stop_action:
         opening.append('Check you can open these folders in Fusion, then export again.'
                        if whole != 1 else next_step('unreadable', ''))
@@ -583,6 +606,9 @@ def render_html(manifest, run_info, counts):
         opening.append(ITEMS_STEP)
     if (run_info or {}).get('unfinished_uploads'):
         opening.append(uploads_left_out(run_info['unfinished_uploads']))
+    earlier = earlier_line(gap_counts(earlier_gaps(manifest)))
+    if earlier:
+        opening.append(earlier)
     step_warnings = sum(bool(row['warnings']) for row in rows)
     if step_warnings:
         opening.append('%s exported with warnings. %s' % (
@@ -609,6 +635,8 @@ def render_html(manifest, run_info, counts):
     others = [row for row in rows if row['kind'] == 'file']
     totals = {}
     for row in designs:
+        if row.get('earlier'):
+            continue  # said apart, above
         status = 'left_out' if row.get('left_out') else row['status']
         totals[status] = totals.get(status, 0) + (row.get('left_out') or 1)
     line = ('In this folder: %s exported, %d failed, %d skipped%s'
@@ -976,6 +1004,8 @@ def failures(manifest, run_info=None, rows=None):
     for row in rows:
         if row['status'] not in ('failed', 'unreadable'):
             break
+        if row.get('earlier'):
+            continue  # not this run's: a line of its own says so
         shown = row['name'] + (' v%s' % row['version'] if row['kind'] == VERSION else '')
         name = shown if row['status'] == 'failed' else ' / '.join(
             part for part in (row['project'], row['folder']) if part)
@@ -1134,6 +1164,9 @@ def summary(counts, run_info, manifest, output, page=None, *, item_rows=None, as
     notes += unreadable_notes(run_info)
     if run_info.get('unfinished_uploads'):
         notes.append(uploads_left_out(run_info['unfinished_uploads']))
+    earlier = earlier_line(gap_counts(earlier_gaps(manifest)))
+    if earlier:
+        notes.append(earlier)
     return dict(headline=headline, rows=rows, failures=failed[:FAILURES_SHOWN],
                 more=max(len(failed) - FAILURES_SHOWN, 0),
                 retry=('Run again to retry %s.' % plural(counts['failed'], 'failed item')) if counts.get('failed') else '',

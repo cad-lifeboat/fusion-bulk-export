@@ -99,6 +99,18 @@
     "unfinished_uploads": {
       "type": "integer"
     },
+    "earlier_discovery_errors": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "earlier_unreadable_items": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "earlier_unfinished_uploads": {
+      "type": "integer",
+      "minimum": 1
+    },
     "drawing_formats": {
       "type": [
         "array",

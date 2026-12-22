@@ -741,6 +741,35 @@ def unreadable_lines(facts):
     return (['Unreadable items: %d' % left_out] if left_out else []) + [NOT_COMPLETE_LINE]
 
 
+def last_export(whole, report):
+    """(the last export's own gaps, all earlier ones' records) for status. report, the last job's
+    result, may be about something else than the last export in the manifest: an inventory or a job that
+    never got to export came after it, or an export from Fusion's toolbar came after the job. The gaps are
+    {} when report has the right ones."""
+    gaps = package_module('gaps')
+    run = (whole.get('runs') or [{}])[-1]
+    began, ended = (report or {}).get('started'), (report or {}).get('finished')
+    started = run.get('started')
+    if not all(isinstance(when, str) for when in (began, ended, started)):
+        return {}, gaps.earlier_gaps(whole)
+    if started < began:
+        return {}, gaps.earlier_gaps(whole, last_run_too=True)
+    if started <= ended and 'discovery_errors' in report:
+        return {}, gaps.earlier_gaps(whole)
+    own = dict(discovery_errors=run.get('discovery_errors') or [])
+    if run.get('unfinished_uploads'):
+        own['unfinished_uploads'] = run['unfinished_uploads']
+    return own, gaps.earlier_gaps(whole)
+
+
+def earlier_lines(records, facts):
+    """What earlier exports missed: one line, and its counts in facts."""
+    counts = package_module('gaps').gap_counts(records)
+    facts.update(counts)
+    line = words().earlier_line(counts)
+    return [line] if line else []
+
+
 def summary(output, facts=None):
     """Counts only: manifests and logs hold design names, which stay private."""
     facts = {} if facts is None else facts
@@ -763,8 +792,20 @@ def summary(output, facts=None):
     except (OSError, ValueError, TypeError, KeyError):
         pass
     result = output / 'autorun-result.json'
+    earlier = []
     if result.is_file():
         report = json.loads(result.read_text(encoding='utf-8'))
+        recorded = None
+        if (output / 'manifest.json').is_file():
+            try:
+                recorded = package_checks().read_manifest(output)
+                own, earlier = last_export(recorded, report)
+                if own:
+                    for key in ('unreadable_items', 'unfinished_uploads'):
+                        report.pop(key, None)
+                    report.update(own)
+            except (OSError, ValueError):
+                pass
         lines.append('Result: mode %s, finished %s, Fusion %s' % (
             report.get('mode'), report.get('finished'), report.get('fusion_version')))
         status_run_facts(report, facts)
@@ -800,12 +841,7 @@ def summary(output, facts=None):
             lines.append('Note: ' + LOW_MEMORY_NOTE)
         if report.get('low_space'):
             lines.append('Low disk space: %d MB free' % ((report.get('free_bytes') or 0) >> 20))
-        memory = None
-        if (output / 'manifest.json').is_file():
-            try:
-                memory = folder_memory_line(package_checks().read_manifest(output))
-            except (OSError, ValueError):
-                memory = None
+        memory = folder_memory_line(recorded) if recorded is not None else None
         memory = memory or memory_line(report.get('memory'))
         if memory:
             lines.append(memory)
@@ -823,6 +859,7 @@ def summary(output, facts=None):
                                   'bytes': 'Total saved: %s bytes'}[key] % (
                                       ('yes' if report[key] else 'no') if key == 'canceled' else value))
         lines += unreadable_lines(facts)
+        lines += earlier_lines(earlier, facts)
         lines.append('Errors: %d' % len(report.get('errors', [])))
     manifest = output / 'manifest.json'
     if manifest.is_file():
@@ -832,6 +869,8 @@ def summary(output, facts=None):
         latest = (whole.get('runs') or [{}])[-1]
         if not result.is_file():
             status_run_facts(latest, facts)
+            earlier = package_module('gaps').earlier_gaps(whole)
+        whole['earlier_gaps'] = earlier  # what the report's notes below say too
         facts['canceled'] = int(bool(latest.get('canceled', latest.get('cancelled')) or facts.get('canceled')))
         measured = [run['memory'] for run in whole.get('runs') or []
                     if isinstance(run.get('memory'), dict) and isinstance(run['memory'].get('last_rss'), int)]
@@ -852,6 +891,7 @@ def summary(output, facts=None):
             if 'discovery_errors' in latest:
                 lines.append('Unreadable folders: %d' % len(latest.get('discovery_errors') or []))
                 lines += unreadable_lines(facts)
+            lines += earlier_lines(earlier, facts)
         if latest.get('canceled', latest.get('cancelled')):
             lines.append('Canceled; run export again to carry on.')
         # Use the same notes as the dialog and HTML, without exposing library API errors.
@@ -861,6 +901,8 @@ def summary(output, facts=None):
                               if key != 'discovery_errors'})
             if 'discovery_errors' not in note_info and isinstance(report.get('discovery_errors'), int):
                 note_info['discovery_errors'] = report['discovery_errors']
+            if not report.get('unfinished_uploads'):
+                note_info.pop('unfinished_uploads', None)
         libraries_tally = dict(note_info.get('tool_libraries') or {})
         if libraries_tally.get('warning'):
             libraries_tally['warning'] = 'Could not read tool libraries.'
@@ -1756,8 +1798,13 @@ def check(output, names=False, strict=False, facts=None):
         print('%s deleted on purpose (--older-versions delete): not checked, not a problem.'
               % plural(totals['removed'], 'older version'))
     manifest = checks.read_manifest(output)
-    for note in package_module('report').unreadable_notes((manifest.get('runs') or [{}])[-1]):
+    last = (manifest.get('runs') or [{}])[-1]
+    for note in package_module('report').unreadable_notes(last):
         print('Not complete: in the last export %s Run the export again to try again.' % note)
+    if last.get('unfinished_uploads'):
+        print('Not complete: in the last export ' + words().uploads_left_out(last['unfinished_uploads']))
+    for line in earlier_lines(package_module('gaps').earlier_gaps(manifest), {}):
+        print('Not complete. ' + line)
     assemblies = assemblies_line(manifest)
     if assemblies:
         print(assemblies)  # a note about the folder, never a problem

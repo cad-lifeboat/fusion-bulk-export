@@ -205,6 +205,11 @@ Below, `python3` means `py` on Windows and `OUT` is the output folder.
   skipped; report how many, not which. A folder with single files Fusion could not read
   counts too; `unreadable_items` ("Unreadable items: N") says how many were left out. Then the
   export is not complete: run it again to try them, and report the counts.
+- **"From an earlier export, not looked at again since: ..."**: an earlier run missed these (folders or
+  items it could not read, or unfinished uploads), and no later run has looked at them again: another
+  project was exported since, or the run was cut off. They are not in the last run's own counts
+  (`status --json`: `earlier_discovery_errors`, `earlier_unreadable_items`, `earlier_unfinished_uploads`).
+  Export those projects or folders again; `OUT/index.html` lists them for the person. Report the counts.
 - **"N designs were still being uploaded by Fusion and were left out."**: the person saved them
   just before the export. It waits up to 60 seconds in all, then leaves them out. Report the
   count, and run the same export again when Fusion has finished uploading.

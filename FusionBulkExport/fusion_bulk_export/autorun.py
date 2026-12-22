@@ -93,9 +93,10 @@ import adsk.core
 
 from .core import (CLOUD_OFF, LINK_RECIPES, LISTING_REPORT_SECONDS, OLDER_MOVE, OLDER_VERSIONS, Exporter, FileFacts,
                    FolderPath, ItemsUnreadable, Listing, Place, Selection, atomic_write, collection, is_cloud_versions,
-                   is_unfinished_upload, link_recipe, note_unreadable, now, read_item, read_list, readable,
+                   is_unfinished_upload, link_recipe, note_unreadable, now, place_path, read_item, read_list, readable,
                    reference_facts, select_projects, unreadable_items, walk)
 from .fusion import FusionAdapter
+from .gaps import earlier_gaps, gap_counts, place_keys
 from .stalls import call
 from .names import long_path
 from .lock import FolderBusy
@@ -351,6 +352,7 @@ def select_hubs(data, hubs):
     if missing:
         raise NotFound('%d of %d hub ids were not found' % (len(missing), len(wanted)))
     chosen, left_out = _View(), []
+    chosen.chosen_hubs = True
     chosen.dataHubs = Listing([hub for identity, hub in present.items() if identity in wanted])
     view = select_projects(chosen, lambda hub, project: True, lambda where, error: left_out.append((where, error)))
     view.left_out = left_out  # reported by the walk and the inventory
@@ -425,12 +427,17 @@ def design_list(data, identities, include_references=True, log=None):
     once, at its current version). Returns (view, number of designs). NotFound when a listed id is
     not in the account; a linked design that cannot be found is left out (the assembly records
     the link, with no exported file). A design Fusion finds but cannot place (its id, project, or
-    folders cannot be read) is left out too: the view's left_out counts them for the walk to report."""
+    folders cannot be read) is left out too: the view's left_out counts them for the walk to report.
+
+    For the gaps a run leaves: designs_at maps each folder (gaps.place_keys) to the ids of its designs,
+    () to those without a place; uploads_of holds the designs with a linked design that was still being
+    uploaded; linked is include_references."""
     requested = [str(identity) for identity in identities]
     queue = list(requested)
     seen, missing, unreadable, linked_missing = set(), [], 0, 0
     hubs = {}  # hub id -> (hub, {project id: (project, root _Folder)})
     unplaced = []
+    designs_at, uploads_of, parents = {}, [], {}
     count = unfinished = 0
 
     def placed(file):
@@ -443,6 +450,10 @@ def design_list(data, identities, include_references=True, log=None):
         hubs[hub_id] = known
         return identity, hub_id, project_id, path
 
+    def stands_for(key, identity):
+        if not is_unfinished_upload(identity):  # a local path: never recorded
+            designs_at.setdefault(key, []).append(identity)
+
     while queue:
         identity = queue.pop(0)
         if identity in seen:
@@ -451,6 +462,7 @@ def design_list(data, identities, include_references=True, log=None):
         adsk.doEvents()
         if is_unfinished_upload(identity) and identity not in requested:
             unfinished += 1  # a linked design still being uploaded: left out, and counted by the export
+            uploads_of.append(parents[identity])
             continue
         file = find_design(data, identity)
         if file is None:
@@ -463,8 +475,12 @@ def design_list(data, identities, include_references=True, log=None):
             file_id, hub_id, project_id, path = read_item(file, placed)
         except ItemsUnreadable as error:
             unplaced.append(error)
+            stands_for((), identity)
             continue
         seen.add(file_id)
+        hub, projects = hubs[hub_id]
+        where = place_path(hub, projects[project_id][0], path)
+        stands_for(place_keys(where, where.ids)[0], identity if is_unfinished_upload(file_id) else file_id)
         folder = hubs[hub_id][1][project_id][1]
         for name, folder_id in zip(path, path.ids):
             folder = folder.children.setdefault(folder_id or ('name:' + name), _Folder(name, folder_id))
@@ -472,7 +488,10 @@ def design_list(data, identities, include_references=True, log=None):
         count += 1
         if include_references:
             try:
-                queue.extend(call('references', lambda: [str(child.id) for child in collection(file.childReferences)]))
+                links = call('references', lambda: [str(child.id) for child in collection(file.childReferences)])
+                queue.extend(links)
+                for link in links:
+                    parents.setdefault(link, identity)
             except Exception:
                 unreadable += 1  # recorded on the design's own entry as its export reads them
     if missing:
@@ -495,6 +514,8 @@ def design_list(data, identities, include_references=True, log=None):
     view.dataHubs = Listing(views)
     view.left_out = [([], ItemsUnreadable(str(unplaced[0]), len(unplaced)))] if unplaced else []
     view.unfinished_uploads = unfinished
+    view.designs_at, view.linked = designs_at, bool(include_references)
+    view.uploads_of = [identity for identity in dict.fromkeys(uploads_of) if not is_unfinished_upload(identity)]
     return view, count
 
 
@@ -582,9 +603,9 @@ def inventory(data, log, stop=lambda: False, output=None):
         try:
             projects = read_list(lambda: collection(hub.source.dataProjects))
         except Exception as error:
-            unreadable([hub.name], error)
+            unreadable(place_path(hub), error)
             continue
-        projects = readable(projects, Place, lambda error: unreadable([hub.name], error))
+        projects = readable(projects, Place, lambda error: unreadable(place_path(hub), error))
         for project_number, (_, project) in enumerate(projects, 1):
             if cancelled():
                 break
@@ -603,7 +624,7 @@ def inventory(data, log, stop=lambda: False, output=None):
                 try:
                     facts = read_item(file, FileFacts)
                 except ItemsUnreadable as error:
-                    unreadable([hub.name, project.name] + path, error)
+                    unreadable(place_path(hub, project, path), error)
                     continue
                 unfinished = is_unfinished_upload(facts.id)
                 item = dict(id=None if unfinished else str(facts.id), name=facts.name, path=path,
@@ -865,6 +886,13 @@ def run_settings(app, settings, beside, hooks=None):
                               memory_guard=info.get('memory_guard', 'on'), low_memory=bool(info.get('low_memory')))
             if info.get('unfinished_uploads'):
                 log.result['unfinished_uploads'] = info['unfinished_uploads']
+            earlier = gap_counts(earlier_gaps(exporter.manifest))
+            if 'earlier_discovery_errors' in earlier:
+                log.result['earlier_discovery_errors'] = earlier['earlier_discovery_errors']
+            if 'earlier_unreadable_items' in earlier:
+                log.result['earlier_unreadable_items'] = earlier['earlier_unreadable_items']
+            if 'earlier_unfinished_uploads' in earlier:
+                log.result['earlier_unfinished_uploads'] = earlier['earlier_unfinished_uploads']
             if info.get('step_designs', 0) > 0:
                 log.result['seconds_per_step'] = {
                     step: round(seconds / info['step_designs'], 1)
