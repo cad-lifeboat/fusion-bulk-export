@@ -128,6 +128,7 @@ def write():
                              {'self.details'}, {'visible_counts'})
         entry |= writer_keys((SOURCE / 'checks.py').read_text(encoding='utf-8'), {'facts'})
         entry |= writer_keys((SOURCE / 'f3z.py').read_text(encoding='utf-8'), {'entry'})
+        entry |= writer_keys((SOURCE / 'hand.py').read_text(encoding='utf-8'), {'entry'})
         runs = writer_keys(core, {'self.run_info'})
         schema = json.loads((ROOT / 'docs/manifest-schema.json').read_text(encoding='utf-8'))
         markdown = (ROOT / 'docs/manifest-schema.md').read_text(encoding='utf-8')
