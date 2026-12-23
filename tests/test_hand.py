@@ -105,6 +105,7 @@ class HandTests(unittest.TestCase):
 
     def test_a_drawing_renamed_to_the_name_of_another_does_not_take_its_file(self):
         first, second = self.drawing('Old', 'drawing-1'), self.drawing('Sheet', 'drawing-2')
+        first.versionNumber = 5  # tells the two apart below
         exporter = self.export([first, second])
         self.save(next(row for row in self.rows(exporter) if row['name'] == 'Sheet'))
         first.name = 'Sheet'
@@ -113,6 +114,7 @@ class HandTests(unittest.TestCase):
             rows = {row['file']: row['status'] for row in self.rows(exporter)}
             self.assertEqual(rows['Sheet v3'], 'done')
             self.assertEqual(sorted(rows.values()), ['done', 'todo'])
+            self.assertNotIn('Sheet v5', rows)
         # The one that had the name first keeps it, also when it comes later in the manifest.
         exporter.manifest['entries'].reverse()
         self.assertEqual({row['file']: row['status'] for row in self.rows(exporter)}['Sheet v3'], 'done')

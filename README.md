@@ -43,7 +43,7 @@ If **FusionBulkExport** is not in the list, or you would rather not run the inst
 
 **Fusion can't be used while it exports.** Leave it open and signed in until the summary appears; the computer is kept awake meanwhile. **Cancel** is safe: what is finished stays finished. Run it again on the same folder to continue, to retry failures, or to pick up designs added later.
 
-**If Fusion crashes or is closed during an export from the button, the export goes on by itself** when Fusion starts again (with **Run on Startup** checked). A small window says how far it got and goes on after 60 seconds, or at once with **Go on now**. **Not now** leaves it until the next start of Fusion. It never goes on after **Cancel**, while another export or a job runs or waits, or when the output folder is gone. After three such starts in a row that saved nothing new, it waits for you and says why.
+**If Fusion crashes or is closed during an export from the button, the export goes on by itself** when Fusion starts again (with **Run on Startup** checked). A small window says how far it got and goes on after 60 seconds, or at once with **Go on now**. It goes on only when the same Autodesk account is signed in. **Not now** leaves it until the next start of Fusion. It never goes on after **Cancel**, while another export or a job runs or waits, or when the output folder is gone. After three such starts in a row that saved nothing new, it waits for you and says why.
 
 *The pictures below are illustrations drawn from made-up names, not screenshots of a real account.*
 
