@@ -2128,7 +2128,8 @@ class Exporter:
                     snapshot = dict(state, counts=dict(counts), elapsed=self.clock() - started,
                                     seconds_per_design=(timing['seconds'] / timing['designs']
                                                         if timing['designs'] else None))
-                    snapshot['time_left'] = time_left(left())
+                    snapshot['minutes_left'] = left()
+                    snapshot['time_left'] = time_left(snapshot['minutes_left'])
                     progress(snapshot)
 
                 def begin_step(name):

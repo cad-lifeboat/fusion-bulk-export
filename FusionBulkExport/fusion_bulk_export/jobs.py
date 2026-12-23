@@ -13,13 +13,16 @@ or inventory, into a folder. Status messages hold counts and error types, never 
 
 Everything here runs on Fusion's main thread (Service.handle, from the add-in's custom event),
 except Service.wants_attention and Service.beat, which the add-in's background watcher calls: they
-only read the jobs folder and write the agent file, never touching the Fusion API.
+only read the jobs folder and write the agent file, never touching the Fusion API. An export that
+is not a protocol job (the button's, or an autorun.json job) reports through RunHooks: the agent
+file then holds its progress.
 """
 import json
 import os
 from pathlib import Path
 import re
 from stat import S_ISREG
+import threading
 import time
 import uuid
 from datetime import datetime, timezone
@@ -28,7 +31,7 @@ from . import autorun, stalls
 from .core import OLDER_VERSIONS, now, was_canceled
 from .lock import NAME as LOCK_NAME, FolderLock, process_alive
 from .names import absolute_path, long_path, output_root_problem
-from .words import earlier_line, plural, join_list, uploads_left_out, uploads_waiting, \
+from .words import LIVE_STEPS, earlier_line, plural, join_list, uploads_left_out, uploads_waiting, \
     versions_unlisted_line
 
 PROTOCOL = 1
@@ -36,9 +39,10 @@ PROTOCOLS = (1,)
 AGENT = 'fusion-bulk-export'
 FEATURES = ('export', 'inventory', 'designs_by_id', 'include_references', 'hubs', 'step', 'step_only',
             'f3z_bundles', 'tool_libraries', 'older_versions', 'cancel', 'canceled', 'drawings',
-            'design_formats', 'electronics', 'recent_first', 'cloud_versions')
+            'design_formats', 'electronics', 'recent_first', 'cloud_versions', 'button_progress')
 FOLDER = '.cad-export'
 HEARTBEAT_SECONDS = 10      # the agent file's "updated" is rewritten this often
+PROGRESS_SECONDS = 2        # the agent file is rewritten at most this often for new progress
 STATUS_SECONDS = 10         # a running job's status is rewritten at least this often while listing
 MAX_JOB_BYTES = 1 << 20     # a larger job file is never read
 JOB_ID = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$')
@@ -373,6 +377,53 @@ def validate(job, stem):
     return result
 
 
+def item_progress(state, total):
+    """The part of a progress object that says which item a run is at, from the exporter's "design"
+    report: for a job's status file and for the agent file."""
+    number = state.get('design') or 0
+    return dict(done=max(number - 1, 0), current=state.get('id'), current_number=number, total=total)
+
+
+class RunHooks(autorun.Hooks):
+    """The progress of an export that has no status file (the button's, or an autorun.json job), for
+    the agent file. Numbers, times, and fixed step words only: the exporter's report also holds
+    names and folders, so what goes into the file is picked here, never copied over."""
+    PHASES = ('listing', 'tool_libraries', 'f3z')  # steps of the run outside any one item
+
+    def __init__(self, service, busy):
+        self.service, self.busy = service, busy
+        started = now()
+        self.place = None
+        # Replaced as a whole, never changed: the watcher thread reads it.
+        self.facts = dict(done=0, total=None, current_number=None, failed=0, step=None, step_started=None,
+                          minutes_left=None, started=started, updated=started)
+
+    def progress(self, state):
+        """The exporter's report. Never raises: an export does not depend on it."""
+        try:
+            self.facts = self.following(state)
+            self.service.report(self)
+        except Exception:
+            pass
+
+    def following(self, state):
+        facts = dict(self.facts, updated=now(), minutes_left=state.get('minutes_left'))
+        phase = state.get('phase')
+        if phase == 'design':
+            # The id is left out: in this file nobody asked for it by id.
+            item = item_progress(state, state.get('items_listed'))
+            facts.update((key, item[key]) for key in ('done', 'total', 'current_number'))
+        if phase not in ('tool_libraries', 'f3z'):  # those reports carry no counts of the run
+            facts['failed'] = status_counts(state.get('counts'))['failed']
+        step = state.get('step') if phase == 'step' else phase
+        step = step if step in LIVE_STEPS or step in self.PHASES else None
+        place = (step, state.get('step_started') if phase == 'step' else None)
+        if place != self.place:
+            self.place = place
+            facts.update(step=step, step_started=facts['updated'] if step else None)
+        return facts
+
+
 class JobHooks(autorun.Hooks):
     """A protocol job's part in autorun.run_settings: its .cancel file, its status as items go by,
     its hub filter plus design list."""
@@ -398,9 +449,8 @@ class JobHooks(autorun.Hooks):
         progress = self.status['progress']
         phase = state.get('phase')
         if phase == 'design':
-            number = state.get('design') or 0
-            progress.update(done=max(number - 1, 0), current=state.get('id'), current_number=number,
-                            total=self.total)
+            progress.update(item_progress(state, self.total))
+            number = progress['current_number']
             self.status['counts'] = status_counts(state.get('counts'))
             self.status['message'] = 'Exporting item %d%s.' % (number, ' of %d' % self.total if self.total else '')
         elif phase == 'version':
@@ -437,6 +487,10 @@ class Service:
         self.clock = clock
         self.started = now()
         self.beaten = None
+        self.following = None  # RunHooks of the export running now, when it is not a protocol job
+        self.told = None       # its facts as last written
+        self.tried = None      # when a report last tried to write them
+        self.writing = threading.Lock()  # the main thread and the watcher both write the agent file
         self.queued = set()  # ids of the jobs this add-in has queued (read by the watcher thread)
         self._withdraw_errors = {}  # queued job id: job file reads that failed in a row
 
@@ -462,24 +516,63 @@ class Service:
 
     def agent(self, busy):
         busy = busy or {}
-        return dict(protocol=PROTOCOL, protocols=list(PROTOCOLS), agent=AGENT, exporter=AGENT, version=self.version,
+        agent = dict(protocol=PROTOCOL, protocols=list(PROTOCOLS), agent=AGENT, exporter=AGENT, version=self.version,
                     fusion_version=self.fusion_version, fusion_running=True, pid=self.pid, started=self.started,
                     updated=now(), busy=busy.get('by'), job=busy.get('job'), jobs_dir=str(self.jobs),
                     features=list(FEATURES), fusion_call=stalls.snapshot())
+        following = self.following
+        if following is not None and busy.get('by') and not busy.get('job'):  # a job has its status file
+            agent['progress'] = following.facts
+        return agent
 
     def write_agent(self, busy=None):
-        write_json(self.agent_path, self.agent(busy))
-        self.beaten = self.clock()
+        with self.writing:  # built inside too, so an older state never replaces a newer one
+            agent = self.agent(busy)
+            write_json(self.agent_path, agent)
+            self.told = agent.get('progress')
+            self.beaten = self.clock()
+
+    def begin_run(self, busy):
+        """An export that is not a protocol job starts (busy says which): its RunHooks. Never raises."""
+        self.following = RunHooks(self, busy)
+        self.tried = self.clock()
+        self.write_now(busy)
+        return self.following
+
+    def end_run(self, busy):
+        """That export ended, however it did: its progress leaves the agent file. Never raises."""
+        self.following = None
+        self.write_now(busy)
+
+    def write_now(self, busy):
+        try:
+            self.write_agent(busy)
+        except Exception:
+            self.beaten = None  # the watcher tries again at its next poll
+
+    def report(self, hooks):
+        """New progress, on the main thread: written at most every PROGRESS_SECONDS, failed tries
+        included, so a file that cannot be written does not slow the export down."""
+        moment = self.clock()
+        if self.following is hooks and moment - max(self.tried, self.beaten or self.tried) >= PROGRESS_SECONDS:
+            self.tried = moment
+            self.write_agent(hooks.busy)
 
     def beat(self, busy=None, every=0):
         """The heartbeat: rewrite the agent file when HEARTBEAT_SECONDS have passed (or it is gone).
         every: how often the caller comes back (the watcher's poll interval), so the file is
-        rewritten at the latest HEARTBEAT_SECONDS after the last time, not up to one interval later."""
-        if (self.beaten is None or self.clock() - self.beaten + every >= HEARTBEAT_SECONDS
+        rewritten at the latest HEARTBEAT_SECONDS after the last time, not up to one interval later.
+        Progress not written yet goes out after PROGRESS_SECONDS: Fusion may be held up in the step
+        it names, with no report for minutes."""
+        following, beaten = self.following, self.beaten
+        if (beaten is None or self.clock() - beaten + every >= HEARTBEAT_SECONDS
+                or (following is not None and following.facts is not self.told
+                    and self.clock() - beaten >= PROGRESS_SECONDS)
                 or not self.agent_path.is_file()):
             self.write_agent(busy)
 
     def remove_agent(self):
+        self.following = None  # an export still running does not write the file again
         try:
             self.agent_path.unlink()
         except OSError:

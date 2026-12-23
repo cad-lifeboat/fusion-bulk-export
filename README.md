@@ -269,7 +269,8 @@ export, without the command line: it writes a small job file into `~/.cad-export
 time, and keeps a status file beside it with the progress and the result. A job can ask for
 everything, some hubs, projects, or folders, or a list of designs by id (with the designs they
 link to); for `.f3d`, STEP, or both formats; and can be canceled. While Fusion runs with the add-in on,
-`~/.cad-export/agents/fusion-bulk-export.json` says so. The add-in still only reads from your
+`~/.cad-export/agents/fusion-bulk-export.json` says so, and how far an export started with the button is
+(counts, steps, and times, never names). The add-in still only reads from your
 Fusion account, and a job can only ask for its own export, into a folder.
 
 - [docs/job-protocol.md](docs/job-protocol.md): the agent, job, and status files, and how to

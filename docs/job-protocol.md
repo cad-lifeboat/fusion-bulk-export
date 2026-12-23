@@ -65,7 +65,7 @@ reads every `*.json` in `agents/` and picks an agent by its `exporter` and `feat
   "jobs_dir": "/Users/someone/.cad-export/jobs",
   "features": ["export", "inventory", "designs_by_id", "include_references", "hubs", "step", "step_only",
                "f3z_bundles", "tool_libraries", "older_versions", "cancel", "canceled", "drawings",
-               "design_formats", "electronics", "recent_first", "cloud_versions"]
+               "design_formats", "electronics", "recent_first", "cloud_versions", "button_progress"]
 }
 ```
 
@@ -83,6 +83,7 @@ reads every `*.json` in `agents/` and picks an agent by its `exporter` and `feat
 | `busy` | `null`, `"button"` (an export from the toolbar button is running) or `"job"` (a protocol job, or an `autorun.json` job from the command line). |
 | `job` | Id of the protocol job running now, or `null` (also while an `autorun.json` job runs). |
 | `jobs_dir` | Absolute path of the jobs folder. |
+| `progress` | How far the export from the button or an `autorun.json` job is; absent otherwise (see [Progress of a button export](#progress-of-a-button-export)). |
 | `features` | What this version supports; a job may use only these (see [Versioning](#versioning-and-compatibility)). |
 
 **Is the add-in there?**
@@ -96,6 +97,38 @@ reads every `*.json` in `agents/` and picks an agent by its `exporter` and `feat
 
 A job can be written while no add-in is running: it waits and is taken when Fusion next starts
 with the add-in.
+
+### Progress of a button export
+
+While an export from the toolbar button or an `autorun.json` job runs, the agent file has a `progress`
+object. A protocol job has its progress in [its status file](#the-status-file) instead, and the agent
+file then has none. An agent that writes it lists `button_progress` in `features`; for an older agent,
+`busy` alone says that an export runs.
+
+```json
+"progress": {
+  "done": 11, "total": null, "current_number": 12, "failed": 1,
+  "step": "step", "step_started": "2026-11-23T09:33:12+00:00", "minutes_left": 25,
+  "started": "2026-11-23T09:12:40+00:00", "updated": "2026-11-23T09:33:12+00:00"
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `done`, `total`, `current_number` | As in a job's status file. `total` is a number only when everything is listed first (**Newest designs first**, `recent_first`) and the listing is done; else `null`. |
+| `failed` | Failed items so far, as `counts.failed` in a job's status file. |
+| `step` | What Fusion is doing: for an item `references`, `link_tree`, `open`, `inspect`, `f3d`, `step`, `formats`, `close`, or `thumbnail`; for the run `listing`, `tool_libraries`, or `f3z`; else `null`. |
+| `step_started` | When that step began, or `null` without a step. |
+| `minutes_left` | A rough estimate for the designs still to export, in minutes, or `null` when it cannot be told yet. |
+| `started` | When the export started. |
+| `updated` | When the export last reported. The file's own `updated` is the heartbeat, which goes on in the background: while Fusion works on one large design, `progress.updated` stays, and its age shows for how long. |
+
+- All fields are always present. There is never a name, an id, or a path in it.
+- New progress is written at most every 2 s, and with every heartbeat.
+- It is removed when the export ends, however it ends. The result is where it always was, in the
+  output folder.
+- After a crash of Fusion the file stays as it was: check `pid` as above before using `progress`.
+- An inventory from the command line reports no steps: `done` stays `0`.
 
 ## Jobs
 

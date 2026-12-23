@@ -736,12 +736,12 @@ def usable_folder(output):
             'too; or choose another folder.' % (output, problem))
 
 
-def run_autorun(app, config_path):
+def run_autorun(app, config_path, hooks=None):
     """Run the job in config_path. Every job taken gets an autorun-result.json the launcher finds:
     in the output folder, or in autorun-output beside the add-in when the job cannot be read or
-    the output folder cannot be used."""
+    the output folder cannot be used. hooks: see Hooks."""
     config_path = Path(config_path)
-    return run_settings(app, lambda: read_config(config_path), config_path.parent / 'autorun-output')
+    return run_settings(app, lambda: read_config(config_path), config_path.parent / 'autorun-output', hooks)
 
 
 # Why a job ended without running to its end (result["reason"]; a protocol job's status reason,
@@ -762,7 +762,8 @@ def reason_of(error):
 
 class Hooks:
     """What a job from another program (jobs.py) adds to a run: more ways to cancel, progress
-    reports, a hub filter, and a design list. The defaults change nothing (autorun.json jobs)."""
+    reports, a hub filter, and a design list. The defaults change nothing. An autorun.json job only
+    has its progress reported (jobs.RunHooks)."""
     hubs = None          # hub ids: only their projects (with designs "all")
     designs = None       # lineage ids: exactly these designs (and, with include_references, theirs)
     include_references = True

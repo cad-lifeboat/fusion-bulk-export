@@ -63,6 +63,80 @@
     "pid": {
       "type": "integer"
     },
+    "progress": {
+      "type": "object",
+      "properties": {
+        "current_number": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "done": {
+          "type": "integer"
+        },
+        "failed": {
+          "type": "integer"
+        },
+        "minutes_left": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "started": {
+          "type": "string"
+        },
+        "step": {
+          "type": [
+            "null",
+            "string"
+          ],
+          "enum": [
+            null,
+            "references",
+            "link_tree",
+            "open",
+            "inspect",
+            "f3d",
+            "step",
+            "formats",
+            "close",
+            "thumbnail",
+            "listing",
+            "tool_libraries",
+            "f3z"
+          ]
+        },
+        "step_started": {
+          "type": [
+            "null",
+            "string"
+          ]
+        },
+        "total": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "updated": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "current_number",
+        "done",
+        "failed",
+        "minutes_left",
+        "started",
+        "step",
+        "step_started",
+        "total",
+        "updated"
+      ],
+      "additionalProperties": false
+    },
     "protocol": {
       "type": "integer",
       "const": 1
