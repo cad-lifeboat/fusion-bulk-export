@@ -1446,6 +1446,8 @@ class Exporter:
         self.saved_at = time.monotonic()
         self.clock = time.monotonic
         self.shown_step = None  # what progress.json holds; None before this run wrote it
+        self.on_locked = None   # called once the folder is this run's (resume.py)
+        self.designs_expected = None  # how many designs the selection holds, when the inventory says
         self.phases = Phases()  # where each design's time went (export.log "timing" lines)
         self.refreshed = False  # set by valid(): an entry's file times were just recorded
         self.drawings = False
@@ -1983,6 +1985,8 @@ class Exporter:
         lock = FolderLock(self.root)
         lock.acquire()
         try:
+            if self.on_locked is not None:
+                self.on_locked()
             return self._run(data, cancelled, progress, limit, selection, on_trouble, other_files, linked_copies,
                              step, older_versions, tool_libraries, designs, f3z_bundles)
         finally:
@@ -2113,6 +2117,8 @@ class Exporter:
                         pass  # reported by the walk below
                 to_export = (designs_to_export(self.root, self.manifest, numbers, selection)
                              if limit is None else None)
+                if to_export is not None:
+                    self.designs_expected = designs_to_export(self.root, {}, numbers, selection)
                 started = self.clock()
                 timing = dict(seconds=0.0, designs=0)
                 state = dict(phase='listing', project=0, projects=len(numbers), project_name=None,

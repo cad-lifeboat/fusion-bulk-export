@@ -43,6 +43,8 @@ If **FusionBulkExport** is not in the list, or you would rather not run the inst
 
 **Fusion can't be used while it exports.** Leave it open and signed in until the summary appears; the computer is kept awake meanwhile. **Cancel** is safe: what is finished stays finished. Run it again on the same folder to continue, to retry failures, or to pick up designs added later.
 
+**If Fusion crashes or is closed during an export from the button, the export goes on by itself** when Fusion starts again (with **Run on Startup** checked). A small window says how far it got and goes on after 60 seconds, or at once with **Go on now**. **Not now** leaves it until the next start of Fusion. It never goes on after **Cancel**, while another export or a job runs or waits, or when the output folder is gone. After three such starts in a row that saved nothing new, it waits for you and says why.
+
 *The pictures below are illustrations drawn from made-up names, not screenshots of a real account.*
 
 ![The export dialog with the project tree (illustration)](docs/dialog.png)
@@ -184,7 +186,7 @@ A design whose STEP has no bodies, or fewer solids than expected (every distinct
 - **"Another export is using this folder":** another Fusion or a command-line job is exporting into it. Wait for it to finish, or choose another folder.
 - **Many designs fail in a row, or the disk is full:** the export stops itself after 5 designs fail one after another (offline or signed out, usually) or when the disk is full or the output folder is gone. From the button it pauses and asks "Try again now?": **OK** carries on, **Cancel** stops. Fix the cause, then run again: it carries on where it stopped. It also warns when less than 1 GB is free.
 - **Cancel:** finished designs are kept, so run again to continue.
-- **Fusion crashed or was closed mid-export:** just run the export again on the same folder. The lock and the half-written files the stopped run left behind are cleared by themselves. The design it was working on is tried again after everything else. If Fusion closes on it again, later runs leave it out, count it as failed, and say why in `index.html`, until it has a new version or you check **Retry designs and drawings that closed Fusion** (`--retry-drawings`).
+- **Fusion crashed or was closed mid-export:** an export from the button goes on by itself when Fusion starts again (see above); otherwise run it again on the same folder. The lock and the half-written files the stopped run left behind are cleared by themselves. The design it was working on is tried again after everything else. If Fusion closes on it again, later runs leave it out, count it as failed, and say why in `index.html`, until it has a new version or you check **Retry designs and drawings that closed Fusion** (`--retry-drawings`).
 - **Something unexpected:** the dialog says so and saves the details to `errors.log` in the add-in's folder, ready to copy. The details hold no paths or project and design names, so they are safe to paste into an issue; read them once before posting all the same.
 - Still stuck? [Open an issue](../../issues/new/choose) with the counts and error messages, with any design names replaced by `X`.
 - **Tell us how it went.** If it worked, or mostly worked, [post your numbers](../../discussions/new?category=show-and-tell) (Fusion version, how many designs, how long). Ideas and questions go in [Discussions](../../discussions); issues are for things that are broken.

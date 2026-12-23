@@ -567,6 +567,21 @@ class Service:
             return True
         return any(stem + '.cancel' in names or stem + '.json' not in names for stem in queued)
 
+    def pending(self):
+        """Whether a job of another program waits or runs (here or in another Fusion)."""
+        names = self.names()
+        for stem in self.job_ids(names):
+            if stem + '.status.json' not in names:
+                return True
+            status = read_json(self.status_path(stem))
+            if not status:
+                return True  # being written
+            if status.get('state') in FINAL:
+                continue
+            if status.get('agent_pid') == self.pid or process_alive(status.get('agent_pid')):
+                return True
+        return False
+
     def claim_new(self, busy=None):
         """Claim every job nobody has claimed, oldest request first: an invalid one is answered as
         failed at once, a valid one queued."""
