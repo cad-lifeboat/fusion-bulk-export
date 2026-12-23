@@ -144,6 +144,7 @@ exported (`v3`, then `v4`); older versions stay in the list with status `done` (
 | `up_axis_error` | string | yes | Why `up_axis` is `null` (plain words, no names). Present only then. |
 | `move_error`, `remove_error` | string | yes | Why moving or deleting an older version's files failed (retried next run). |
 | `extension` | string | internal | File extension of an other file. |
+| `hand` | object | yes | Drawings and electronics only, for the [to-do page](#drawings-and-electronics-saved-by-hand): `type` (`f2d`, `fbrd`, `fsch`, or `flbr`), `url` (Fusion's link, when it gave one), and `was` (earlier `[hub, project, folders, name]` places of the item). |
 | `attempts`, `base`, `location`, `identities`, `shortened`, `solid_bodies`, `visible_solid_bodies`, `visible_solid_bodies_distinct`, `surface_bodies`, `mesh_bodies`, `step_solids`, `step_includes_hidden`, `step_hidden_error`, `step_error`, `count_error`, `documents_left_open`, `linked_copy`, `linked_occurrences`, `links_broken`, `account_changed` | various | internal | Naming, checking and testing bookkeeping. |
 
 ### status values
@@ -536,6 +537,7 @@ are required on bundles as on file records. The narrative above explains stable 
 | `step_solids` | union | optional | Count of STEP solids, or null when unknown. |
 | `documents_left_open` | integer | optional | Documents left open after this item. |
 | `extension` | string | optional | Other file extension. |
+| `hand` | object | optional | Drawings and electronics only: what Drawings to save by hand.html needs: type (f2d, fbrd, fsch, or flbr), url (Fusion's link, when it gave one), and was (earlier [hub, project, folders, name] places of the item). |
 | `step_error` | string | optional | Why STEP could not be written. |
 | `count_error` | string | optional | Why body counts could not be read. |
 | `step_hidden_error` | string | optional | Why including hidden bodies could not be set. |
@@ -827,6 +829,10 @@ and `retry_drawings` (boolean, default false). Drawing records have kind `drawin
 format file roles (`dxf`, `dwg`, `pdf`, and a `thumbnail`) and `open_seconds`. A `crashed` drawing is skipped until explicitly retried.
 
 Extra design file roles are `iges`, `sat`, `smt`, `stl`, `3mf`, `obj` (with `obj_material`, its `.mtl`), `usd`. Entry `format_errors` maps a format Fusion would not write to the reason (its license refused it, or it wrote nothing); such a format is tried again when the design is next exported, not on every run. `unavailable_formats` lists formats this Fusion has no export for.
+
+## Drawings and electronics saved by hand
+
+Drawings and electronics files that the export has not saved itself are listed in `Drawings to save by hand.html`. The person saves each one under `Saved by hand/<hub>/<project>/<folders>/` as `<name> v<version>` (a board, schematic, or library has ` board`, ` schematic`, or ` library` after its name). Nothing about those files is written to the manifest: the page and the counts are worked out from the file names on disk each time. They are not in any entry's `files`, so no reader, check, or older-versions step touches them.
 
 ## Electronics
 

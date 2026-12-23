@@ -30,12 +30,15 @@ OLDER_FOLDER = 'Older versions'
 # Where the CAM tool libraries go (toollibs.py): a folder at the top of the output folder, one .json
 # file per library under "<location>/<folders>/". Never a hub's folder name, like OLDER_FOLDER.
 TOOL_FOLDER = 'Tool libraries'
+# Drawings and electronics the person saves by hand (hand.py), and the page that lists them.
+HAND_FOLDER = 'Saved by hand'
+HAND_PAGE = 'Drawings to save by hand.html'
 # Files the add-in and its command line keep in the output folder: never a hub's folder name.
 ROOT_FILES = ('manifest.json', 'manifest.json.tmp', 'manifest.journal', 'export.log', 'autorun.log',
               'autorun-result.json', 'inventory.json', 'diagnostics.json', 'STOP', '.write-check',
               'index.html', 'index.csv', '.staging', 'export.lock', 'progress.json', 'fusion-busy.json',
               'manifest.json.recovery', 'manifest.json.recovery.tmp',
-              OLDER_FOLDER, TOOL_FOLDER)
+              OLDER_FOLDER, TOOL_FOLDER, HAND_FOLDER, HAND_PAGE)
 
 WINDOWS_LIMIT = 259     # characters in a full path without the long-path prefix (and Fusion's limit)
 # On Windows the output folder itself may be at most this long: below it the files keep their

@@ -12,6 +12,30 @@
         1
       ]
     },
+    "saved_by_hand": {
+      "type": "object",
+      "properties": {
+        "drawing": {
+          "type": "object",
+          "properties": {
+            "total": {"type": "integer", "minimum": 0},
+            "saved": {"type": "integer", "minimum": 0},
+            "changed": {"type": "integer", "minimum": 0}
+          },
+          "additionalProperties": false
+        },
+        "electronics": {
+          "type": "object",
+          "properties": {
+            "total": {"type": "integer", "minimum": 0},
+            "saved": {"type": "integer", "minimum": 0},
+            "changed": {"type": "integer", "minimum": 0}
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
     "report_available": {
       "type": "integer",
       "enum": [
