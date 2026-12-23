@@ -1054,6 +1054,11 @@ def summary(output, facts=None):
                 skipped=sum(e.get('status') in ('skipped', 'unsupported') for e in selected))
 
         facts['f3z'] = package_module('f3z').folder_counts(whole)
+        hand = package_module('hand')
+        by_hand = hand.counts(hand.items(whole, output))
+        if by_hand:
+            facts['saved_by_hand'] = by_hand
+            lines += hand.count_lines(by_hand)
         timing = step_line((whole.get('runs') or [{}])[-1])
         if timing:
             lines.append(timing)

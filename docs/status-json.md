@@ -50,6 +50,9 @@ format_problems, unsupported, and hidden_bodies_left_out count folder notes.
 links_failed, links_unreadable, and links_out_of_date count link notes.
 assemblies, assemblies_without_step, and inserted_designs_missing describe inserted
 designs. f3z counts built, stale, not_built, missing, and recorded bundles.
+saved_by_hand is present when the folder has drawings or electronics files the
+export has not saved itself: for drawing and electronics, total, saved (the
+current version is under Saved by hand), and changed (only an older one is).
 
 The text report path and free-form last progress line are omitted. Consumers
 should tolerate additional fields.

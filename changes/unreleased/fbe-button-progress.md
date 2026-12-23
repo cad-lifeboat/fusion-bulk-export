@@ -1,0 +1,1 @@
+- Other programs on your computer can now see how far an export started with the button in Fusion, or from the command line, is: the counts, the current step, and the minutes left, in the add-in's status file in `~/.cad-export/agents`. It holds no names and no folders, and is gone when the export ends.

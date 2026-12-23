@@ -18,7 +18,7 @@ import unicodedata
 import uuid
 from datetime import datetime, timezone
 
-from . import checks, memory
+from . import checks, hand, memory
 from .gaps import FOLDER, ITEMS, PROJECT, UPLOADS, EarlierGaps, place_keys
 from .journal import Journal, replay
 from .lock import FolderBusy, FolderLock  # noqa: F401 (FolderBusy: raised by run)
@@ -1269,6 +1269,14 @@ def date_modified(file):
         return None
 
 
+def web_url(file):
+    """Fusion's own link to a cloud file in the browser (DataFile.fusionWebURL), or None."""
+    try:
+        return hand.web_url(call('listing', getattr, file, 'fusionWebURL', None))
+    except Exception:
+        return None
+
+
 LINKS_UNREADABLE = 'Links to other designs could not be read; the design itself was exported.'
 
 
@@ -1446,6 +1454,8 @@ class Exporter:
         self.saved_at = time.monotonic()
         self.clock = time.monotonic
         self.shown_step = None  # what progress.json holds; None before this run wrote it
+        self.on_locked = None   # called once the folder is this run's (resume.py)
+        self.designs_expected = None  # how many designs the selection holds, when the inventory says
         self.phases = Phases()  # where each design's time went (export.log "timing" lines)
         self.refreshed = False  # set by valid(): an entry's file times were just recorded
         self.drawings = False
@@ -1983,6 +1993,8 @@ class Exporter:
         lock = FolderLock(self.root)
         lock.acquire()
         try:
+            if self.on_locked is not None:
+                self.on_locked()
             return self._run(data, cancelled, progress, limit, selection, on_trouble, other_files, linked_copies,
                              step, older_versions, tool_libraries, designs, f3z_bundles)
         finally:
@@ -2113,6 +2125,8 @@ class Exporter:
                         pass  # reported by the walk below
                 to_export = (designs_to_export(self.root, self.manifest, numbers, selection)
                              if limit is None else None)
+                if to_export is not None:
+                    self.designs_expected = designs_to_export(self.root, {}, numbers, selection)
                 started = self.clock()
                 timing = dict(seconds=0.0, designs=0)
                 state = dict(phase='listing', project=0, projects=len(numbers), project_name=None,
@@ -2128,7 +2142,8 @@ class Exporter:
                     snapshot = dict(state, counts=dict(counts), elapsed=self.clock() - started,
                                     seconds_per_design=(timing['seconds'] / timing['designs']
                                                         if timing['designs'] else None))
-                    snapshot['time_left'] = time_left(left())
+                    snapshot['minutes_left'] = left()
+                    snapshot['time_left'] = time_left(snapshot['minutes_left'])
                     progress(snapshot)
 
                 def begin_step(name):
@@ -3257,8 +3272,12 @@ class Exporter:
                     counts['renamed'] = counts.get('renamed', 0) + 1
                 # Continue through validation: a resumed move may still need a rename,
                 # and older versions need the same cleanup as any up-to-date design.
+        extension = extension_of(facts) if kind != 'design' else ''
         if entry and entry.get('status') == 'crashed' and not (
                 self.retry_electronics if kind == 'electronics' else self.retry_drawings):
+            if extension in hand.ENDINGS and not (entry.get('hand') or {}).get('url'):
+                hand.note(entry, extension, web_url(file), entry, self.run_info['started'])
+                self.record(entry)
             counts['skipped'] += 1
             return 'crashed'
         closed = self.closed_before([entry] if entry and kind == 'design' else ())
@@ -3316,6 +3335,8 @@ class Exporter:
             if hasattr(self, '_entry_positions'):
                 self._entry_positions[id(entry)] = len(self.manifest['entries']) - 1
         entries[key] = entry
+        if extension in hand.ENDINGS:
+            hand.note(entry, extension, web_url(file), previous, self.run_info['started'])
         trouble = None
         # Written before Fusion is asked (opening can block it for minutes): the log then shows
         # which item is slow.

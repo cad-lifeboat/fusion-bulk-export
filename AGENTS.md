@@ -18,6 +18,7 @@ files (never changing them). It only reads from the account. Work on the person'
   theirs, and do not sign in for them.
 - **Never upload, change, or delete anything in the account.** The export only reads.
 - **Names are private.** `manifest.json` (and its `.recovery` and `.damaged-…` copies), `manifest.journal`, `index.html`, `index.csv`,
+  `Drawings to save by hand.html`, the `Saved by hand` folder, `export-resume.json`,
   `inventory.json`, `export.log`, `autorun.log` and `autorun-result.json` contain hub,
   project and design names, and so does the output folder's own layout. Error text in
   those files can carry names too (the add-in's own `errors.log` leaves paths and names out,
@@ -157,7 +158,9 @@ Below, `python3` means `py` on Windows and `OUT` is the output folder.
 9. **Finish:** run `export` once more to retry any failures, then `check OUT`, then tell
    the person the counts (exported, already up to date (designs), other files saved, other
    files already up to date, skipped, not supported, failed, total size, slow items, tool libraries, and any link notes from `status`, including how many assemblies use designs inserted from other designs and how many .f3z were built or could not be), that `OUT/index.html` lists everything with reasons for any
-   failure, and where OUT is. Report the pause line from `status` too (counts and seconds only).
+   failure, and where OUT is. If `status` has a "saved by hand" line, tell them the counts and
+   that `OUT/Drawings to save by hand.html` says how to save the rest (never open a drawing
+   yourself; the files under `OUT/Saved by hand` are theirs, so never change or delete them). Report the pause line from `status` too (counts and seconds only).
 
 ## Troubleshooting
 
@@ -255,6 +258,9 @@ Below, `python3` means `py` on Windows and `OUT` is the output folder.
   between steps, so a short "Not Responding" during one step is normal.
 - **Slow items** (`status`: "Slow: N items took Fusion over a minute each"): Fusion took over a minute on each (a design
   locked in another team can block it for minutes). Not a failure; report the count.
+- **An export from the button that Fusion's crash or closing cut off** goes on by itself at the
+  next start of Fusion, after a 60 s window the person can answer with **Not now**; never while a
+  job waits or runs. Your command may then find Fusion busy: wait, as below.
 - **Fusion crashed or was closed mid-export**: restart Fusion and rerun the same command;
   the stale `export.lock` and `.staging` are cleared by themselves. Do not delete them by
   hand while an export may be running.

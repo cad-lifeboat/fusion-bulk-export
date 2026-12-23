@@ -14,13 +14,13 @@ import subprocess
 import sys
 from urllib.parse import quote
 
-from . import toollibs
+from . import hand, toollibs
 from .checks import bundle_info, entry_step, file_role, inserted_designs, inserted_note
 from .core import (disk_full, ARCHIVE_NOT_REQUESTED, ARCHIVE_OFF, ARCHIVE_OFF_NOTE, LEGACY_NATIVE_REASON,
                    LINKS_UNREADABLE, LOW_MEMORY_NOTE, MOVED, OLDER_FOLDER, REMOVED, STEP_FAILED,
                    STEP_OFF, STEP_NOT_REQUESTED, STEP_OFF_NOTE, VERSION, was_canceled)
 from .gaps import FOLDER, ITEMS, UPLOADS, earlier_gaps, gap_counts
-from .names import long_path
+from .names import HAND_PAGE, long_path
 from .words import earlier_line, form, plural, join_list, step_line, stall_line, slow_steps, uploads_left_out, \
     versions_unlisted_line
 
@@ -573,7 +573,7 @@ def designs_html(rows, drawings=()):
     return out
 
 
-def render_html(manifest, run_info, counts):
+def render_html(manifest, run_info, counts, by_hand=()):
     # Reuse these sorted lists in the summary too; rebuilding them repeats both
     # the comparison sorts and every item's display data. Keep them local to this page.
     assemblies = inserted_designs(manifest)
@@ -684,6 +684,8 @@ def render_html(manifest, run_info, counts):
         out.append('<p class="stop">%s</p>' % esc(long_paths_text(long_paths)))
     if manifest.get('older_layout'):
         out.append('<p class="muted">Note: %s</p>' % esc(OLDER_LAYOUT))
+    if by_hand:
+        out.append('<p>%s <a href="%s">%s</a></p>' % (esc(' '.join(by_hand)), link(HAND_PAGE), esc(HAND_PAGE)))
     out += slow_html(rows)
     out += assemblies_html(assemblies, manifest, run_info)
     out += designs_html(designs, drawings)
@@ -955,7 +957,9 @@ def write(exporter, counts=None):
     run_info = exporter.run_info
     page, table = root / 'index.html', root / 'index.csv'
     try:
-        _write(page, render_html(exporter.manifest, run_info, counts or run_info.get('counts')), 'utf-8')
+        by_hand = hand.write(exporter.manifest, root)
+        _write(page, render_html(exporter.manifest, run_info, counts or run_info.get('counts'),
+                                 hand.count_lines(hand.counts(by_hand))), 'utf-8')
         _write(table, render_csv(exporter.manifest, run_info), 'utf-8-sig')  # utf-8-sig: Excel reads it
     except OSError as error:
         if disk_full(error):
@@ -1140,6 +1144,9 @@ def summary(counts, run_info, manifest, output, page=None, *, item_rows=None, as
     unsupported = unsupported_count(manifest)
     if unsupported:
         notes.append(unsupported_note(unsupported))
+    by_hand = hand.count_lines(hand.counts(hand.items(manifest, output))) if str(output) else []
+    if by_hand:
+        notes.append('%s The list is in %s in the export folder.' % (' '.join(by_hand), HAND_PAGE))
     if run_info.get('step') is False:
         notes.append(STEP_OFF_NOTE)
     if run_info.get('archive') is False:
