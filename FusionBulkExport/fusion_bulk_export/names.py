@@ -37,6 +37,7 @@ HAND_PAGE = 'Drawings to save by hand.html'
 ROOT_FILES = ('manifest.json', 'manifest.json.tmp', 'manifest.journal', 'export.log', 'autorun.log',
               'autorun-result.json', 'inventory.json', 'diagnostics.json', 'STOP', '.write-check',
               'index.html', 'index.csv', '.staging', 'export.lock', 'progress.json', 'fusion-busy.json',
+              'export-resume.json', 'export-resume.json.tmp',
               'manifest.json.recovery', 'manifest.json.recovery.tmp',
               OLDER_FOLDER, TOOL_FOLDER, HAND_FOLDER, HAND_PAGE)
 

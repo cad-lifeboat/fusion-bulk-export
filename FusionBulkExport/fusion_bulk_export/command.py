@@ -233,7 +233,8 @@ def export(app, selection, output, show=None, other_files=True, drawings=None, l
                        older_versions=older_versions, tool_libraries=bool(tool_libraries),
                        f3z_bundles=bool(f3z_bundles), recent_first=recent_first is True,
                        cloud_versions=cloud_versions)
-        note = resume.Running(exporter.root, selection.projects, options, previous=resumed, log=exporter.log)
+        note = resume.Running(exporter.root, selection.projects, options, previous=resumed, log=exporter.log,
+                              account=resume.account_mark(app))
         exporter.on_locked = lambda: note.start(exporter.run_info['started'])
 
     def cancelled():
@@ -270,6 +271,8 @@ def export(app, selection, output, show=None, other_files=True, drawings=None, l
                                   tool_libraries=bool(tool_libraries), f3z_bundles=bool(f3z_bundles),
                                   cloud_versions=cloud_versions)
         except Exception as error:
+            if note is not None:
+                note.forget()  # the person sees the error; only a crash or a closed Fusion goes on by itself
             known = errors.friendly(error)
             if known is None:
                 raise

@@ -135,7 +135,7 @@
         "mesh_bodies": {"type": "integer", "description": "Count of mesh bodies."},
         "step_solids": {"type": ["integer", "null"], "description": "Count of STEP solids, or null when unknown."},
         "documents_left_open": {"type": "integer", "description": "Documents left open after this item."},
-        "hand": {"type": "object", "description": "Drawings and electronics only: what Drawings to save by hand.html needs: type (f2d, fbrd, fsch, or flbr), url (Fusion's link, when it gave one), and was (earlier [hub, project, folders, name] places of the item)."},
+        "hand": {"type": "object", "description": "Drawings and electronics only: what Drawings to save by hand.html needs: type (f2d, fbrd, fsch, or flbr), url (Fusion's link, when it gave one), was (earlier [hub, project, folders, name, since] places of the item), and since (the start of the run that first saw the item where it is)."},
         "extension": {"type": "string", "description": "Other file extension; for electronics, the file type (fbrd, fsch, flbr, fprj)."},
         "step_error": {"type": "string", "description": "Why STEP could not be written."},
         "count_error": {"type": "string", "description": "Why body counts could not be read."},

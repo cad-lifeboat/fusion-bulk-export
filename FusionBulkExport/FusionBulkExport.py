@@ -66,7 +66,7 @@ _jobs = {'service': None, 'event': None, 'home': False if getattr(adsk, '_synthe
 # deadline: when it goes on by itself (None: only when asked).
 _RESUME_EVENT = 'FusionBulkExportResume'
 _RESUME_ID = 'FusionBulkExportResumeWindow'
-_resume = {'pending': False, 'shown': False, 'deadline': None, 'event': None}
+_resume = {'pending': False, 'shown': False, 'deadline': None, 'event': None, 'looking': None}
 
 
 class AutorunEvent(adsk.core.CustomEventHandler):
@@ -260,7 +260,7 @@ def start_resume():
         handler = ResumeEvent()
         event.add(handler)
         _handlers.append(handler)
-        _resume.update(pending=True, shown=False, deadline=None, event=event)
+        _resume.update(pending=True, shown=False, deadline=None, event=event, looking=None)
     except Exception as error:
         trace('resume: ' + _short(error))
 
@@ -309,7 +309,12 @@ def resume_tick():
         from fusion_bulk_export.command import has_hubs
         if not has_hubs(app):
             return  # not signed in yet
-        found = resume.check()
+        account = resume.account_mark(app)
+        if account is None:
+            return  # not known yet
+        if not folder_answers(resume.folder_of()):
+            return
+        found = resume.check(account=account)
         if found is None:
             drop_resume()
             return
@@ -320,6 +325,18 @@ def resume_tick():
         drop_resume()  # closed with its X
     elif _resume['deadline'] is not None and _clock() >= _resume['deadline']:
         go_on()
+
+
+def folder_answers(folder):
+    """Whether the folder has been looked at. A network drive that is not connected can take many
+    seconds to say so, and Fusion must not wait for it: another thread asks."""
+    if folder is None:
+        return True
+    if _resume['looking'] is None:
+        _resume['looking'] = threading.Thread(target=os.path.isdir, args=(folder,), daemon=True)
+        _resume['looking'].start()
+        _resume['looking'].join(0.2)
+    return not _resume['looking'].is_alive()
 
 
 def show_resume_window(app, found):
@@ -338,6 +355,7 @@ def show_resume_window(app, found):
         # No window, no countdown: a plain question, and nothing goes on without an answer.
         trace('resume window: ' + _short(error))
         headline = resume.message(found)[0]
+        _resume['pending'] = False  # events that arrive while the question is open ask nothing more
         answer = ui.messageBox(headline + '\n\nGo on now?', 'Fusion Bulk Export',
                                adsk.core.MessageBoxButtonTypes.OKCancelButtonType)
         if answer == adsk.core.DialogResults.DialogOK:
@@ -359,7 +377,8 @@ def go_on():
         from fusion_bulk_export import resume
         from fusion_bulk_export.command import export
         from fusion_bulk_export.core import Selection
-        found = resume.check()
+        account = resume.account_mark(adsk.core.Application.get())
+        found = resume.check(account=account) if account is not None else None
         if found is None or not resume.going(found):
             return
         note = found['note']

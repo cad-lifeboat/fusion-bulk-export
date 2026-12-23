@@ -3276,7 +3276,7 @@ class Exporter:
         if entry and entry.get('status') == 'crashed' and not (
                 self.retry_electronics if kind == 'electronics' else self.retry_drawings):
             if extension in hand.ENDINGS and not (entry.get('hand') or {}).get('url'):
-                hand.note(entry, extension, web_url(file), entry)
+                hand.note(entry, extension, web_url(file), entry, self.run_info['started'])
                 self.record(entry)
             counts['skipped'] += 1
             return 'crashed'
@@ -3336,7 +3336,7 @@ class Exporter:
                 self._entry_positions[id(entry)] = len(self.manifest['entries']) - 1
         entries[key] = entry
         if extension in hand.ENDINGS:
-            hand.note(entry, extension, web_url(file), previous)
+            hand.note(entry, extension, web_url(file), previous, self.run_info['started'])
         trouble = None
         # Written before Fusion is asked (opening can block it for minutes): the log then shows
         # which item is slow.

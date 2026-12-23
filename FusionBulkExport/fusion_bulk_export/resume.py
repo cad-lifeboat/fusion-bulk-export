@@ -34,6 +34,15 @@ OPTIONS = dict(other_files=bool, step=bool, drawings=bool, electronics=bool, des
                cloud_versions=(str, int))
 
 
+def account_mark(app):
+    """A short mark for the account signed in to Fusion, or None while it is not known."""
+    try:
+        identity = app.currentUser.userId
+    except Exception:
+        return None
+    return hashlib.sha256(identity.encode('utf-8')).hexdigest()[:16] if isinstance(identity, str) and identity else None
+
+
 def data_path():
     return settings.settings_path().parent / DATA
 
@@ -80,12 +89,14 @@ def _remove(path):
 class Running:
     """The notes of the export that is running now. A note that cannot be written never stops the
     export: it then just does not go on by itself."""
-    def __init__(self, output, projects, options, previous=None, path=None, pid=None, log=lambda message: None):
+    def __init__(self, output, projects, options, previous=None, path=None, pid=None, log=lambda message: None,
+                 account=None):
         self.path = Path(path) if path is not None else data_path()
         self.output, self.projects, self.options = str(output), projects, options
         self.previous = previous or {}
         self.pid = os.getpid() if pid is None else pid
         self.log = log
+        self.account = account
         self.note = None
         self.over = False
 
@@ -94,7 +105,7 @@ class Running:
         if self.over:
             return
         self.note = dict(schema=SCHEMA, id=uuid.uuid4().hex, output=self.output, started=started,
-                         projects=self.projects, options=self.options, total=self.previous.get('total'),
+                         account=self.account, projects=self.projects, options=self.options, total=self.previous.get('total'),
                          fusion=dict(pid=self.pid, identity=process_identity(self.pid)),
                          useless=self.previous.get('useless', 0))
         if 'went' in self.previous:
@@ -174,14 +185,23 @@ def page(found, template=None):
     return template
 
 
-def check(path=None, pid=None):
+def folder_of(path=None):
+    """The output folder an unfinished export is about, or None."""
+    note = read(path if path is not None else data_path())
+    return note['output'] if note else None
+
+
+def check(path=None, pid=None, account=None):
     """What a starting Fusion may carry on: None, or dict(note, saved, total, auto). auto is False
     after USELESS_STARTS starts in a row saved nothing new. Jobs of other programs are the
-    caller's to ask about. A note that is over (the folder was exported into since) is removed."""
+    caller's to ask about. account: the signed-in account's mark; an export of another account, or of
+    one that was not known, never goes on (its note is kept). A note that is over (the folder was exported into since) is removed."""
     path = Path(path) if path is not None else data_path()
     pid = os.getpid() if pid is None else pid
     note = read(path)
     if note is None or fusion_running(note.get('fusion'), pid):
+        return None
+    if account is not None and note.get('account') != account:
         return None
     root = Path(note['output'])
     if not os.path.isdir(long_path(root)):

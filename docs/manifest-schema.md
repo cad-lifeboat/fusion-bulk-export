@@ -144,7 +144,7 @@ exported (`v3`, then `v4`); older versions stay in the list with status `done` (
 | `up_axis_error` | string | yes | Why `up_axis` is `null` (plain words, no names). Present only then. |
 | `move_error`, `remove_error` | string | yes | Why moving or deleting an older version's files failed (retried next run). |
 | `extension` | string | internal | File extension of an other file. |
-| `hand` | object | yes | Drawings and electronics only, for the [to-do page](#drawings-and-electronics-saved-by-hand): `type` (`f2d`, `fbrd`, `fsch`, or `flbr`), `url` (Fusion's link, when it gave one), and `was` (earlier `[hub, project, folders, name]` places of the item). |
+| `hand` | object | yes | Drawings and electronics only, for the [to-do page](#drawings-and-electronics-saved-by-hand): `type` (`f2d`, `fbrd`, `fsch`, or `flbr`), `url` (Fusion's link, when it gave one), `was` (earlier `[hub, project, folders, name, since]` places of the item), and `since` (the start of the run that first saw the item where it is). |
 | `attempts`, `base`, `location`, `identities`, `shortened`, `solid_bodies`, `visible_solid_bodies`, `visible_solid_bodies_distinct`, `surface_bodies`, `mesh_bodies`, `step_solids`, `step_includes_hidden`, `step_hidden_error`, `step_error`, `count_error`, `documents_left_open`, `linked_copy`, `linked_occurrences`, `links_broken`, `account_changed` | various | internal | Naming, checking and testing bookkeeping. |
 
 ### status values
@@ -537,7 +537,7 @@ are required on bundles as on file records. The narrative above explains stable 
 | `step_solids` | union | optional | Count of STEP solids, or null when unknown. |
 | `documents_left_open` | integer | optional | Documents left open after this item. |
 | `extension` | string | optional | Other file extension. |
-| `hand` | object | optional | Drawings and electronics only: what Drawings to save by hand.html needs: type (f2d, fbrd, fsch, or flbr), url (Fusion's link, when it gave one), and was (earlier [hub, project, folders, name] places of the item). |
+| `hand` | object | optional | Drawings and electronics only: what Drawings to save by hand.html needs: type (f2d, fbrd, fsch, or flbr), url (Fusion's link, when it gave one), was (earlier [hub, project, folders, name, since] places of the item), and since (the start of the run that first saw the item where it is). |
 | `step_error` | string | optional | Why STEP could not be written. |
 | `count_error` | string | optional | Why body counts could not be read. |
 | `step_hidden_error` | string | optional | Why including hidden bodies could not be set. |

@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import threading
 from types import SimpleNamespace as NS
 import unittest
 from unittest.mock import patch
@@ -240,6 +241,56 @@ class AddIn(UIBase):
         self.assertEqual(self.saved(), 1)
         self.assertEqual(set(seen[:-1]), {'button'})
         self.assertEqual(seen[-1], 'end')
+
+    def test_another_account_never_goes_on(self):
+        self.crash()
+        mine, self.app.currentUser = self.app.currentUser, NS(userId='somebody-else')
+        self.tick()
+        self.assertIsNone(self.palettes.shown)
+        self.assertEqual((self.saved(), len(self.notes())), (0, 2))
+        # Signed out and in again as somebody else during the countdown.
+        self.module._resume['pending'] = True
+        self.app.currentUser = mine
+        self.tick()
+        self.assertIsNotNone(self.palettes.shown)
+        self.app.currentUser = NS(userId='somebody-else')
+        self.now[0] += 60
+        self.tick()
+        self.assertEqual((self.saved(), len(self.notes())), (0, 2))
+
+    def test_an_account_not_known_yet_is_waited_for(self):
+        self.crash()
+        mine, self.app.currentUser = self.app.currentUser, None
+        self.tick()
+        self.assertIsNone(self.palettes.shown)
+        self.app.currentUser = mine
+        self.tick()
+        self.assertIsNotNone(self.palettes.shown)
+
+    def test_an_export_that_ended_with_an_error_does_not_go_on(self):
+        with patch('fusion_bulk_export.core.Exporter.export_one', side_effect=RuntimeError('broken')), \
+                patch('fusion_bulk_export.core.Exporter.run', autospec=True, side_effect=self.locked_then_broken):
+            self.open_dialog().execute.handlers[0].notify(None)
+        self.assertEqual(self.notes(), [])
+        self.assertTrue(self.errors or self.details)
+
+    def locked_then_broken(self, exporter, *args, **kwargs):
+        exporter.run_info = dict(started='2026-01-01T00:00:00Z')
+        exporter.on_locked()
+        self.assertEqual(len(self.notes()), 2)
+        raise RuntimeError('broken')
+
+    def test_a_folder_that_does_not_answer_does_not_hold_fusion_up(self):
+        self.crash()
+        answer = threading.Event()
+        self.addCleanup(answer.set)
+        with patch.object(self.module.os.path, 'isdir', lambda folder: answer.wait(10)):
+            self.tick()
+        self.assertIsNone(self.palettes.shown)
+        answer.set()
+        self.module._resume['looking'].join(10)
+        self.tick()
+        self.assertIsNotNone(self.palettes.shown)
 
     def test_go_on_now_and_not_now(self):
         self.crash()

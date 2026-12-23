@@ -103,6 +103,20 @@ class HandTests(unittest.TestCase):
         row = self.rows(exporter)[0]
         self.assertEqual((row['status'], row['file']), ('done', 'New name v3'))
 
+    def test_a_drawing_renamed_to_the_name_of_another_does_not_take_its_file(self):
+        first, second = self.drawing('Old', 'drawing-1'), self.drawing('Sheet', 'drawing-2')
+        exporter = self.export([first, second])
+        self.save(next(row for row in self.rows(exporter) if row['name'] == 'Sheet'))
+        first.name = 'Sheet'
+        for _ in range(2):  # and it stays so
+            exporter = self.export([first, second])
+            rows = {row['file']: row['status'] for row in self.rows(exporter)}
+            self.assertEqual(rows['Sheet v3'], 'done')
+            self.assertEqual(sorted(rows.values()), ['done', 'todo'])
+        # The one that had the name first keeps it, also when it comes later in the manifest.
+        exporter.manifest['entries'].reverse()
+        self.assertEqual({row['file']: row['status'] for row in self.rows(exporter)}['Sheet v3'], 'done')
+
     def test_names_are_escaped_and_made_safe(self):
         exporter = self.export([self.drawing('<img src=x>/"a"')])
         page = (self.root / PAGE).read_text(encoding='utf-8')

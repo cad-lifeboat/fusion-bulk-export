@@ -72,6 +72,7 @@ class UIBase(unittest.TestCase):
                      allToolbarPanels=NS(itemById=lambda name: NS(controls=NS(addCommand=lambda definition: self.control))))
         self.file = fake.File()
         self.app = NS(userInterface=self.ui, documents=fake.Documents(), data=fake.data([self.file]),
+                      currentUser=NS(userId='the-person'),
                       registerCustomEvent=self.custom.register, unregisterCustomEvent=self.custom.unregister,
                       fireCustomEvent=self.custom.fire)
         adsk.core.Application = NS(get=lambda: self.app)

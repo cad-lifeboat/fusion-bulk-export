@@ -53,19 +53,23 @@ def web_url(value):
     return value if isinstance(value, str) and value.lower().startswith(('https://', 'http://')) else None
 
 
-def note(entry, extension, url, previous=None):
+def note(entry, extension, url, previous=None, now=''):
     """Record on a new entry what the page needs: the type, Fusion's link, and the places and names
-    the item had before (a file saved under one of them still counts)."""
+    the item had before (a file saved under one of them still counts), each with the start of the run
+    that saw it there first (now): of two items with the same name, the earlier one keeps it."""
     hand = {'type': extension}
     before = (previous or {}).get('hand') or {}
     url = web_url(url) or web_url(before.get('url'))
     if url:
         hand['url'] = url
     was = list(before.get('was') or [])
+    hand['since'] = before.get('since') or now
     if previous is not None:
         old = [previous.get('hub'), previous.get('project'), list(previous.get('path') or []), previous.get('name')]
         if old != [entry.get('hub'), entry.get('project'), list(entry.get('path') or []), entry.get('name')]:
-            was = [place for place in was if place != old] + [old]
+            earlier = [place for place in was if place[:4] == old]
+            was = [place for place in was if place[:4] != old] + (earlier or [old + [before.get('since') or '']])
+            hand['since'] = now
     if was:
         hand['was'] = was[-WAS_KEPT:]
     entry['hand'] = hand
@@ -80,6 +84,14 @@ def _place(hub, project, path, name, extension, root):
     if os.name == 'nt':
         segments, base = compact(segments, base, ENDING_ROOM, root / HAND_FOLDER, 2)
     return [part for part, _ in segments], base
+
+
+def _places(entry):
+    """[((hub, project, path, name), since)] of one entry: where it is, then where it was, newest first."""
+    hand = entry.get('hand') or {}
+    here = (entry.get('hub'), entry.get('project'), entry.get('path'), entry.get('name'))
+    return [(here, str(hand.get('since') or ''))] + [
+        (tuple(place[:4]), str(place[4] if len(place) > 4 else '')) for place in reversed(hand.get('was') or [])]
 
 
 def _listing(folder, cache):
@@ -108,16 +120,21 @@ def items(manifest, root):
         if extension:
             chosen.setdefault(str(entry.get('id')), (extension, []))[1].append(entry)
     taken, listings, result = {}, {}, []
+    # Who has a name: the item that had it first (a drawing renamed to another one's name gets a tag).
+    claims = []
+    for order, (identity, (extension, entries)) in enumerate(chosen.items()):
+        for entry in entries:
+            claims += [(since, order, identity, extension, place) for place, since in _places(entry)]
+    for since, order, identity, extension, place in sorted(claims, key=lambda claim: claim[:2]):
+        parts, base = _place(*place, extension, root)
+        taken.setdefault((fold('/'.join(parts)), fold(base)), identity)
     for identity, (extension, entries) in chosen.items():
         places = []  # current first
-        newest = max(reversed(entries), key=lambda e: e.get('version') or 0)
+        newest = max(reversed(entries), key=lambda e: (e.get('version') or 0, str((e.get('hand') or {}).get('since') or '')))
         for entry in [newest] + [e for e in entries if e is not newest]:
-            for hub, project, path, name in [(entry.get('hub'), entry.get('project'), entry.get('path'),
-                                              entry.get('name'))] + list(reversed((entry.get('hand') or {}).get('was') or [])):
-                parts, base = _place(hub, project, path, name, extension, root)
-                # The first item seen keeps the plain name; another with the same one is tagged, so
-                # what was already saved keeps counting.
-                if taken.setdefault((fold('/'.join(parts)), fold(base)), identity) != identity:
+            for place, _ in _places(entry):
+                parts, base = _place(*place, extension, root)
+                if taken[(fold('/'.join(parts)), fold(base))] != identity:
                     base += ' ~' + tag(identity)
                 if (parts, base) not in places:
                     places.append((parts, base))
