@@ -176,7 +176,7 @@ def show_results(ui, data):
 def export(app, selection, output, show=None, other_files=True, drawings=None, linked_copies=None, step=None,
            older_versions=None, tool_libraries=None, f3z_bundles=None, retry_drawings=False, design_formats=None,
            electronics=None, retry_electronics=False, recent_first=False, cloud_versions=None, resumable=False,
-           resumed=None):
+           resumed=None, hooks=None):
     """Export into output with progress, then write the report and hand the summary to show
     (report.summary() data plus its plain "text"; the add-in shows it in the results dialog).
     other_files: also save the files that are not designs (the dialog's checkbox). step: also
@@ -195,6 +195,8 @@ def export(app, selection, output, show=None, other_files=True, drawings=None, l
     in your account"); None takes the remembered choice (off unless switched on), as for step.
     resumable: note what was asked for while the export runs, so that a Fusion that starts after a
     crash carries it on (resume.py); resumed: the note of the export this one carries on.
+    hooks: its progress(state) also gets every report of the exporter (jobs.RunHooks, for the agent
+    file; it never raises); None reports nowhere else.
     linked_copies is ignored: the copies with linked parts are
     a testing-only experiment switched on in Fusion's environment (core.LINKED_COPIES_ENV), never
     from the dialog (both are still accepted from an entry file loaded before an update, until
@@ -243,6 +245,8 @@ def export(app, selection, output, show=None, other_files=True, drawings=None, l
     def show_progress(state):
         if note is not None:
             note.total(state.get('designs_listed') or exporter.designs_expected)
+        if hooks is not None:
+            hooks.progress(state)
         updates.update(state)
 
     try:

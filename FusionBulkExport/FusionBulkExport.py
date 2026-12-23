@@ -87,12 +87,27 @@ class AutorunEvent(adsk.core.CustomEventHandler):
             autorun.reject_busy(adsk.core.Application.get(), _HERE / 'autorun.json')
             return
         _busy['by'] = 'job'
+        hooks = begin_run()
         try:
-            autorun.run_autorun(adsk.core.Application.get(), _HERE / 'autorun.json')
+            autorun.run_autorun(adsk.core.Application.get(), _HERE / 'autorun.json', hooks)
         except Exception:
             answer_job(traceback.format_exc())  # run_autorun answers itself; this is the last resort
         finally:
             _busy['by'] = None
+            end_run()
+
+
+def begin_run():
+    """The button's or an autorun.json export starts (_busy says which): what reports its progress
+    in the agent file for other programs (jobs.RunHooks), or None without the job service."""
+    service = _jobs['service']
+    return service.begin_run(_busy) if service is not None else None
+
+
+def end_run():
+    service = _jobs['service']
+    if service is not None:
+        service.end_run(_busy)
 
 
 def answer_job(text):
@@ -349,11 +364,13 @@ def go_on():
             return
         note = found['note']
         _busy['by'] = 'button'
+        hooks = begin_run()
         try:
             export(adsk.core.Application.get(), Selection(note['projects']), note['output'], show=show_results,
-                   resumable=True, resumed=note, **note['options'])
+                   resumable=True, resumed=note, hooks=hooks, **note['options'])
         finally:
             _busy['by'] = None
+            end_run()
     except Exception:
         report('Fusion Bulk Export error')
 
@@ -472,6 +489,7 @@ class Execute(adsk.core.CommandEventHandler):
                 return
             _picker.remember()
             _busy['by'] = 'button'
+            hooks = begin_run()
             try:
                 _code['export'](app, selection, _picker.output, show=show_results,
                                 other_files=_picker.other_files, drawings=getattr(_picker, 'drawings', False),
@@ -483,9 +501,11 @@ class Execute(adsk.core.CommandEventHandler):
                                 tool_libraries=getattr(_picker, 'tool_libraries', None),
                                 f3z_bundles=getattr(_picker, 'f3z_bundles', None),
                                 recent_first=getattr(_picker, 'recent_first', False),
-                                cloud_versions=getattr(_picker, 'cloud_versions', None), resumable=True)
+                                cloud_versions=getattr(_picker, 'cloud_versions', None), resumable=True,
+                                hooks=hooks)
             finally:
                 _busy['by'] = None
+                end_run()
         except Exception:
             report('Fusion Bulk Export error')
 

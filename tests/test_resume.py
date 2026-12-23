@@ -228,6 +228,19 @@ class AddIn(UIBase):
         self.assertEqual(self.notes(), [])
         self.assertEqual(self.errors, [])
 
+    def test_a_carried_on_export_tells_other_programs_how_far_it_is(self):
+        self.crash()
+        self.tick()
+        seen = []
+        hooks = NS(progress=lambda state: seen.append(self.module._busy['by']))
+        with patch.object(self.module, 'begin_run', lambda: hooks), \
+                patch.object(self.module, 'end_run', lambda: seen.append('end')):
+            self.now[0] += 60
+            self.tick()
+        self.assertEqual(self.saved(), 1)
+        self.assertEqual(set(seen[:-1]), {'button'})
+        self.assertEqual(seen[-1], 'end')
+
     def test_go_on_now_and_not_now(self):
         self.crash()
         self.tick()

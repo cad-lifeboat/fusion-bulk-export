@@ -54,6 +54,7 @@ def collect():
     modules = ('tests.test_autorun', 'tests.test_jobs', 'tests.test_launcher',
                'tests.test_manifest_schema', 'tests.test_export.ExportTests.test_schema_1_folder_resumes_without_re_exporting', 'tests.test_timing',
                'tests.test_stalls',
+               'tests.test_button_progress.ServiceTests.test_start_progress_and_end',
                'tests.test_earlier_gaps.ResultTests.test_the_result_counts_them_apart',
                'tests.test_stuck_runs.EarlierVersionTests.test_status_json_and_a_finished_job_say_that_versions_are_missing',
                # Cover library writer fields with small workflows. The 500-library
