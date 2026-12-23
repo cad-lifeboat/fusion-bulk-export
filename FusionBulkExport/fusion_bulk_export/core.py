@@ -18,7 +18,7 @@ import unicodedata
 import uuid
 from datetime import datetime, timezone
 
-from . import checks, memory
+from . import checks, hand, memory
 from .gaps import FOLDER, ITEMS, PROJECT, UPLOADS, EarlierGaps, place_keys
 from .journal import Journal, replay
 from .lock import FolderBusy, FolderLock  # noqa: F401 (FolderBusy: raised by run)
@@ -1265,6 +1265,14 @@ def date_modified(file):
     never stops a run."""
     try:
         return call('listing', getattr, file, 'dateModified', None)
+    except Exception:
+        return None
+
+
+def web_url(file):
+    """Fusion's own link to a cloud file in the browser (DataFile.fusionWebURL), or None."""
+    try:
+        return hand.web_url(call('listing', getattr, file, 'fusionWebURL', None))
     except Exception:
         return None
 
@@ -3263,8 +3271,12 @@ class Exporter:
                     counts['renamed'] = counts.get('renamed', 0) + 1
                 # Continue through validation: a resumed move may still need a rename,
                 # and older versions need the same cleanup as any up-to-date design.
+        extension = extension_of(facts) if kind != 'design' else ''
         if entry and entry.get('status') == 'crashed' and not (
                 self.retry_electronics if kind == 'electronics' else self.retry_drawings):
+            if extension in hand.ENDINGS and not (entry.get('hand') or {}).get('url'):
+                hand.note(entry, extension, web_url(file), entry)
+                self.record(entry)
             counts['skipped'] += 1
             return 'crashed'
         closed = self.closed_before([entry] if entry and kind == 'design' else ())
@@ -3322,6 +3334,8 @@ class Exporter:
             if hasattr(self, '_entry_positions'):
                 self._entry_positions[id(entry)] = len(self.manifest['entries']) - 1
         entries[key] = entry
+        if extension in hand.ENDINGS:
+            hand.note(entry, extension, web_url(file), previous)
         trouble = None
         # Written before Fusion is asked (opening can block it for minutes): the log then shows
         # which item is slow.
