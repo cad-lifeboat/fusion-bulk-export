@@ -61,6 +61,12 @@ _results = {'definition': None, 'event': None, 'data': None, 'view': None, 'last
 # API starts no service unless a test gives a home (False: none).
 _JOBS_EVENT = 'FusionBulkExportJobs'
 _jobs = {'service': None, 'event': None, 'home': False if getattr(adsk, '_synthetic', False) else None}
+# An export that Fusion's crash or closing cut off (fusion_bulk_export/resume.py): looked for at
+# start, then asked about in a small window once Fusion handles events. pending: still to decide;
+# deadline: when it goes on by itself (None: only when asked).
+_RESUME_EVENT = 'FusionBulkExportResume'
+_RESUME_ID = 'FusionBulkExportResumeWindow'
+_resume = {'pending': False, 'shown': False, 'deadline': None, 'event': None}
 
 
 class AutorunEvent(adsk.core.CustomEventHandler):
@@ -146,6 +152,8 @@ class Watcher(threading.Thread):
                                            encoding='utf-8')
         if (_HERE / 'autorun.json').is_file() and _busy['by'] != 'job':
             adsk.core.Application.get().fireCustomEvent(_EVENT, '')
+        if _resume['pending'] and _busy['by'] is None:
+            adsk.core.Application.get().fireCustomEvent(_RESUME_EVENT, '')
         service = _jobs['service']
         if service is not None:
             try:
@@ -173,6 +181,7 @@ def start_watching():
     _custom_event.add(handler)
     _handlers.append(handler)
     start_jobs()
+    start_resume()
     _watcher = Watcher()
     _watcher.start()
     handler.notify(None)
@@ -218,6 +227,170 @@ def stop_jobs():
             adsk.core.Application.get().unregisterCustomEvent(_JOBS_EVENT)
         except Exception:
             pass
+
+
+def start_resume():
+    """Look for an export to carry on. Nothing is shown here: Fusion may still be starting; the
+    watcher's event does that. A failure leaves the button and the jobs working."""
+    app = adsk.core.Application.get()
+    try:
+        from fusion_bulk_export import resume
+        if not resume.data_path().is_file():
+            return
+        try:
+            app.unregisterCustomEvent(_RESUME_EVENT)  # left over by a run that did not stop cleanly
+        except Exception:
+            pass
+        event = app.registerCustomEvent(_RESUME_EVENT)
+        handler = ResumeEvent()
+        event.add(handler)
+        _handlers.append(handler)
+        _resume.update(pending=True, shown=False, deadline=None, event=event)
+    except Exception as error:
+        trace('resume: ' + _short(error))
+
+
+def job_pending():
+    """Whether a job of another program or from the command line waits or runs."""
+    service = _jobs['service']
+    return (_busy['by'] == 'job' or (_HERE / 'autorun.json').is_file()
+            or (service is not None and service.pending()))
+
+
+def close_resume_window():
+    _resume.update(shown=False, deadline=None)
+    try:
+        resume_window = adsk.core.Application.get().userInterface.palettes.itemById(_RESUME_ID)
+        if resume_window:
+            resume_window.deleteMe()
+    except Exception as error:
+        trace('resume window: ' + _short(error))
+    try:
+        from fusion_bulk_export import resume
+        resume.data_path().with_name(resume.PAGE).unlink()
+    except Exception:
+        pass
+
+
+def drop_resume():
+    """Not this time (the note stays for the next start of Fusion)."""
+    _resume['pending'] = False
+    close_resume_window()
+
+
+def resume_tick():
+    """One step, on Fusion's main thread: show the window, wait, or go on."""
+    if not _resume['pending']:
+        return
+    if _busy['by'] == 'button':
+        drop_resume()
+        return
+    if job_pending():
+        close_resume_window()  # looked at again once the jobs are done
+        return
+    from fusion_bulk_export import resume
+    app = adsk.core.Application.get()
+    if not _resume['shown']:
+        from fusion_bulk_export.command import has_hubs
+        if not has_hubs(app):
+            return  # not signed in yet
+        found = resume.check()
+        if found is None:
+            drop_resume()
+            return
+        show_resume_window(app, found)
+        return
+    palette = app.userInterface.palettes.itemById(_RESUME_ID)
+    if not palette or not palette.isVisible:
+        drop_resume()  # closed with its X
+    elif _resume['deadline'] is not None and _clock() >= _resume['deadline']:
+        go_on()
+
+
+def show_resume_window(app, found):
+    from fusion_bulk_export import resume
+    ui = app.userInterface
+    try:
+        close_resume_window()
+        path = resume.data_path().with_name(resume.PAGE)
+        path.write_text(resume.page(found), encoding='utf-8')
+        palette = ui.palettes.add(_RESUME_ID, 'Fusion Bulk Export', path.as_uri(), True, True, False,
+                                  420, 200, True)
+        handler = ResumePage()
+        palette.incomingFromHTML.add(handler)
+        _handlers.append(handler)
+    except Exception as error:
+        # No window, no countdown: a plain question, and nothing goes on without an answer.
+        trace('resume window: ' + _short(error))
+        headline = resume.message(found)[0]
+        answer = ui.messageBox(headline + '\n\nGo on now?', 'Fusion Bulk Export',
+                               adsk.core.MessageBoxButtonTypes.OKCancelButtonType)
+        if answer == adsk.core.DialogResults.DialogOK:
+            go_on()
+        else:
+            drop_resume()
+        return
+    _resume.update(shown=True, deadline=_clock() + resume.WAIT_SECONDS if found['auto'] else None)
+
+
+def go_on():
+    """Carry the export on, after looking once more: things may have changed during the wait."""
+    if _busy['by'] is not None or job_pending():
+        close_resume_window()
+        return
+    drop_resume()
+    try:
+        forget_package()
+        from fusion_bulk_export import resume
+        from fusion_bulk_export.command import export
+        from fusion_bulk_export.core import Selection
+        found = resume.check()
+        if found is None or not resume.going(found):
+            return
+        note = found['note']
+        _busy['by'] = 'button'
+        try:
+            export(adsk.core.Application.get(), Selection(note['projects']), note['output'], show=show_results,
+                   resumable=True, resumed=note, **note['options'])
+        finally:
+            _busy['by'] = None
+    except Exception:
+        report('Fusion Bulk Export error')
+
+
+class ResumeEvent(adsk.core.CustomEventHandler):
+    def notify(self, args):
+        try:
+            resume_tick()
+        except Exception as error:
+            trace('resume: ' + _short(error))
+            drop_resume()
+
+
+class ResumePage(adsk.core.HTMLEventHandler):
+    """The window's two buttons."""
+    def notify(self, args):
+        try:
+            if not _resume['pending']:
+                return
+            if args.action == 'go':
+                # The export itself runs from the next event, not inside the window's request.
+                _resume['deadline'] = _clock()
+                adsk.core.Application.get().fireCustomEvent(_RESUME_EVENT, '')
+            elif args.action == 'later':
+                drop_resume()
+        except Exception:
+            report('Fusion Bulk Export error')
+
+
+def remove_resume():
+    if _resume['event'] is not None:
+        drop_resume()
+        try:
+            adsk.core.Application.get().unregisterCustomEvent(_RESUME_EVENT)
+        except Exception:
+            pass
+        _resume['event'] = None
 
 
 _picker = None
@@ -310,7 +483,7 @@ class Execute(adsk.core.CommandEventHandler):
                                 tool_libraries=getattr(_picker, 'tool_libraries', None),
                                 f3z_bundles=getattr(_picker, 'f3z_bundles', None),
                                 recent_first=getattr(_picker, 'recent_first', False),
-                                cloud_versions=getattr(_picker, 'cloud_versions', None))
+                                cloud_versions=getattr(_picker, 'cloud_versions', None), resumable=True)
             finally:
                 _busy['by'] = None
         except Exception:
@@ -321,6 +494,7 @@ class Created(adsk.core.CommandCreatedEventHandler):
     def notify(self, args):
         global _picker
         try:
+            drop_resume()  # the person is here and choosing: nothing starts by itself meanwhile
             # Each dialog uses the add-in code as currently installed, without a restart.
             forget_package()
             from fusion_bulk_export.command import export
@@ -736,6 +910,7 @@ def stop(context):
     if _watcher:
         _watcher.stopped.set()
         _watcher = None
+    remove_resume()
     stop_jobs()
     if _custom_event:
         adsk.core.Application.get().unregisterCustomEvent(_EVENT)

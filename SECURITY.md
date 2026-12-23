@@ -36,3 +36,7 @@ lines of the add-in's own code it passed through, but no paths and no hub, proje
 names. They are meant to be pasted into an issue; still read them once before you post.
 While an export runs, `export.lock` in the output folder holds the process id, the computer's
 name and the start time, so that a second export cannot use the same folder.
+While an export from the button runs, `export-resume.json` in the output folder and
+`unfinished-export.json` beside `settings.json` hold what was asked for (the folder, the chosen
+project ids and folder names, and the options), so that it can go on after Fusion crashes. Both are
+removed when it finishes or you cancel it. Treat them as private too.

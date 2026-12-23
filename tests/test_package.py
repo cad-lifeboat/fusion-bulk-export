@@ -32,8 +32,8 @@ FORBIDDEN = [
     ('tool library write', re.compile(r'\.(importToolLibrary|updateToolLibrary|deleteToolLibrary|createFolder|'
                                       r'deleteFolder|deleteAsset|renameAsset|renameFolder)\s*\(')),
 ]
-# The only deleteMe allowed: removing the add-in's own toolbar button and command on stop.
-UI_DELETE = re.compile(r'^\s*_?(control|definition)\.deleteMe\(\)\s*$')
+# The only deleteMe allowed: removing the add-in's own toolbar button, command, and window.
+UI_DELETE = re.compile(r'^\s*(_?(control|definition)|resume_window)\.deleteMe\(\)\s*$')
 
 
 def forbidden_calls(name, text):

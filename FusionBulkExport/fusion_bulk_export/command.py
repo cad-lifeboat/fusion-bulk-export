@@ -6,7 +6,7 @@ import time
 import adsk
 import adsk.core
 
-from . import errors, report
+from . import errors, report, resume
 from .core import VERSION, Exporter, cloud_versions_choice, older_versions_choice
 from .fusion import FusionAdapter
 from .words import plural, live_step, slow_progress, uploads_waiting
@@ -175,7 +175,8 @@ def show_results(ui, data):
 
 def export(app, selection, output, show=None, other_files=True, drawings=None, linked_copies=None, step=None,
            older_versions=None, tool_libraries=None, f3z_bundles=None, retry_drawings=False, design_formats=None,
-           electronics=None, retry_electronics=False, recent_first=False, cloud_versions=None):
+           electronics=None, retry_electronics=False, recent_first=False, cloud_versions=None, resumable=False,
+           resumed=None):
     """Export into output with progress, then write the report and hand the summary to show
     (report.summary() data plus its plain "text"; the add-in shows it in the results dialog).
     other_files: also save the files that are not designs (the dialog's checkbox). step: also
@@ -192,6 +193,8 @@ def export(app, selection, output, show=None, other_files=True, drawings=None, l
     cloud_versions: also export earlier versions of each design from the account, after everything
     else: how many of the newest before the current one, or "all" (the dialog's "Earlier versions
     in your account"); None takes the remembered choice (off unless switched on), as for step.
+    resumable: note what was asked for while the export runs, so that a Fusion that starts after a
+    crash carries it on (resume.py); resumed: the note of the export this one carries on.
     linked_copies is ignored: the copies with linked parts are
     a testing-only experiment switched on in Fusion's environment (core.LINKED_COPIES_ENV), never
     from the dialog (both are still accepted from an entry file loaded before an update, until
@@ -221,12 +224,35 @@ def export(app, selection, output, show=None, other_files=True, drawings=None, l
     progress.isCancelButtonShown = True
     progress.show('Fusion Bulk Export', 'Starting…', 0, 1, 0)
     updates = DialogProgress(progress)
+    note = None
+    if resumable:
+        options = dict(other_files=bool(other_files), step=bool(step), drawings=drawings is True,
+                       electronics=electronics is True, design_formats=list(design_formats or []),
+                       older_versions=older_versions, tool_libraries=bool(tool_libraries),
+                       f3z_bundles=bool(f3z_bundles), recent_first=recent_first is True,
+                       cloud_versions=cloud_versions)
+        note = resume.Running(exporter.root, selection.projects, options, previous=resumed, log=exporter.log)
+        exporter.on_locked = lambda: note.start(exporter.run_info['started'])
+
+    def cancelled():
+        stop = updates.cancelled()
+        if stop and note is not None:
+            note.forget()  # at once: Fusion may close before the run has ended
+        return stop
+
+    def show_progress(state):
+        if note is not None:
+            note.total(state.get('designs_listed') or exporter.designs_expected)
+        updates.update(state)
+
     try:
         def trouble(reason, last_error):
             progress.hide()
             answer = ask_trouble(ui, reason, last_error)
             if answer == 'retry':
                 progress.show('Fusion Bulk Export', 'Carrying on…', 0, 1, 0)
+            elif note is not None:
+                note.forget()
             return answer
 
         exporter.retry_drawings = retry_drawings
@@ -235,7 +261,7 @@ def export(app, selection, output, show=None, other_files=True, drawings=None, l
         exporter.electronics = electronics is True
         exporter.recent_first = recent_first is True
         try:
-            counts = exporter.run(app.data, updates.cancelled, updates.update, selection=selection, on_trouble=trouble,
+            counts = exporter.run(app.data, cancelled, show_progress, selection=selection, on_trouble=trouble,
                                   other_files=other_files, step=step, design_formats=design_formats or [], older_versions=older_versions,
                                   tool_libraries=bool(tool_libraries), f3z_bundles=bool(f3z_bundles),
                                   cloud_versions=cloud_versions)
@@ -244,6 +270,10 @@ def export(app, selection, output, show=None, other_files=True, drawings=None, l
             if known is None:
                 raise
             raise known from error
+        # A stop nobody chose (Fusion's memory, say) keeps the note: the next start carries on.
+        if note is not None and (exporter.run_info.get('cancelled')
+                                 or exporter.run_info.get('stopped_code') in (None, 'account_changed')):
+            note.forget()
     finally:
         try:
             updates.finish()

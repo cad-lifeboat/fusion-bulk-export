@@ -255,6 +255,9 @@ Below, `python3` means `py` on Windows and `OUT` is the output folder.
   between steps, so a short "Not Responding" during one step is normal.
 - **Slow items** (`status`: "Slow: N items took Fusion over a minute each"): Fusion took over a minute on each (a design
   locked in another team can block it for minutes). Not a failure; report the count.
+- **An export from the button that Fusion's crash or closing cut off** goes on by itself at the
+  next start of Fusion, after a 60 s window the person can answer with **Not now**; never while a
+  job waits or runs. Your command may then find Fusion busy: wait, as below.
 - **Fusion crashed or was closed mid-export**: restart Fusion and rerun the same command;
   the stale `export.lock` and `.staging` are cleared by themselves. Do not delete them by
   hand while an export may be running.

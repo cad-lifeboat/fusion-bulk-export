@@ -1,0 +1,35 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Fusion Bulk Export</title>
+<style>
+  body { font: 13px -apple-system, "Segoe UI", sans-serif; margin: 16px; color: #222; background: #fff; }
+  h1 { font-size: 14px; margin: 0 0 8px; }
+  .folder { color: #666; word-break: break-all; margin: 8px 0 12px; }
+  button { font: inherit; padding: 4px 14px; margin-right: 8px; }
+</style>
+</head>
+<body>
+<h1><!--HEADLINE--></h1>
+<div id="next" data-seconds="<!--SECONDS-->"><!--NEXT--></div>
+<div class="folder"><!--FOLDER--></div>
+<button type="button" id="go">Go on now</button><button type="button" id="later">Not now</button>
+<script>
+  var next = document.getElementById('next');
+  var seconds = Number(next.getAttribute('data-seconds'));
+  if (seconds > 0) {
+    var end = Date.now() + seconds * 1000;
+    setInterval(function () {
+      var left = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+      next.textContent = left ? 'It goes on in ' + left + ' seconds.' : 'It goes on now.';
+    }, 500);
+  }
+  function send(what) {
+    if (window.adsk) { adsk.fusionSendData(what, '{}'); }
+  }
+  document.getElementById('go').onclick = function () { send('go'); };
+  document.getElementById('later').onclick = function () { send('later'); };
+</script>
+</body>
+</html>
