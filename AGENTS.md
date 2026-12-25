@@ -145,7 +145,9 @@ Below, `python3` means `py` on Windows and `OUT` is the output folder.
      exported and closes again. A file that closed Fusion is recorded as crashed and skipped on
      later runs until `--retry-electronics`.
      `--formats iges,sat,smt,stl,3mf,obj,usd` also saves each design in those formats
-     (all off by default; pass it only when the person asks).
+     (all off by default; pass it only when the person asks). `--details` also saves each
+     design's parameters, timeline, components, and joints as `.details.html` and `.details.json`
+     (off by default; these hold names, like the reports: never quote them).
    - Renamed or moved designs: rerun the export into the same OUT. Unchanged designs
      follow their new name, folder, or project on disk without exporting again.
      Report the status line "Moved this run: N; renamed: N" as counts only.

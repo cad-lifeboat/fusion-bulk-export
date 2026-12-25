@@ -1,0 +1,1 @@
+- **A details page for each design** (off by default): its parameters, timeline, components, and joints as a page any browser opens, and as JSON. Check **Details page (parameters, parts)** under **Also save designs as**, or use `--details`.

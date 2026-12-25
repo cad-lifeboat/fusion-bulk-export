@@ -50,7 +50,7 @@ LINKS_OUT_OF_DATE = ('Some of its links are out of date: a linked design has a n
                      'if you want the newer ones.')
 # The file roles of a design (checks.file_role). The experimental copy with linked parts exists only
 # in folders exported with the testing switch core.LINKED_COPIES_ENV on.
-ROLE_LABEL = {**{f: f.upper() for f in ('iges', 'sat', 'smt', 'stl', '3mf', 'obj', 'usd')}, 'obj_material': 'MTL', 'dxf': 'DXF', 'dwg': 'DWG', 'pdf': 'PDF', 'brd': 'BRD', 'sch': 'SCH', 'lbr': 'LBR', 'thumbnail': 'Picture', 'archive': 'F3D', 'step': 'STEP', 'archive_with_linked_parts': 'F3D with linked parts (experimental)',
+ROLE_LABEL = {'details_json': 'Details JSON', 'details_html': 'Details HTML', **{f: f.upper() for f in ('iges', 'sat', 'smt', 'stl', '3mf', 'obj', 'usd')}, 'obj_material': 'MTL', 'dxf': 'DXF', 'dwg': 'DWG', 'pdf': 'PDF', 'brd': 'BRD', 'sch': 'SCH', 'lbr': 'LBR', 'thumbnail': 'Picture', 'archive': 'F3D', 'step': 'STEP', 'archive_with_linked_parts': 'F3D with linked parts (experimental)',
               'f3z_bundle': 'F3Z'}
 def formats_note(entry):
     """Which optional formats were not saved for a design, and why, or None."""

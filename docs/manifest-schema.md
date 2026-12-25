@@ -210,6 +210,7 @@ Each item of `files` (and `thumbnail`, and `f3z` with extra fields) is:
 | `pdf`, `step` | electronics `files` | A board or schematic as a PDF; a board's 3D model as STEP. Not written for a format in `format_errors`. |
 | `iges`, `sat`, `smt`, `stl`, `3mf`, `obj`, `usd` | design `files` | An extra design format asked for with `--formats` (the `.igs`, `.sat`, `.smt`, `.stl`, `.3mf`, `.obj`, `.usdz` file). None for a format in `format_errors` or `unavailable_formats`. |
 | `obj_material` | design `files` | The `.mtl` file that comes with an `obj`. |
+| `details_json`, `details_html` | design `files` | The design's parameters, timeline, components, and joints (`<name> v<N>.details.json`) and the same as a page (`.details.html`), asked for with `--details`. Not there when `format_errors` names them; tried again on the next run. |
 | `file` | other-file `files` | The other file, as Fusion hands it out. Exactly one per `done` other file. |
 | `f3z_bundle` | `f3z` | The `.f3z` built beside an assembly. |
 | `archive_with_linked_parts` | design `files` | Testing only (an experimental switch, off by default). Ignore. |
@@ -300,7 +301,7 @@ One object per run, appended at its start. Stable fields:
 | `found` | integer | Items found in the run. |
 | `selection` | string | What was asked for (`everything`, or a description). |
 | `step`, `other_files`, `f3z_bundles` | boolean | The run's options. |
-| `drawing_formats` | array of string | The drawing formats the run chose (`dxf`, `dwg`, `pdf`). The summary names these. Absent in older runs: read it as all three. The extra design formats of a run (`--formats`) are not recorded in `runs[]`; read each design's `files`, `unavailable_formats`, and `format_errors`. |
+| `drawing_formats` | array of string | The drawing formats the run chose (`dxf`, `dwg`, `pdf`). The summary names these. Absent in older runs: read it as all three. The extra design formats of a run (`--formats`, `--details`) are not recorded in `runs[]`; read each design's `files`, `unavailable_formats`, and `format_errors`. |
 | `recent_first` | boolean | `true`: the run listed everything first and exported the designs changed most recently first. Absent otherwise. |
 | `archive` | boolean | The run wrote `.f3d` files (`false`: STEP only). New; absent in older runs (read as `true`). |
 | `older_versions` | string | `move`, `keep` or `delete`. |

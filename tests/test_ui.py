@@ -802,7 +802,7 @@ class UItests(UIBase):
         self.page(command, 'selection', {'project-2': None})
         command.execute.handlers[0].notify(None)
         self.assertEqual(json.loads(self.settings.read_text(encoding='utf-8')),
-                         dict(output=self.temp.name, mode='Choose projects or folders', design_formats=[], drawings=False, electronics=False, drawing_formats=['dxf', 'dwg', 'pdf'], other_files=True, step=True,
+                         dict(output=self.temp.name, mode='Choose projects or folders', details=False, design_formats=[], drawings=False, electronics=False, drawing_formats=['dxf', 'dwg', 'pdf'], other_files=True, step=True,
                               older_versions='move', tool_libraries=True, f3z_bundles=False, recent_first=False,
                               cloud_versions=0))
         inputs = self.open_dialog().commandInputs
@@ -833,7 +833,7 @@ class UItests(UIBase):
         self.app.data = fake.data([fake.File('Part', 'part')])
         command = self.open_dialog()
         items = command.commandInputs.find('fbx_design_formats').listItems
-        self.assertEqual(len(items), 7)
+        self.assertEqual(len(items), 8)  # seven formats and the details page
         self.assertFalse(any(item.isSelected for item in items))
         items[0].isSelected = True
         command.execute.handlers[0].notify(None)
@@ -841,6 +841,19 @@ class UItests(UIBase):
         items = self.open_dialog().commandInputs.find('fbx_design_formats').listItems
         self.assertTrue(items[0].isSelected)
         self.assertFalse(any(item.isSelected for item in items[1:]))
+
+    def test_details_page_is_off_by_default_remembered_and_saved(self):
+        self.app.data = fake.data([fake.File('Part', 'part')])
+        command = self.open_dialog()
+        item = command.commandInputs.find('fbx_design_formats').listItems[-1]
+        self.assertTrue(item.name.startswith('Details page'))
+        self.assertFalse(item.isSelected)
+        item.isSelected = True
+        command.execute.handlers[0].notify(None)
+        stored = json.loads(self.settings.read_text(encoding='utf-8'))
+        self.assertEqual((stored['details'], stored['design_formats']), (True, []))
+        self.assertTrue(self.open_dialog().commandInputs.find('fbx_design_formats').listItems[-1].isSelected)
+        self.assertEqual(len(list(Path(self.temp.name).rglob('*.details.html'))), 1)
 
     def test_step_checkbox_is_on_by_default_with_a_note_when_off_and_remembered(self):
         from fusion_bulk_export import picker

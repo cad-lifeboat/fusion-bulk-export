@@ -10,7 +10,7 @@ import adsk.core
 import adsk.fusion
 from .stalls import call
 from .words import join_list
-from . import checks
+from . import checks, readable
 from .core import (DRAWING_REASON, ELECTRONICS_OLD_FUSION, RECIPE_BOTH, RECIPE_COMPUTE, RECIPE_INNERMOST, UNSUPPORTED,
                    native_reason, DesignCanceled, DrawingTimeout, electronics_ending, ElectronicsTimeout, ElectronicsUnavailable, NonDesign, NotSaved,
                    OpenInFusion, DesignProblem, StepNotWritten, collection, disk_full, extension_of, is_drawing, is_electronics,
@@ -86,6 +86,7 @@ class FusionAdapter:
         # Write <stem>.step too (the dialog's STEP box, the job's "step"; set by the Exporter).
         self.step = True
         self.design_formats = []
+        self.readable_details = False
         self.keep_roles = set()
         # Write <stem>.f3d (False: the STEP only, which must then be written; set by the Exporter).
         self.archive = True
@@ -690,7 +691,7 @@ class FusionAdapter:
                     raise
                 raise RuntimeError('Fusion reported a successful archive export but wrote no file')
         self.lap('f3d')
-        if self.step or self.design_formats:
+        if self.step or self.design_formats or self.readable_details:
             self.check_design_cancel()
         # The STEP is not wanted, or Fusion would not write it: the archive stands on its own (the
         # exporter records why; a STEP that failed is tried again on the next run). A full disk
@@ -783,6 +784,22 @@ class FusionAdapter:
                     reason = LICENSE_REFUSED % format_label(fmt)
                     refused[fmt] = reason
                 self.details['format_errors'][fmt] = reason
+            self.lap('formats')
+        # Read last, once Fusion has written the design's own files, so no error here costs them.
+        if self.readable_details and not readable.DETAILS <= set(keep):
+            self.check_design_cancel()
+            self.begin('formats')
+            try:
+                details = readable.write(design, staging.path, os.path.basename(str(stem)),
+                                         self.check_design_cancel)
+                placements.extend((source, str(stem) + readable.SUFFIX[role], role)
+                                  for role, source in details.items() if role not in keep)
+            except DesignCanceled:
+                raise
+            except Exception as error:
+                if disk_full(error):
+                    raise
+                self.details['format_errors'].update(dict.fromkeys(readable.SUFFIX, 'the details could not be written'))
             self.lap('formats')
         # Placed together, once no step is left to cancel: a canceled design leaves no files.
         for source, target, fmt in placements:

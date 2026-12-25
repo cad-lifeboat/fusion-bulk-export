@@ -174,7 +174,7 @@ def show_results(ui, data):
 
 
 def export(app, selection, output, show=None, other_files=True, drawings=None, linked_copies=None, step=None,
-           older_versions=None, tool_libraries=None, f3z_bundles=None, retry_drawings=False, design_formats=None,
+           older_versions=None, tool_libraries=None, f3z_bundles=None, retry_drawings=False, design_formats=None, details=None,
            electronics=None, retry_electronics=False, recent_first=False, cloud_versions=None, resumable=False,
            resumed=None, hooks=None):
     """Export into output with progress, then write the report and hand the summary to show
@@ -202,9 +202,11 @@ def export(app, selection, output, show=None, other_files=True, drawings=None, l
     from the dialog (both are still accepted from an entry file loaded before an update, until
     Fusion restarts the add-in)."""
     ui = app.userInterface
-    if design_formats is None or step is None or older_versions is None or tool_libraries is None or f3z_bundles is None or cloud_versions is None:
+    if details is None or design_formats is None or step is None or older_versions is None or tool_libraries is None or f3z_bundles is None or cloud_versions is None:
         from . import settings
         remembered = settings.load()
+        if details is None:
+            details = remembered.get('details') is True
         if design_formats is None:
             design_formats = remembered.get('design_formats', [])
         if step is None:
@@ -229,7 +231,7 @@ def export(app, selection, output, show=None, other_files=True, drawings=None, l
     note = None
     if resumable:
         options = dict(other_files=bool(other_files), step=bool(step), drawings=drawings is True,
-                       electronics=electronics is True, design_formats=list(design_formats or []),
+                       details=bool(details), electronics=electronics is True, design_formats=list(design_formats or []),
                        older_versions=older_versions, tool_libraries=bool(tool_libraries),
                        f3z_bundles=bool(f3z_bundles), recent_first=recent_first is True,
                        cloud_versions=cloud_versions)
@@ -267,7 +269,7 @@ def export(app, selection, output, show=None, other_files=True, drawings=None, l
         exporter.recent_first = recent_first is True
         try:
             counts = exporter.run(app.data, cancelled, show_progress, selection=selection, on_trouble=trouble,
-                                  other_files=other_files, step=step, design_formats=design_formats or [], older_versions=older_versions,
+                                  other_files=other_files, step=step, details=details, design_formats=design_formats or [], older_versions=older_versions,
                                   tool_libraries=bool(tool_libraries), f3z_bundles=bool(f3z_bundles),
                                   cloud_versions=cloud_versions)
         except Exception as error:

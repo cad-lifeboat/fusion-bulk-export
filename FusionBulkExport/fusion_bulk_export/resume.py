@@ -29,7 +29,7 @@ USELESS_STARTS = 3                   # starts in a row with nothing new saved, t
 
 # The options of command.export a note keeps, and the types each may have. The "retry" choices are
 # not kept: with them a design that closes Fusion would be opened again at every start.
-OPTIONS = dict(other_files=bool, step=bool, drawings=bool, electronics=bool, design_formats=list,
+OPTIONS = dict(other_files=bool, step=bool, drawings=bool, electronics=bool, details=bool, design_formats=list,
                older_versions=str, tool_libraries=bool, f3z_bundles=bool, recent_first=bool,
                cloud_versions=(str, int))
 

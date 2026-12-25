@@ -227,6 +227,9 @@ def check_settings(config):
     if not isinstance(electronics, bool) or not isinstance(retry_electronics, bool):
         raise ValueError('electronics and retry_electronics must be true or false')
     selection.electronics_options = (electronics, retry_electronics)
+    selection.details = config.get('details', False)
+    if not isinstance(selection.details, bool):
+        raise ValueError('details must be true or false')
     extra = config.get('design_formats', [])
     if not isinstance(extra, list) or any(not isinstance(f, str) or f not in ('iges', 'sat', 'smt', 'stl', '3mf', 'obj', 'usd') for f in extra):
         raise ValueError('design_formats must contain iges,sat,smt,stl,3mf,obj,usd')
@@ -869,7 +872,7 @@ def run_settings(app, settings, beside, hooks=None):
                     data, cancelled=cancelled, progress=progress, limit=limit,
                     selection=selection, other_files=other_files, linked_copies=linked_copies, step=step,
                     older_versions=older_versions, tool_libraries=bool(tool_libraries),
-                    designs=tool_libraries != TOOL_LIBRARIES_ONLY, f3z_bundles=f3z_bundles, archive=archive,
+                    details=getattr(selection, 'details', False), designs=tool_libraries != TOOL_LIBRARIES_ONLY, f3z_bundles=f3z_bundles, archive=archive,
                     cloud_versions=cloud_versions)
             finally:
                 try:
