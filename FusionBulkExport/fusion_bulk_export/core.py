@@ -1041,6 +1041,9 @@ def design_role(path):
     text = str(path).lower()
     if text.endswith(LINKED_SUFFIX.lower()):
         return ROLE_LINKED
+    for suffix, role in DETAILS_SUFFIX_ROLE.items():
+        if text.endswith(suffix):
+            return role
     if text.endswith('.png'):
         return ROLE_THUMBNAIL
     return EXTRA_SUFFIX_ROLE.get(Path(text).suffix, ROLE_STEP if checks.is_step(text) else ROLE_ARCHIVE)
@@ -1050,7 +1053,10 @@ def design_role(path):
 # "design_formats"): file suffix -> role. Each is its own file beside the .f3d and STEP.
 EXTRA_SUFFIX_ROLE = {'.igs': 'iges', '.sat': 'sat', '.smt': 'smt', '.stl': 'stl', '.3mf': '3mf',
                      '.obj': 'obj', '.usdz': 'usd', '.mtl': 'obj_material'}
-EXTRA_ROLES = frozenset(EXTRA_SUFFIX_ROLE.values())
+# The readable details of a design (readable.py), asked for with details.
+DETAILS_SUFFIX_ROLE = {'.details.json': 'details_json', '.details.html': 'details_html'}
+DETAILS_ROLES = frozenset(DETAILS_SUFFIX_ROLE.values())
+EXTRA_ROLES = frozenset(EXTRA_SUFFIX_ROLE.values()) | DETAILS_ROLES
 
 
 def cloud_state(file):
@@ -1460,6 +1466,7 @@ class Exporter:
         self.refreshed = False  # set by valid(): an entry's file times were just recorded
         self.drawings = False
         self.design_formats = []
+        self.readable_details = False
         self.drawing_formats = ['dxf', 'dwg', 'pdf']
         self.retry_drawings = False
         self.electronics = False
@@ -1589,6 +1596,11 @@ class Exporter:
         if entry.get('kind', 'design') == 'design' and not set(self.design_formats).issubset(
                 {f.get('role') for f in entry.get('files', [])} | set(entry.get('unavailable_formats') or [])
                 | set(entry.get('format_errors') or {})):
+            return False
+        # The readable details need no license and no Fusion export: when they are not there, saving
+        # them went wrong once, so the design is opened again for them.
+        if self.readable_details and entry.get('kind', 'design') == 'design' and not DETAILS_ROLES.issubset(
+                {f.get('role') for f in entry.get('files', [])}):
             return False
         if entry.get('status') != 'done' or not complete(entry):
             return False
@@ -1904,10 +1916,8 @@ class Exporter:
 
     def run(self, data, cancelled=lambda: False, progress=lambda state: None, limit=None, selection=None,
             on_trouble=None, other_files=True, linked_copies=None, step=True, older_versions=OLDER_MOVE,
-            tool_libraries=False, designs=True, f3z_bundles=False, archive=True, design_formats=None,
+            tool_libraries=False, designs=True, f3z_bundles=False, archive=True, design_formats=None, details=False,
             cloud_versions=CLOUD_OFF):
-        if design_formats is not None:
-            self.design_formats = list(design_formats)
         """Export as designs are found: each folder is listed, its designs exported, then the next.
 
         tool_libraries: first, before any design, save the user's CAM tool libraries (toollibs.py:
@@ -1986,6 +1996,9 @@ class Exporter:
         The output folder is locked (export.lock) for the run: FolderBusy is raised when another
         export is using it.
         """
+        self.readable_details = details
+        if design_formats is not None:
+            self.design_formats = list(design_formats)
         if not archive and not step:
             raise ValueError('Each design needs its .f3d, its STEP, or both formats.')
         self.archive = bool(archive)
@@ -2565,8 +2578,8 @@ class Exporter:
             if entry.get('kind', 'design') in DESIGN_KINDS:
                 saved.setdefault((str(entry.get('id')), entry.get('version')), []).append(entry)
         # Earlier versions get their .f3d and STEP only.
-        formats, copies = self.design_formats, self.linked_copies
-        self.design_formats, self.linked_copies = [], None
+        formats, copies, details = self.design_formats, self.linked_copies, self.readable_details
+        self.design_formats, self.linked_copies, self.readable_details = [], None, False
 
         def turns():
             """(item, its position, version, DataFile) of every version to export, listing each design's
@@ -2633,7 +2646,7 @@ class Exporter:
                     return stopping
             return None
         finally:
-            self.design_formats, self.linked_copies = formats, copies
+            self.design_formats, self.linked_copies, self.readable_details = formats, copies, details
 
     def versions_unlisted(self, known, error):
         """Count a design with earlier versions the account did not hand out (all, or some)."""
@@ -3968,6 +3981,7 @@ class Exporter:
                 except OSError:
                     pass
         self.adapter.keep_roles = {design_role(p) for p in kept}
+        self.adapter.readable_details = self.readable_details
         self.adapter.design_formats = self.design_formats
         before = cloud_state(file)
         try:

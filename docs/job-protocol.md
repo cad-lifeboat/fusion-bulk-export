@@ -65,7 +65,7 @@ reads every `*.json` in `agents/` and picks an agent by its `exporter` and `feat
   "jobs_dir": "/Users/someone/.cad-export/jobs",
   "features": ["export", "inventory", "designs_by_id", "include_references", "hubs", "step", "step_only",
                "f3z_bundles", "tool_libraries", "older_versions", "cancel", "canceled", "drawings",
-               "design_formats", "electronics", "recent_first", "cloud_versions", "button_progress"]
+               "details", "design_formats", "electronics", "recent_first", "cloud_versions", "button_progress"]
 }
 ```
 
@@ -196,8 +196,8 @@ STEP and counts it under `archive_off`.
 
 #### Drawings and extra design formats
 
-These four keys are checked the same way as in a command-line `autorun.json` job. An agent
-lists `drawings` in `features` when it takes the three drawing keys, and `design_formats` when it
+These keys are checked the same way as in a command-line `autorun.json` job. An agent
+lists `drawings` in `features` when it takes the three drawing keys, and `design_formats` or `details` when it
 takes that key; an older agent refuses them with `invalid_job` ("Unknown field").
 
 | Field | Type | Default | Meaning |
@@ -206,6 +206,7 @@ takes that key; an older agent refuses them with `invalid_job` ("Unknown field")
 | `drawing_formats` | array | `["dxf", "dwg", "pdf"]` | Which formats to write for each drawing: a nonempty list of `"dxf"`, `"dwg"`, and `"pdf"`. Repeats are dropped. |
 | `retry_drawings` | boolean | `false` | Try again drawings recorded as `crashed` (Fusion closed while exporting them), and designs left out because they closed Fusion twice. Without it they are skipped. |
 | `design_formats` | array | `[]` | Also save each design as these, beside the `.f3d` and STEP: `"iges"`, `"sat"`, `"smt"`, `"stl"`, `"3mf"`, `"obj"`, `"usd"`. Repeats are dropped. |
+| `details` | boolean | `false` | Also save each design's parameters, timeline, components, and joints as `<name> v<N>.details.json` and `.details.html`. |
 
 Drawings are off by default. Fusion may show an Autodesk error report after a drawing; your files are complete; you can close it.
 
@@ -506,7 +507,7 @@ minus reading `autorun.json`).
 | `max_designs` | `limit` | Renamed. |
 | `recent_first` | `recent_first` | The same meaning. |
 | `memory_guard` | `memory_guard` | Exists. |
-| `drawings`, `drawing_formats`, `retry_drawings`, `design_formats` | the same names | The same meaning (see [Drawings and extra design formats](#drawings-and-extra-design-formats)). |
+| `drawings`, `drawing_formats`, `retry_drawings`, `design_formats`, `details` | the same names | The same meaning (see [Drawings and extra design formats](#drawings-and-extra-design-formats)). |
 | `electronics`, `retry_electronics` | the same names | The same meaning (see [Electronics](#electronics)). |
 | `cloud_versions` | `cloud_versions` | The same meaning (see [Earlier versions](#earlier-versions)). |
 | `hub_timeout_seconds` | `hub_timeout_seconds` | Exists. |

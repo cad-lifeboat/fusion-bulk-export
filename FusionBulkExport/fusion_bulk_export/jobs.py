@@ -39,7 +39,7 @@ PROTOCOLS = (1,)
 AGENT = 'fusion-bulk-export'
 FEATURES = ('export', 'inventory', 'designs_by_id', 'include_references', 'hubs', 'step', 'step_only',
             'f3z_bundles', 'tool_libraries', 'older_versions', 'cancel', 'canceled', 'drawings',
-            'design_formats', 'electronics', 'recent_first', 'cloud_versions', 'button_progress')
+            'details', 'design_formats', 'electronics', 'recent_first', 'cloud_versions', 'button_progress')
 FOLDER = '.cad-export'
 HEARTBEAT_SECONDS = 10      # the agent file's "updated" is rewritten this often
 PROGRESS_SECONDS = 2        # the agent file is rewritten at most this often for new progress
@@ -67,9 +67,9 @@ def status_counts(counts):
 FIELDS = ('protocol', 'id', 'requested', 'requester', 'action', 'output_dir', 'designs', 'include_references',
           'hubs', 'projects', 'folders', 'formats', 'rebuilt_f3z', 'older_versions', 'tool_libraries',
           'designs_only', 'max_designs', 'memory_guard', 'hub_timeout_seconds', 'drawings', 'drawing_formats',
-          'retry_drawings', 'design_formats', 'electronics', 'retry_electronics', 'recent_first', 'cloud_versions')
+          'retry_drawings', 'details', 'design_formats', 'electronics', 'retry_electronics', 'recent_first', 'cloud_versions')
 # Passed to autorun.check_settings unchanged, which checks them as it does in autorun.json.
-SETTINGS = ('drawings', 'drawing_formats', 'retry_drawings', 'design_formats', 'electronics', 'retry_electronics',
+SETTINGS = ('drawings', 'drawing_formats', 'retry_drawings', 'details', 'design_formats', 'electronics', 'retry_electronics',
             'recent_first', 'cloud_versions')
 FORMATS = ('f3d', 'step')
 

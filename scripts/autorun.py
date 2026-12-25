@@ -457,7 +457,7 @@ def root_problem(output, name=None):
 
 
 def install(installed, output, mode, projects=None, limit=None, folders=None, designs_only=False, step=True,
-            older_versions='move', tool_libraries=True, f3z_bundles=False, drawings=False, drawing_formats=None, retry_drawings=False, design_formats=None,
+            older_versions='move', tool_libraries=True, f3z_bundles=False, drawings=False, drawing_formats=None, retry_drawings=False, design_formats=None, details=False,
             electronics=False, retry_electronics=False, recent_first=False, cloud_versions=None):
     """Put the job in place (after updating the add-in when needed); True when the output folder
     was created for it."""
@@ -483,6 +483,8 @@ def install(installed, output, mode, projects=None, limit=None, folders=None, de
         config['folders'] = folders
     if limit:
         config['limit'] = limit
+    if details:
+        config['details'] = True
     config['design_formats'] = design_formats or []
     config.update(drawings=drawings, drawing_formats=drawing_formats or ['dxf', 'dwg', 'pdf'], retry_drawings=retry_drawings)
     if electronics:
@@ -1274,7 +1276,7 @@ def _run_job(args, name, output, installed, restarting=False):
                       folder_map(getattr(args, 'folder', None)), getattr(args, 'designs_only', False),
                       not getattr(args, 'no_step', False), getattr(args, 'older_versions', 'move'),
                       tool_libraries_choice(args), getattr(args, 'f3z', False), getattr(args, 'drawings', False) and not getattr(args, 'no_drawings', False),
-                      getattr(args, 'drawing_formats', None), getattr(args, 'retry_drawings', False), getattr(args, 'formats', []),
+                      getattr(args, 'drawing_formats', None), getattr(args, 'retry_drawings', False), getattr(args, 'formats', []), getattr(args, 'details', False),
                       getattr(args, 'electronics', False), getattr(args, 'retry_electronics', False),
                       getattr(args, 'recent_first', False),
                       **({'cloud_versions': args.cloud_versions} if getattr(args, 'cloud_versions', None) else {}))
@@ -1950,6 +1952,7 @@ def build_parser():
                            help='Also export drawings (DXF, DWG, PDF). Off by default. Fusion may show an Autodesk '
                                 'error report after a drawing; your files are complete; you can close it')
             p.add_argument('--no-drawings', action='store_true', help='Leave out drawings (the default)')
+            p.add_argument('--details', action='store_true', help="Also save each design's parameters, timeline, components, and joints as a page (HTML) and as JSON")
             p.add_argument('--formats', type=design_formats, default=[], help='Also save designs as iges,sat,smt,stl,3mf,obj,usd')
             p.add_argument('--drawing-formats', type=drawing_formats, help='Comma-separated dxf,dwg,pdf')
             p.add_argument('--retry-drawings', action='store_true', help='Retry drawings and designs that closed Fusion')

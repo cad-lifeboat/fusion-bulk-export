@@ -65,6 +65,10 @@ OLDER_WHY = ('When a design got a new version since the last export, what happen
 OLDER_NOTES = {OLDER_MOVE: 'Older versions move to the Older versions folder.',
                OLDER_KEEP: 'Older versions stay beside the newest.',
                OLDER_DELETE: 'Older versions are deleted once the newest is saved.'}
+# Readable details (readable.py), the last choice under "Also save designs as", off by default.
+DETAILS = 'Details page (parameters, parts)'
+DETAILS_WHY = ('More files for each design, beside its .f3d. The details page lists its parameters, timeline, '
+               'components, and joints, to read in any browser without Fusion.')
 # The order of the export (core.Exporter.newest_first), off by default.
 RECENT_FIRST = 'Newest designs first'
 RECENT_FIRST_WHY = ('Exports the designs changed most recently first, whatever their folder, project, or hub, then the '
@@ -218,6 +222,9 @@ class Picker:
         for fmt in ('iges', 'sat', 'smt', 'stl', '3mf', 'obj', 'usd'):
             self.format_boxes[fmt] = formats.listItems.add(
                 fmt.upper(), fmt in remembered.get('design_formats', []), '')
+        # In the same drop-down: the dialog has no room for one more row.
+        self.details_item = formats.listItems.add(DETAILS, remembered.get('details') is True, '')
+        describe(formats, DETAILS_WHY, trace)
         # On unless the user switched it off last time.
         self.files = inputs.addBoolValueInput('fbx_files', OTHER_FILES, True, '',
                                               remembered.get('other_files') is not False)
@@ -342,6 +349,11 @@ class Picker:
         return bool(self.recent_box.value)
 
     @property
+    def details(self):
+        """Whether each design's readable details are saved too (in the drop-down of formats)."""
+        return bool(self.details_item.isSelected)
+
+    @property
     def design_formats(self):
         return [fmt for fmt, box in self.format_boxes.items() if box.isSelected]
 
@@ -442,7 +454,7 @@ class Picker:
 
     def remember(self):
         settings.store(dict(output=self.output, mode=self.mode.selectedItem.name if self.mode.selectedItem
-                            else EVERYTHING, design_formats=self.design_formats, drawings=self.drawings, electronics=self.electronics, drawing_formats=['dxf', 'dwg', 'pdf'], other_files=self.other_files, step=self.step,
+                            else EVERYTHING, details=self.details, design_formats=self.design_formats, drawings=self.drawings, electronics=self.electronics, drawing_formats=['dxf', 'dwg', 'pdf'], other_files=self.other_files, step=self.step,
                             older_versions=self.older_versions, tool_libraries=self.tool_libraries,
                             f3z_bundles=self.f3z_bundles, recent_first=self.recent_first,
                             cloud_versions=self.cloud_versions),
