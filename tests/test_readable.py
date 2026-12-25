@@ -88,12 +88,14 @@ class CollectTests(unittest.TestCase):
         tried = 0
         for index in range(count):
             for field in list(list(facts_in(design(), set()))[index].__dict__):
-                if field == 'isModified':
+                if field.startswith('_'):
                     continue
                 source = design()
                 target = list(facts_in(source, set()))[index]
                 target.__dict__['fail'] = field
                 data = readable.collect(source)
+                if field not in target.__dict__.get('_read', ()):
+                    continue  # not needed: the user's own parameters in allParameters, isModified
                 text = json.dumps(data, allow_nan=False)
                 self.assertNotIn('private', text)
                 self.assertTrue(data['omissions'], field)

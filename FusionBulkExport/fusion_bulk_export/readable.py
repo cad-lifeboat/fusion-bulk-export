@@ -1,9 +1,9 @@
 """Readable design details: parameters, features, components, and joints as plain values, written
 as JSON and as one offline HTML page. For the day Fusion is not there to open the .f3d.
 
-Only reads: no setter, no compute, no modeling call. Every read stands alone: a property this
-Fusion does not have, or that raises, becomes null and is counted in "omissions" by its name
-(never by its error text, which can hold names). A time budget is checked between reads; a read
+Only reads: no setter, no compute, no modeling call. Every read stands alone: a property that
+raises, or that this Fusion does not have, becomes null. It is counted in "omissions" by its
+name, never by its error text, which can hold names. A time budget is checked between reads; a read
 that itself blocks cannot be interrupted.
 
 Units: Fusion's API answers lengths in cm and volumes in cm3 whatever the design shows; both are

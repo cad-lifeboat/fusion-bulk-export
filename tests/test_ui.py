@@ -802,7 +802,7 @@ class UItests(UIBase):
         self.page(command, 'selection', {'project-2': None})
         command.execute.handlers[0].notify(None)
         self.assertEqual(json.loads(self.settings.read_text(encoding='utf-8')),
-                         dict(output=self.temp.name, mode='Choose projects or folders', design_formats=[], drawings=False, electronics=False, drawing_formats=['dxf', 'dwg', 'pdf'], other_files=True, step=True,
+                         dict(output=self.temp.name, mode='Choose projects or folders', details=False, design_formats=[], drawings=False, electronics=False, drawing_formats=['dxf', 'dwg', 'pdf'], other_files=True, step=True,
                               older_versions='move', tool_libraries=True, f3z_bundles=False, recent_first=False,
                               cloud_versions=0))
         inputs = self.open_dialog().commandInputs

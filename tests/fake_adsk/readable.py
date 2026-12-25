@@ -1,5 +1,5 @@
 """A small design as the details page reads it. Like Fusion, it hands out a new Python object at
-each read, and any property can be made to raise (fail) or be missing (gone)."""
+each read, any property can be made to raise (fail), and _read holds the names of those read."""
 
 
 class Collection:
@@ -21,6 +21,7 @@ class Facts:
     def __getattribute__(self, name):
         if name.startswith('_') or name == 'fail':
             return object.__getattribute__(self, name)
+        self.__dict__.setdefault('_read', set()).add(name)
         if name == self.fail:
             raise RuntimeError('error text with a private name')
         return fresh(object.__getattribute__(self, name))
